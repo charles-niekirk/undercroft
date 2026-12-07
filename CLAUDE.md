@@ -186,7 +186,7 @@ Every PR runs in its own Claude Code session, in its own worktree of the repo, w
 this prompt (only the ID and title change):
 
 ```
-Implement PR <ID> "<title>" for Undercroft (github.com/charlie-niekirk/undercroft).
+Implement PR <ID> "<title>" for Undercroft (github.com/charles-niekirk/undercroft).
 
 1. Read CLAUDE.md, docs/ARCHITECTURE.md, docs/SOURCES.md and the "<ID>" entry in
    docs/ROADMAP.md (plus the merged PRs it depends on) before writing code.

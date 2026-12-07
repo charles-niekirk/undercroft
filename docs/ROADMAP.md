@@ -23,7 +23,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
 ## Phase 0 — Foundation
 
 - [x] **0.1 Create repo and planning docs** — `chore/0.1-create-repo`
-  - Public repo `charlie-niekirk/undercroft` with README, LICENSE-MIT, LICENSE-APACHE
+  - Public repo `charles-niekirk/undercroft` with README, LICENSE-MIT, LICENSE-APACHE
     and `.gitignore`.
   - `CLAUDE.md`, `docs/ROADMAP.md` (this file), `docs/ARCHITECTURE.md` and
     `docs/SOURCES.md`.
@@ -91,7 +91,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
       deadline)
     - a `governor` token bucket and a max-concurrency semaphore
     - a simple circuit breaker (closed → open → half-open)
-  - User-Agent `undercroft/<version> (+https://github.com/charlie-niekirk/undercroft)`.
+  - User-Agent `undercroft/<version> (+https://github.com/charles-niekirk/undercroft)`.
   - Error taxonomy maps onto `UnavailableReason` (timeout, 429, 5xx, decode error).
   - Record/replay transport set by `UNDERCROFT_FIXTURES=off|record|replay`:
     - Requests are keyed by method, normalised URL and body hash.

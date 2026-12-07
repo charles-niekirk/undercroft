@@ -7,7 +7,7 @@ version = "0.1.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 authors = ["Undercroft contributors"]
-repository = "https://github.com/charlie-niekirk/undercroft"
+repository = "https://github.com/charles-niekirk/undercroft"
 publish = false
 
 # Shared dependency versions. Crates opt in with `foo.workspace = true`.
