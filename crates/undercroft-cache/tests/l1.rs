@@ -323,3 +323,8 @@ fn get_or_fetch_is_send() {
     let future = cache.get_or_fetch(SOURCE, "k", DAY, Counter::default().ok(1));
     assert_send(&future);
 }
+
+#[tokio::test]
+async fn purge_without_l2_is_a_no_op() {
+    assert_eq!(Cache::builder().build().purge_expired().await.unwrap(), 0);
+}

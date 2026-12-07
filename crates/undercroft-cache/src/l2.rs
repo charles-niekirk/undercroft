@@ -4,9 +4,13 @@ use serde_json::Value;
 use sqlx::PgPool;
 use time::{Date, OffsetDateTime};
 
+use std::time::Duration;
+
+use undercroft_core::SourceId;
+
 use crate::{
     cache::{Entry, Key},
-    policy::Timing,
+    policy::{self, Timing},
 };
 
 /// A `cache_entries` row: payload, fetched, expires, stale until, data as of.
@@ -72,4 +76,29 @@ pub(crate) async fn put(pool: &PgPool, key: &Key, entry: &Entry) -> Result<(), s
     .execute(pool)
     .await?;
     Ok(())
+}
+
+/// Deletes every row that can no longer be served: past its stale window, or
+/// older than its source's ceiling. Returns how many rows were deleted.
+pub(crate) async fn purge(
+    pool: &PgPool,
+    now: OffsetDateTime,
+    ceilings: impl Iterator<Item = (SourceId, Duration)>,
+) -> Result<u64, sqlx::Error> {
+    let mut deleted = sqlx::query("DELETE FROM cache_entries WHERE stale_until <= $1")
+        .bind(now)
+        .execute(pool)
+        .await?
+        .rows_affected();
+    // Rows written before a ceiling was lowered may still claim a later
+    // `stale_until`.
+    for (source, max_ttl) in ceilings {
+        deleted += sqlx::query("DELETE FROM cache_entries WHERE source = $1 AND fetched_at <= $2")
+            .bind(source.as_str())
+            .bind(policy::sub(now, max_ttl))
+            .execute(pool)
+            .await?
+            .rows_affected();
+    }
+    Ok(deleted)
 }

@@ -238,3 +238,84 @@ async fn l2_failure_falls_back_to_l1(pool: PgPool) {
     assert_eq!(cached.freshness, Freshness::Cached);
     assert_eq!(fetches.get(), 1);
 }
+
+async fn keys(pool: &PgPool) -> Vec<String> {
+    sqlx::query_scalar("SELECT key FROM cache_entries ORDER BY key")
+        .fetch_all(pool)
+        .await
+        .unwrap()
+}
+
+/// Inserts one row of each kind: fresh, stale, dead, and over the Ofcom ceiling.
+async fn insert_purge_fixtures(pool: &PgPool) {
+    let now = OffsetDateTime::now_utc();
+    let days = time::Duration::days;
+    let payload = || json!({ "n": 1 });
+    insert(
+        pool,
+        SOURCE,
+        "fresh",
+        payload(),
+        now,
+        now + days(1),
+        now + days(8),
+    )
+    .await;
+    insert(
+        pool,
+        SOURCE,
+        "stale",
+        payload(),
+        now - days(2),
+        now - days(1),
+        now + days(6),
+    )
+    .await;
+    insert(
+        pool,
+        SOURCE,
+        "dead",
+        payload(),
+        now - days(9),
+        now - days(8),
+        now - days(1),
+    )
+    .await;
+    insert(
+        pool,
+        SourceId::OfcomBroadband,
+        "over-ceiling",
+        payload(),
+        now - days(31),
+        now + days(365),
+        now + days(365),
+    )
+    .await;
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn purge_deletes_only_unservable_rows(pool: PgPool) {
+    insert_purge_fixtures(&pool).await;
+
+    let deleted = cache(&pool).purge_expired().await.unwrap();
+
+    assert_eq!(deleted, 2);
+    assert_eq!(keys(&pool).await, ["fresh", "stale"]);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn purge_job_runs_on_start(pool: PgPool) {
+    insert_purge_fixtures(&pool).await;
+
+    let job = cache(&pool).spawn_purge_job(Duration::from_hours(1));
+    tokio::time::timeout(Duration::from_secs(10), async {
+        while keys(&pool).await.len() != 2 {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await
+    .expect("the purge job did not run");
+    job.abort();
+
+    assert_eq!(keys(&pool).await, ["fresh", "stale"]);
+}

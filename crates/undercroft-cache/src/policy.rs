@@ -91,6 +91,11 @@ impl Policy {
         self.max_ttls.get(&source).copied()
     }
 
+    /// Every source that has a ceiling.
+    pub(crate) fn ceilings(&self) -> impl Iterator<Item = (SourceId, Duration)> + '_ {
+        self.max_ttls.iter().map(|(&source, &max)| (source, max))
+    }
+
     /// `requested`, clamped to `source`'s ceiling.
     pub(crate) fn ttl(&self, source: SourceId, requested: Duration) -> Duration {
         self.max_ttl(source)
@@ -137,6 +142,14 @@ pub(crate) fn add(at: OffsetDateTime, duration: Duration) -> OffsetDateTime {
         .ok()
         .and_then(|duration| at.checked_add(duration))
         .unwrap_or_else(|| Date::MAX.midnight().assume_utc())
+}
+
+/// `at - duration`, saturating at the start of year -9999.
+pub(crate) fn sub(at: OffsetDateTime, duration: Duration) -> OffsetDateTime {
+    time::Duration::try_from(duration)
+        .ok()
+        .and_then(|duration| at.checked_sub(duration))
+        .unwrap_or_else(|| Date::MIN.midnight().assume_utc())
 }
 
 #[cfg(test)]
@@ -226,5 +239,6 @@ mod tests {
     #[test]
     fn huge_durations_saturate() {
         assert_eq!(add(T0, Duration::MAX).year(), 9999);
+        assert_eq!(sub(T0, Duration::MAX).year(), -9999);
     }
 }

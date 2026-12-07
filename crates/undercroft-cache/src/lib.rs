@@ -13,6 +13,8 @@
 //! - **Single flight.** Concurrent calls for the same key share one fetch.
 //! - **Stale-if-error.** An expired entry is kept for a stale window and served,
 //!   marked [`Freshness::Stale`], only when the upstream fetch fails.
+//! - **Purge.** [`Cache::spawn_purge_job`] deletes L2 rows that can no longer
+//!   be served.
 //!
 //! [`Freshness::Stale`]: undercroft_core::Freshness::Stale
 

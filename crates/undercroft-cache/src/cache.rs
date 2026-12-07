@@ -386,6 +386,40 @@ impl Cache {
         self.inner.policy.ttl(source, requested)
     }
 
+    /// Deletes every L2 row that can no longer be served: past its stale
+    /// window, or older than its source's ceiling. Returns how many rows were
+    /// deleted; always 0 without an L2. L1 expires its own entries.
+    pub async fn purge_expired(&self) -> Result<u64, sqlx::Error> {
+        let Some(pool) = &self.inner.l2 else {
+            return Ok(0);
+        };
+        l2::purge(
+            pool,
+            OffsetDateTime::now_utc(),
+            self.inner.policy.ceilings(),
+        )
+        .await
+    }
+
+    /// Spawns a task that calls [`purge_expired`](Self::purge_expired) now and
+    /// then every `every`, logging the outcome. Abort the handle to stop it.
+    ///
+    /// Must be called within a Tokio runtime.
+    pub fn spawn_purge_job(&self, every: Duration) -> tokio::task::JoinHandle<()> {
+        let cache = self.clone();
+        tokio::spawn(async move {
+            let mut ticks = tokio::time::interval(every);
+            ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            loop {
+                ticks.tick().await;
+                match cache.purge_expired().await {
+                    Ok(deleted) => tracing::debug!(deleted, "purged expired cache entries"),
+                    Err(err) => tracing::warn!(error = %err, "cache purge failed"),
+                }
+            }
+        })
+    }
+
     /// Returns the payload cached for `(source, key)`, or fetches, caches and
     /// returns it.
     ///
@@ -393,8 +427,9 @@ impl Cache {
     ///   ([`Freshness::Cached`]).
     /// - Otherwise `fetch` runs, and its result is cached in both tiers for
     ///   `ttl`, clamped to the source's ceiling ([`Freshness::Live`]).
-    /// - Concurrent calls for the same key share one fetch. It is cancelled
-    ///   only once every caller waiting on it has gone.
+    /// - Concurrent calls for the same key share one fetch, and the first
+    ///   caller's `ttl`. The fetch is cancelled only once every caller waiting
+    ///   on it has gone.
     /// - If the fetch fails, an expired entry still within its stale window is
     ///   served instead ([`Freshness::Stale`]); failing that, the error is
     ///   returned.
