@@ -66,7 +66,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
 
 ## Phase 1 — Core platform (no live sources)
 
-- [ ] **1.1 Domain model** — `feat/1.1-domain-model`
+- [x] **1.1 Domain model** — `feat/1.1-domain-model`
   - Depends on: 0.2
   - Model: **Opus 5.5** (sets the public contract every later PR builds on)
   - In `undercroft-core`:
