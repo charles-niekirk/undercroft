@@ -92,8 +92,10 @@ impl FloodRiskClient {
         let limit = PAGE_SIZE.to_string();
         let mut matches = Vec::new();
         let mut seen: u64 = 0;
-        for page_number in 0..MAX_PAGES {
-            let start = page_number * PAGE_SIZE;
+        for _ in 0..MAX_PAGES {
+            // The next page starts after the features actually sent, which
+            // may be fewer than asked for if the server caps `limit`.
+            let start = seen;
             let start_index = start.to_string();
             let page: Page = self
                 .http
@@ -125,9 +127,8 @@ impl FloodRiskClient {
             }
         }
         Err(UpstreamError::decode(format!(
-            "{} matched more than {} features around one point",
-            collection.id,
-            MAX_PAGES * PAGE_SIZE
+            "{} matched more than {seen} features around one point",
+            collection.id
         )))
     }
 }
