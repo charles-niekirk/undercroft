@@ -29,7 +29,7 @@ The work is split into phases and small PRs, tracked in [docs/ROADMAP.md](docs/R
 | `crates/undercroft-geo` | `undercroft-geo` | WKT ↔ GeoJSON, simplification, containment, distances, buffers, grid buckets. No I/O. |
 | `crates/undercroft-upstream` | `undercroft-upstream` | Shared HTTP client: timeouts, budgeted retries, rate limits, circuit breaker, record/replay fixtures. |
 | `crates/undercroft-cache` | `undercroft-cache` | L1 `moka` and L2 Postgres cache, request coalescing, stale-if-error, per-source TTL ceilings. |
-| `crates/undercroft-sources` | `undercroft-sources` | One module per upstream source: client, serde models, `classify()` into Catch Cards. |
+| `crates/undercroft-sources` | `undercroft-sources` | One module per upstream source: client, serde models, `classify()` into Catch Cards. Also `register()` (the source registry) and the postcodes.io `Geocoder`, which runs before the fan-out. |
 | `crates/undercroft-engine` | `undercroft-engine` | `Source` trait, jurisdiction capability map, parallel fan-out, deadlines, report assembly. |
 | `crates/undercroft-ingest` | `undercroft-ingest` | Bulk dataset loaders into PostGIS (staging, then atomic swap), `datasets` table. |
 | `crates/undercroft-api` | `undercroft-api` | axum router, handlers, problem+json errors, OpenAPI, middleware. |
