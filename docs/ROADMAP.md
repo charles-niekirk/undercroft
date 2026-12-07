@@ -90,7 +90,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
     `utoipa::ToSchema`.
   - insta JSON snapshot of an example report, matching the handoff contract plus the
     additions in ARCHITECTURE.md.
-- [ ] **1.2 Upstream HTTP layer** ∥ — `feat/1.2-upstream`
+- [x] **1.2 Upstream HTTP layer** ∥ — `feat/1.2-upstream`
   - Depends on: 1.1
   - Model: **Opus 5.5** (concurrency, retry budgets, circuit breaker, record/replay)
   - `UpstreamClient` wraps `reqwest` (rustls) with a per-source `SourcePolicy`:
