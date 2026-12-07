@@ -26,11 +26,12 @@ sqlx = { version = "0.9.1", default-features = false, features = [
     "tls-rustls-ring-native-roots",
 ] }
 thiserror = "2.0.21"
+time = { version = "0.3.55", features = ["formatting", "macros", "parsing", "serde"] }
 tokio = { version = "1.54.1", default-features = false }
 tower = { version = "0.5.3", default-features = false }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["ansi", "fmt"] }
-utoipa = "6.0.0"
+utoipa = { version = "6.0.0", features = ["time"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

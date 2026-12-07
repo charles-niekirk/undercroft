@@ -11,8 +11,11 @@ mod provenance;
 mod source;
 mod uprn;
 
-pub use card::{Category, Severity, UnavailableReason};
+pub use card::{
+    CatchCard, Category, Finding, InvalidCard, OPEN_DATA_CAVEAT, Rating, Severity,
+    UnavailableReason,
+};
 pub use postcode::{InvalidPostcode, Postcode};
-pub use provenance::MatchType;
+pub use provenance::{Freshness, MatchType, OGL_V3, Provenance, SourceRef};
 pub use source::SourceId;
 pub use uprn::{InvalidUprn, Uprn};
