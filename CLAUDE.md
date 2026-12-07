@@ -36,9 +36,10 @@ The work is split into phases and small PRs, tracked in [docs/ROADMAP.md](docs/R
 | `apps/undercroft` | `undercroft` | The binary: `serve` and `ingest <dataset>` subcommands. |
 | `xtask` | `xtask` | Dev tasks: `fixtures record`, `openapi` snapshot. |
 
-Dependency direction: `core` ← `geo`, `upstream`, `cache` ← `sources` ← `engine` ←
-`api` ← `apps/undercroft`. `ingest` depends on `core` and `geo` only. Nothing depends
-on `api` except the binary. These crates are created empty in PR 0.2 and filled in by
+Dependency direction: `core` ← `geo`, `upstream`, `cache` ← `engine` ← `sources` ←
+`api` ← `apps/undercroft`. The engine defines the `Source` trait and runs whatever
+sources it is given; `sources` implements the trait. `ingest` depends on `core` and
+`geo` only. Nothing depends on `api` except the binary. These crates are created empty in PR 0.2 and filled in by
 later PRs.
 
 ## Hard rules
@@ -120,7 +121,10 @@ Each upstream source lives in `crates/undercroft-sources/src/<source>/` and cont
 - `client.rs`: typed requests built on `undercroft-upstream`
 - `model.rs`: serde types for the raw upstream payload
 - `classify.rs`: pure functions from model to `Vec<CatchCard>`, unit-tested heavily
-- `mod.rs`: the `Source` trait implementation (id, jurisdictions, TTL, timeout)
+- `mod.rs`: the `undercroft_engine::Source` implementation (id, jurisdictions,
+  requirements, TTL, timeout, stand-in card, attributions, `fetch`, `classify`).
+  `fetch` reads through the `Fetcher` it is given and returns a `SourceError` on
+  failure; the engine, not the source, builds `UNAVAILABLE` cards and sets freshness.
 
 Register the source in the source registry. Parallel PRs will each add a line there,
 so expect trivial rebase conflicts and resolve them by keeping both lines.
