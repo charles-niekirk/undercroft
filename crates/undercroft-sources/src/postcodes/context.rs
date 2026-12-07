@@ -78,7 +78,7 @@ pub(super) fn context(
     year: i32,
 ) -> Result<ReportContext, GeocodeError> {
     let country = country(&query.postcode, record)?;
-    let wgs84 = wgs84(record)?;
+    let wgs84 = wgs84(&query.postcode, record)?;
     let bng = match (country, record.eastings, record.northings) {
         (Country::NorthernIreland, ..) | (_, None, _) | (_, _, None) => None,
         (_, Some(easting), Some(northing)) => Some(Bng { easting, northing }),
@@ -105,6 +105,16 @@ pub(super) fn context(
     Ok(context)
 }
 
+/// Whether `record` can become a context at all: it is in a country we cover
+/// and has a usable point. The geocoder does not cache a record that fails,
+/// so a postcode that postcodes.io has no coordinates for yet is asked about
+/// again, not pinned for the cache's TTL.
+pub(super) fn check(postcode: &Postcode, record: &Record) -> Result<(), GeocodeError> {
+    country(postcode, record)?;
+    wgs84(postcode, record)?;
+    Ok(())
+}
+
 fn country(postcode: &Postcode, record: &Record) -> Result<Country, GeocodeError> {
     match record.country.as_deref() {
         Some("England") => Ok(Country::England),
@@ -122,9 +132,12 @@ fn country(postcode: &Postcode, record: &Record) -> Result<Country, GeocodeError
     }
 }
 
-fn wgs84(record: &Record) -> Result<Wgs84, GeocodeError> {
+fn wgs84(postcode: &Postcode, record: &Record) -> Result<Wgs84, GeocodeError> {
     let (Some(latitude), Some(longitude)) = (record.latitude, record.longitude) else {
-        return Err(bad_record("no coordinates"));
+        // postcodes.io has no point for some valid postcodes, mostly new ones.
+        return Err(GeocodeError::NoLocation {
+            postcode: postcode.clone(),
+        });
     };
     if !LATITUDES.contains(&latitude) || !LONGITUDES.contains(&longitude) {
         return Err(bad_record(format!(
@@ -329,20 +342,28 @@ mod tests {
         no_country.country = None;
         let mut unknown_country = bath();
         unknown_country.country = Some("Atlantis".into());
-        let mut no_coordinates = bath();
-        no_coordinates.latitude = None;
         let null_island = record("England", 0.0, 0.0, 0.0, 0.0, "E01014370");
         let swapped = record("England", -2.35, 51.38, 375_191.0, 164_739.0, "E01014370");
 
         for (name, r) in [
             ("no country", no_country),
             ("unknown country", unknown_country),
-            ("no coordinates", no_coordinates),
             ("0, 0", null_island),
             ("swapped", swapped),
         ] {
             let err = context(query("BA1 1LN"), &r, 2026).unwrap_err();
             assert!(matches!(err, GeocodeError::Upstream(_)), "{name}: {err:?}");
+        }
+    }
+
+    #[test]
+    fn a_postcode_without_coordinates_has_no_location() {
+        for (latitude, longitude) in [(None, None), (Some(51.38), None), (None, Some(-2.35))] {
+            let mut r = bath();
+            r.latitude = latitude;
+            r.longitude = longitude;
+            let err = context(query("BA1 1LN"), &r, 2026).unwrap_err();
+            assert!(matches!(err, GeocodeError::NoLocation { .. }), "{err:?}");
         }
     }
 

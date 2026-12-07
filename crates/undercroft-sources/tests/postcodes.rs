@@ -24,8 +24,11 @@ fn soon() -> Instant {
     Instant::now() + Duration::from_secs(5)
 }
 
+// `..SourcesConfig::default()` keeps these building when later PRs add fields;
+// until then clippy sees it as redundant.
 /// A geocoder that answers from `fixtures/postcodes_io/` and fails any
 /// request without a fixture.
+#[allow(clippy::needless_update)]
 fn replaying() -> Geocoder {
     let config = SourcesConfig {
         upstream: UpstreamConfig {
@@ -33,15 +36,17 @@ fn replaying() -> Geocoder {
             ..UpstreamConfig::default()
         },
         postcodes_url: None,
+        ..SourcesConfig::default()
     };
     Geocoder::new(Cache::builder().build(), &config).unwrap()
 }
 
 /// A geocoder that calls `server` (live mode, so wiremock answers).
+#[allow(clippy::needless_update)]
 fn against(server: &MockServer, base_path: &str) -> Geocoder {
     let config = SourcesConfig {
-        upstream: UpstreamConfig::default(),
         postcodes_url: Some(Url::parse(&format!("{}{base_path}", server.uri())).unwrap()),
+        ..SourcesConfig::default()
     };
     Geocoder::new(Cache::builder().build(), &config).unwrap()
 }
@@ -348,11 +353,7 @@ async fn a_slow_upstream_ends_at_the_deadline() {
         "{:?}",
         started.elapsed()
     );
-    assert!(
-        matches!(&err, GeocodeError::Timeout)
-            || matches!(&err, GeocodeError::Upstream(e) if matches!(**e, UpstreamError::Timeout)),
-        "{err:?}"
-    );
+    assert!(matches!(err, GeocodeError::Timeout), "{err:?}");
     assert!(!err.is_client_error());
 }
 
@@ -388,4 +389,157 @@ async fn a_caller_waiting_on_anothers_lookup_still_keeps_its_own_deadline() {
         started.elapsed()
     );
     assert!(slow.await.unwrap().is_ok());
+}
+
+// --- records without a location ----------------------------------------------
+
+/// A valid England postcode that postcodes.io has no point for yet.
+const NO_LOCATION: &str = r#"{"status":200,"result":{"postcode":"BA1 1LN","eastings":null,
+    "northings":null,"country":"England","longitude":null,"latitude":null,
+    "admin_district":"Bath and North East Somerset","codes":{"lsoa21":null}}}"#;
+
+/// Not in the UK: postcodes.io's old "unknown" marker.
+const NULL_ISLAND: &str = r#"{"status":200,"result":{"postcode":"BA1 1LN","eastings":0,
+    "northings":0,"country":"England","longitude":0,"latitude":0,
+    "admin_district":"Bath and North East Somerset","codes":{"lsoa21":null}}}"#;
+
+#[tokio::test]
+async fn a_postcode_without_coordinates_is_not_found_and_not_pinned_in_the_cache() {
+    let server = MockServer::start().await;
+    // First there are no coordinates; later postcodes.io adds them.
+    Mock::given(path("/postcodes/BA11LN"))
+        .respond_with(json(NO_LOCATION, 200))
+        .up_to_n_times(1)
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    Mock::given(path("/postcodes/BA11LN"))
+        .respond_with(json(BATH, 200))
+        .with_priority(2)
+        .mount(&server)
+        .await;
+    let geocoder = against(&server, "");
+
+    let err = geocode(&geocoder, "BA1 1LN").await.unwrap_err();
+    assert!(matches!(err, GeocodeError::NoLocation { .. }), "{err:?}");
+    assert!(err.is_client_error());
+    assert!(err.to_string().contains("no location"), "{err}");
+
+    // The next request asks again, and now succeeds.
+    let context = geocode(&geocoder, "BA1 1LN").await.unwrap();
+    assert_eq!(context.country, Country::England);
+    assert_eq!(server.received_requests().await.unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn a_nonsense_point_is_not_pinned_in_the_cache_either() {
+    let server = MockServer::start().await;
+    Mock::given(path("/postcodes/BA11LN"))
+        .respond_with(json(NULL_ISLAND, 200))
+        .up_to_n_times(1)
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    Mock::given(path("/postcodes/BA11LN"))
+        .respond_with(json(BATH, 200))
+        .with_priority(2)
+        .mount(&server)
+        .await;
+    let geocoder = against(&server, "");
+
+    let err = geocode(&geocoder, "BA1 1LN").await.unwrap_err();
+    assert!(matches!(err, GeocodeError::Upstream(_)), "{err:?}");
+
+    assert!(geocode(&geocoder, "BA1 1LN").await.is_ok());
+}
+
+#[tokio::test]
+async fn an_expired_record_without_a_location_is_replaced_by_the_stale_one() {
+    // The postcode was found, then postcodes.io loses its point: the old
+    // record still answers.
+    let server = MockServer::start().await;
+    Mock::given(path("/postcodes/BA11LN"))
+        .respond_with(json(BATH, 200))
+        .up_to_n_times(1)
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    Mock::given(path("/postcodes/BA11LN"))
+        .respond_with(json(NO_LOCATION, 200))
+        .with_priority(2)
+        .mount(&server)
+        .await;
+    let geocoder = against(&server, "").with_ttl(Duration::ZERO);
+
+    let first = geocode(&geocoder, "BA1 1LN").await.unwrap();
+    let second = geocode(&geocoder, "BA1 1LN").await.unwrap();
+
+    assert_eq!(first, second);
+    assert_eq!(server.received_requests().await.unwrap().len(), 2);
+}
+
+// --- failures ------------------------------------------------------------------
+
+#[tokio::test]
+async fn an_expired_record_is_served_stale_when_the_refetch_gets_a_5xx() {
+    let server = MockServer::start().await;
+    Mock::given(path("/postcodes/BA11LN"))
+        .respond_with(json(BATH, 200))
+        .up_to_n_times(1)
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    Mock::given(path("/postcodes/BA11LN"))
+        .respond_with(ResponseTemplate::new(503))
+        .with_priority(2)
+        .mount(&server)
+        .await;
+    // Records expire at once, so the second lookup refetches.
+    let geocoder = against(&server, "").with_ttl(Duration::ZERO);
+
+    let first = geocode(&geocoder, "BA1 1LN").await.unwrap();
+    let second = geocode(&geocoder, "BA1 1LN").await.unwrap();
+
+    assert_eq!(first, second);
+    assert!(server.received_requests().await.unwrap().len() >= 2);
+}
+
+#[tokio::test]
+async fn a_429_is_an_upstream_error() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(429).insert_header("retry-after", "0"))
+        .mount(&server)
+        .await;
+
+    let err = geocode(&against(&server, ""), "BA1 1LN").await.unwrap_err();
+
+    assert!(
+        matches!(&err, GeocodeError::Upstream(e) if matches!(**e, UpstreamError::RateLimited { .. })),
+        "{err:?}"
+    );
+    assert!(!err.is_client_error());
+}
+
+#[tokio::test]
+async fn an_open_circuit_breaker_fails_fast_without_calling_upstream() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(500))
+        .mount(&server)
+        .await;
+    let geocoder = against(&server, "");
+    // Each lookup makes several failing attempts; a few open the breaker.
+    for _ in 0..3 {
+        let _ = geocode(&geocoder, "BA1 1LN").await;
+    }
+    let calls = server.received_requests().await.unwrap().len();
+
+    let err = geocode(&geocoder, "BA1 1LN").await.unwrap_err();
+
+    assert!(
+        matches!(&err, GeocodeError::Upstream(e) if matches!(**e, UpstreamError::CircuitOpen)),
+        "{err:?}"
+    );
+    assert_eq!(server.received_requests().await.unwrap().len(), calls);
 }

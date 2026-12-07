@@ -33,27 +33,35 @@ pub const TTL: Duration = Duration::from_hours(30 * 24);
 
 /// Why a postcode could not be geocoded.
 ///
-/// The report handler maps these onto problem+json: [`NotFound`] and
-/// [`Terminated`] to `404 postcode-not-found`, [`Unsupported`] to
-/// `422 invalid-postcode`, [`Timeout`] to 504 and the rest to a gateway or
-/// internal error. `to_string()` is the message to show.
-///
-/// [`NotFound`]: Self::NotFound
-/// [`Terminated`]: Self::Terminated
-/// [`Unsupported`]: Self::Unsupported
-/// [`Timeout`]: Self::Timeout
+/// Each variant says how the report handler (2.6) maps it onto problem+json.
+/// `to_string()` is the message to show. Every variant but the last three is
+/// the postcode's doing; [`is_client_error`](Self::is_client_error) says which.
 #[derive(Debug, Clone, thiserror::Error)]
 pub enum GeocodeError {
     /// postcodes.io has no such postcode, current or terminated.
+    ///
+    /// Maps to 404 `postcode-not-found`.
     #[error("the postcode {postcode} was not found; check it for typos")]
     NotFound { postcode: Postcode },
     /// The postcode existed but has been terminated.
+    ///
+    /// Maps to 404 `postcode-not-found`.
     #[error("the postcode {postcode} was terminated{} and is no longer in use", terminated_when(*.terminated))]
     Terminated {
         postcode: Postcode,
         terminated: Terminated,
     },
-    /// The postcode is in the Channel Islands or the Isle of Man.
+    /// The postcode is valid but has no location yet: postcodes.io knows it
+    /// without coordinates, as it does for some newly added postcodes. Not
+    /// cached, so the next request sees the coordinates once they are added.
+    ///
+    /// Maps to 404 `postcode-not-found`.
+    #[error("the postcode {postcode} is valid but has no location in national data yet")]
+    NoLocation { postcode: Postcode },
+    /// The postcode is valid but in the Channel Islands or the Isle of Man,
+    /// which Undercroft does not cover. It is not an invalid postcode.
+    ///
+    /// Maps to 422 `unsupported-territory`, a problem type 2.6 adds.
     #[error(
         "the postcode {postcode} is in {territory}, which Undercroft does not support; \
          it covers England, Wales, Scotland and Northern Ireland"
@@ -62,15 +70,47 @@ pub enum GeocodeError {
         postcode: Postcode,
         territory: Territory,
     },
-    /// postcodes.io failed, was unreachable, or answered with something unusable.
-    #[error("the postcode lookup service failed: {0}")]
-    Upstream(Arc<UpstreamError>),
     /// The lookup did not finish before the deadline.
+    ///
+    /// Maps to 504.
     #[error("the postcode lookup did not finish in time")]
     Timeout,
+    /// postcodes.io failed (a 5xx, a 429, an open circuit breaker), was
+    /// unreachable, or answered with something unusable.
+    ///
+    /// Maps to 503 (`ApiError` has no 502).
+    #[error("the postcode lookup service failed: {0}")]
+    Upstream(Arc<UpstreamError>),
     /// The lookup panicked.
+    ///
+    /// Maps to 503, like [`Upstream`](Self::Upstream).
     #[error("the postcode lookup failed unexpectedly: {0}")]
     Panicked(Arc<str>),
+}
+
+impl GeocodeError {
+    /// An upstream failure, as a [`Timeout`](Self::Timeout) if the upstream
+    /// call ran out of time. The one place that decides: the upstream call's
+    /// deadline is the caller's less a grace period, so it times out first.
+    fn from_upstream(error: Arc<UpstreamError>) -> Self {
+        if matches!(*error, UpstreamError::Timeout) {
+            Self::Timeout
+        } else {
+            Self::Upstream(error)
+        }
+    }
+
+    /// Whether the postcode itself is at fault (404 or 422), as opposed to
+    /// the lookup.
+    pub fn is_client_error(&self) -> bool {
+        matches!(
+            self,
+            Self::NotFound { .. }
+                | Self::Terminated { .. }
+                | Self::NoLocation { .. }
+                | Self::Unsupported { .. }
+        )
+    }
 }
 
 fn terminated_when(terminated: Terminated) -> String {
@@ -97,22 +137,21 @@ fn terminated_when(terminated: Terminated) -> String {
     }
 }
 
-impl GeocodeError {
-    /// Whether the postcode itself is at fault, as opposed to the lookup.
-    pub fn is_client_error(&self) -> bool {
-        matches!(
-            self,
-            Self::NotFound { .. } | Self::Terminated { .. } | Self::Unsupported { .. }
-        )
-    }
-}
-
 /// A negative or failed lookup, as the cache's fetch error. Negative answers
 /// are errors here so that they are never cached: a postcode that is
 /// introduced later must not stay "not found" for 30 days.
+///
+/// This also means a stale entry can answer for a postcode that has since
+/// been terminated: the cache serves an expired entry (for up to its 7-day
+/// stale window) whenever the fetch errs, and a 404 is an error to it. The
+/// postcode's location is still right, so that is acceptable.
 enum Miss {
     NotFound,
     Terminated(Terminated),
+    /// A record that cannot be turned into a context: no coordinates yet, or
+    /// nonsense. Not cached, so it cannot be pinned for 30 days; the next
+    /// request asks again.
+    Unusable(GeocodeError),
     Upstream(Arc<UpstreamError>),
 }
 
@@ -127,6 +166,7 @@ impl From<UpstreamError> for Miss {
 pub struct Geocoder {
     cache: Cache,
     client: PostcodesClient,
+    ttl: Duration,
 }
 
 impl Geocoder {
@@ -134,7 +174,16 @@ impl Geocoder {
         Ok(Self {
             cache,
             client: PostcodesClient::new(&config.upstream, config.postcodes_url.as_ref())?,
+            ttl: TTL,
         })
+    }
+
+    /// Keeps records for `ttl` instead of [`TTL`] (the cache's own ceilings
+    /// still apply). For tests that need records to expire.
+    #[must_use]
+    pub fn with_ttl(mut self, ttl: Duration) -> Self {
+        self.ttl = ttl;
+        self
     }
 
     /// The context for `query`: its postcode's centroid, country, district
@@ -164,15 +213,27 @@ impl Geocoder {
             .checked_sub(DEFAULT_GRACE)
             .unwrap_or_else(Instant::now);
         let key = format!("postcode/{postcode}");
-        let fetch = self
-            .cache
-            .get_or_fetch(SourceId::PostcodesIo, &key, TTL, move || async move {
-                match client.lookup(&lookup_postcode, upstream_deadline).await? {
-                    Lookup::Found(record) => Ok(Fetched::new(record)),
-                    Lookup::Terminated(terminated) => Err(Miss::Terminated(terminated)),
-                    Lookup::NotFound => Err(Miss::NotFound),
-                }
-            });
+        let fetch =
+            self.cache
+                .get_or_fetch(SourceId::PostcodesIo, &key, self.ttl, move || async move {
+                    // Not found and terminated are returned as fetch errors, so
+                    // they are never cached (a postcode introduced later must be
+                    // found). The catch: the cache serves a stale entry whenever
+                    // a fetch errs, so a postcode found earlier keeps geocoding
+                    // for up to the 7-day stale window after it is terminated.
+                    // Its location is still right, so that is acceptable for now.
+                    match client.lookup(&lookup_postcode, upstream_deadline).await? {
+                        Lookup::Found(record) => {
+                            // A record without a usable point is an error too, so
+                            // it is not cached for 30 days; a stale entry from
+                            // before still answers in its place.
+                            context::check(&lookup_postcode, &record).map_err(Miss::Unusable)?;
+                            Ok(Fetched::new(record))
+                        }
+                        Lookup::Terminated(terminated) => Err(Miss::Terminated(terminated)),
+                        Lookup::NotFound => Err(Miss::NotFound),
+                    }
+                });
         let cached = tokio::time::timeout_at(deadline, fetch)
             .await
             .map_err(|_| GeocodeError::Timeout)?
@@ -185,7 +246,8 @@ impl Geocoder {
                         postcode: postcode.clone(),
                         terminated: *terminated,
                     },
-                    Miss::Upstream(error) => GeocodeError::Upstream(Arc::clone(error)),
+                    Miss::Unusable(error) => error.clone(),
+                    Miss::Upstream(error) => GeocodeError::from_upstream(Arc::clone(error)),
                 },
                 CacheError::Panicked(message) => GeocodeError::Panicked(message),
             })?;
