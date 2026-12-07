@@ -130,7 +130,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
   - A 250 m grid bucket key for cache quantisation.
   - BNG ↔ WGS84 conversion is out of scope (see ARCHITECTURE.md).
   - Property tests on containment and distance; fixtures from real planning.data WKT.
-- [ ] **1.5 API skeleton** ∥ — `feat/1.5-api-skeleton`
+- [x] **1.5 API skeleton** ∥ — `feat/1.5-api-skeleton`
   - Depends on: 1.1, 0.4
   - Model: **Sonnet 5.5** (standard axum scaffolding)
   - `undercroft-api` router:

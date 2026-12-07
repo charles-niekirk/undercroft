@@ -14,7 +14,7 @@ publish = false
 # Add entries here when a PR first needs a dependency, not before.
 [workspace.dependencies]
 anyhow = "1.0.105"
-axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
 bytes = "1.12.2"
 clap = { version = "4.6.10", features = ["derive", "env"] }
 geo = "0.34.0"
@@ -41,9 +41,12 @@ thiserror = "2.0.21"
 time = { version = "0.3.55", features = ["formatting", "macros", "parsing", "serde"] }
 tokio = { version = "1.54.1", default-features = false }
 tower = { version = "0.5.3", default-features = false }
+tower-http = { version = "0.6.11", default-features = false }
 tracing = "0.1.44"
-tracing-subscriber = { version = "0.3.23", default-features = false, features = ["ansi", "fmt"] }
+tracing-subscriber = { version = "0.3.23", default-features = false, features = ["ansi", "env-filter", "fmt", "json"] }
 utoipa = { version = "6.0.0", features = ["time"] }
+utoipa-axum = "0.3.0"
+utoipa-scalar = { version = "0.4.0", features = ["axum"] }
 wkt = "0.15.0"
 wiremock = "0.6.5"
 
