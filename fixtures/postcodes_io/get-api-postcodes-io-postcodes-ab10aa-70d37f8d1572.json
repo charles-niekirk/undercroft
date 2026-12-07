@@ -1,0 +1,28 @@
+{
+  "key": "GET https://api.postcodes.io/postcodes/AB10AA",
+  "recorded_at": "2026-12-07T20:23:13.679113Z",
+  "request": {
+    "method": "GET",
+    "url": "https://api.postcodes.io/postcodes/AB10AA"
+  },
+  "response": {
+    "status": 404,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "etag": "W/\"a6-FgPqJLN4Jro3pX/Cn5pVbmPp5LY\""
+    },
+    "body": {
+      "json": {
+        "error": "Postcode not found",
+        "status": 404,
+        "terminated": {
+          "latitude": 57.101459,
+          "longitude": -2.242858,
+          "month_terminated": 6,
+          "postcode": "AB1 0AA",
+          "year_terminated": 1996
+        }
+      }
+    }
+  }
+}

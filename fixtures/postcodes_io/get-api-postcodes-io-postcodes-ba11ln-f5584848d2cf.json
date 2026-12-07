@@ -1,0 +1,37 @@
+{
+  "key": "GET https://api.postcodes.io/postcodes/BA11LN",
+  "recorded_at": "2026-12-07T20:23:13.395516Z",
+  "request": {
+    "method": "GET",
+    "url": "https://api.postcodes.io/postcodes/BA11LN"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "etag": "W/\"864-768y6wrBlaiNZPZq+7IS4+vscFE\""
+    },
+    "body": {
+      "json": {
+        "result": {
+          "postcode": "BA1 1LN",
+          "quality": 1,
+          "eastings": 375191,
+          "northings": 164739,
+          "country": "England",
+          "longitude": -2.357863,
+          "latitude": 51.38115,
+          "admin_district": "Bath and North East Somerset",
+          "lsoa21": "Bath and North East Somerset 007A",
+          "oa21": "E00072574",
+          "index_of_multiple_deprivation": 12188,
+          "codes": {
+            "admin_district": "E06000022",
+            "lsoa21": "E01014370"
+          }
+        },
+        "status": 200
+      }
+    }
+  }
+}

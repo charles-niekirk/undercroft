@@ -1,0 +1,21 @@
+{
+  "key": "GET https://api.postcodes.io/terminated_postcodes/ZZ11ZZ",
+  "recorded_at": "2026-12-07T20:23:13.757652Z",
+  "request": {
+    "method": "GET",
+    "url": "https://api.postcodes.io/terminated_postcodes/ZZ11ZZ"
+  },
+  "response": {
+    "status": 404,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "etag": "W/\"36-GttZSTwwwLlS7Lnu5NllR3pXy/E\""
+    },
+    "body": {
+      "json": {
+        "error": "Terminated postcode not found",
+        "status": 404
+      }
+    }
+  }
+}

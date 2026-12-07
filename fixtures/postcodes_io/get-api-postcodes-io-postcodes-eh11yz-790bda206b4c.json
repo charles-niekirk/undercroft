@@ -1,0 +1,37 @@
+{
+  "key": "GET https://api.postcodes.io/postcodes/EH11YZ",
+  "recorded_at": "2026-12-07T20:23:13.472675Z",
+  "request": {
+    "method": "GET",
+    "url": "https://api.postcodes.io/postcodes/EH11YZ"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "etag": "W/\"7e8-D7aTgzLWINZzEQMVA8F4fr18UxM\""
+    },
+    "body": {
+      "json": {
+        "result": {
+          "postcode": "EH1 1YZ",
+          "quality": 1,
+          "eastings": 325597,
+          "northings": 673676,
+          "country": "Scotland",
+          "longitude": -3.193018,
+          "latitude": 55.950328,
+          "admin_district": "City of Edinburgh",
+          "lsoa21": "Old Town, Princes Street and Leith Street - 01",
+          "oa21": "S00143097",
+          "index_of_multiple_deprivation": 2592,
+          "codes": {
+            "admin_district": "S12000036",
+            "lsoa21": "S01014710"
+          }
+        },
+        "status": 200
+      }
+    }
+  }
+}
