@@ -4,7 +4,7 @@ use std::sync::{Mutex, MutexGuard};
 
 use tokio::time::Instant;
 
-use crate::BreakerPolicy;
+use crate::{BreakerPolicy, deadline};
 
 /// Where a breaker is in its cycle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,7 +81,7 @@ impl CircuitBreaker {
 
     fn open(&self, state: &mut State) {
         *state = State::Open {
-            until: Instant::now() + self.policy.open_for,
+            until: deadline::after(self.policy.open_for),
         };
     }
 }

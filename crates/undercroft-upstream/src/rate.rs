@@ -9,7 +9,7 @@ use governor::state::{InMemoryState, NotKeyed};
 use governor::{Quota, RateLimiter};
 use tokio::time::{Instant, sleep};
 
-use crate::{RateLimit, UpstreamError};
+use crate::{RateLimit, UpstreamError, deadline};
 
 /// A governor clock that reads tokio's time, so tests can pause and advance it.
 #[derive(Debug, Clone, Copy)]
@@ -54,7 +54,7 @@ impl TokenBucket {
                 Ok(()) => return Ok(()),
                 Err(not_until) => not_until.wait_time_from(self.clock.now()),
             };
-            if Instant::now() + wait > deadline {
+            if !deadline::ends_by(wait, deadline) {
                 return Err(UpstreamError::RateLimited {
                     retry_after: Some(wait),
                 });

@@ -551,3 +551,26 @@ async fn a_timeout_from_the_policy_trips_the_breaker() {
     assert!(matches!(error, UpstreamError::Timeout), "{error:?}");
     assert_eq!(client.breaker_state(), BreakerState::Open);
 }
+
+#[tokio::test]
+async fn an_absurd_retry_after_fails_without_panicking() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(
+            ResponseTemplate::new(429).insert_header("retry-after", "18446744073709551615"),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let error = client(retrying(3))
+        .get(server.uri())
+        .send(in_secs(5))
+        .await
+        .unwrap_err();
+
+    assert!(
+        matches!(error, UpstreamError::RateLimited { retry_after: Some(d) } if d == Duration::from_secs(3_600)),
+        "{error:?}"
+    );
+}

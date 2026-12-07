@@ -13,6 +13,7 @@
 
 mod breaker;
 mod client;
+mod deadline;
 mod error;
 mod fixtures;
 mod policy;

@@ -14,6 +14,7 @@ use tokio::time::{Instant, sleep, timeout_at};
 use undercroft_core::SourceId;
 
 use crate::breaker::{BreakerState, CircuitBreaker};
+use crate::deadline;
 use crate::fixtures::{FixtureMode, FixtureStore, UpstreamConfig};
 use crate::rate::TokenBucket;
 use crate::retry::{self, Failed};
@@ -171,7 +172,7 @@ impl UpstreamClient {
                 } => retry_after,
                 _ => retry::backoff(policy, retries, &mut rng),
             };
-            if Instant::now() + wait >= deadline {
+            if !deadline::ends_before(wait, deadline) {
                 return Err(failed.error);
             }
             tracing::debug!(
@@ -218,7 +219,7 @@ impl UpstreamClient {
             .map_err(|_| Failed::permanent(UpstreamError::Timeout))?
             .expect("the semaphore is never closed");
 
-        let policy_deadline = Instant::now() + self.inner.policy.timeout;
+        let policy_deadline = deadline::after(self.inner.policy.timeout);
         let attempt_deadline = deadline.min(policy_deadline);
         let result = timeout_at(attempt_deadline, async {
             let response = self.inner.http.execute(request).await?;
@@ -421,10 +422,16 @@ impl UpstreamResponse {
     }
 }
 
-/// Reads a `Retry-After` given in seconds. HTTP-date values are ignored.
+/// The longest `Retry-After` we believe. Any deadline is far shorter, so a
+/// longer hint means the same thing: don't retry this request.
+const MAX_RETRY_AFTER: Duration = Duration::from_hours(1);
+
+/// Reads a `Retry-After` given in seconds, capped at [`MAX_RETRY_AFTER`].
+/// HTTP-date values are ignored.
 fn retry_after(headers: &HeaderMap) -> Option<Duration> {
     let value = headers.get(header::RETRY_AFTER)?.to_str().ok()?;
-    value.trim().parse().ok().map(Duration::from_secs)
+    let secs: u64 = value.trim().parse().ok()?;
+    Some(Duration::from_secs(secs).min(MAX_RETRY_AFTER))
 }
 
 #[cfg(test)]
@@ -448,5 +455,10 @@ mod tests {
             HeaderValue::from_static("Wed, 21 Oct 2015 07:28:00 GMT"),
         );
         assert_eq!(retry_after(&headers), None);
+        headers.insert(
+            header::RETRY_AFTER,
+            HeaderValue::from_static("18446744073709551615"),
+        );
+        assert_eq!(retry_after(&headers), Some(MAX_RETRY_AFTER));
     }
 }
