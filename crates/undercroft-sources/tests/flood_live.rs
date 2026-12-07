@@ -92,6 +92,8 @@ async fn recorded_an_alert_covering_the_postcode_is_amber() {
     assert_eq!(card.severity(), Severity::Amber, "{}", card.summary());
     assert!(card.summary().contains("Flood Alert"), "{}", card.summary());
     assert!(card.summary().contains("The centre of OX18 2HG"));
+    // One warning covers it, so there is nothing "more" to say.
+    assert!(!card.summary().contains("more"), "{}", card.summary());
     let provenance = card.provenance().unwrap();
     assert_eq!(provenance.match_type, MatchType::ContainedInPolygon);
     assert_eq!(provenance.freshness, Freshness::Live);
