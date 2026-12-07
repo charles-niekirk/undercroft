@@ -118,7 +118,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
     - stale-if-error: serve an expired entry, marked `stale`, when the fetch fails
     - a per-source max-TTL ceiling, for Ofcom's ≤ 30 days
   - Purge job for long-expired rows. `#[sqlx::test]` coverage.
-- [ ] **1.4 Geo toolkit** ∥ — `feat/1.4-geo`
+- [x] **1.4 Geo toolkit** ∥ — `feat/1.4-geo`
   - Depends on: 1.1
   - Model: **Sonnet 5.5** (well-specified, property-tested helpers)
   - WKT parsing (`wkt` and `geo` crates) and output as GeoJSON with 6 decimal places,
