@@ -8,6 +8,7 @@
 
 pub mod convert;
 pub mod error;
+pub mod measure;
 pub mod simplify;
 
 pub use error::GeoError;

@@ -15,5 +15,8 @@ serde_json.workspace = true
 thiserror.workspace = true
 wkt.workspace = true
 
+[dev-dependencies]
+proptest.workspace = true
+
 [lints]
 workspace = true
