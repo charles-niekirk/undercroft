@@ -230,25 +230,17 @@ pub fn band_card(
                 ),
             )
         }
+        // Outside every band polygon: what the EA's long-term flood risk
+        // service calls very low risk, for both layers. (The rivers and sea
+        // layer also has explicit "Very low" polygons, e.g. behind defences.)
         None => (
             Rating::Clear,
-            match layer {
-                Layer::RiversAndSea => format!("No recorded risk of flooding from {hazard}"),
-                Layer::SurfaceWater => format!("Very low risk of flooding from {hazard}"),
-            },
-            match layer {
-                Layer::RiversAndSea => format!(
-                    "{place} is outside the areas the Environment Agency's national flood risk \
-                     assessment shows at risk of flooding from {hazard}."
-                ),
-                // The surface water layer has three bands; outside them is
-                // what the EA calls very low risk.
-                Layer::SurfaceWater => format!(
-                    "{place} is outside the areas the Environment Agency's national flood risk \
-                     assessment shows at risk of flooding from {hazard}, which it describes as \
-                     very low risk: less than a 0.1% (1 in 1,000) chance each year."
-                ),
-            },
+            format!("Very low risk of flooding from {hazard}"),
+            format!(
+                "{place} is outside the areas the Environment Agency's national flood risk \
+                 assessment shows at risk of flooding from {hazard}, which it describes as \
+                 very low risk: less than a 0.1% (1 in 1,000) chance each year."
+            ),
         ),
     };
     let mut details = Map::new();
@@ -479,8 +471,9 @@ mod tests {
         let none = bands(Layer::RiversAndSea, vec![]);
         assert_eq!(
             none.title(),
-            "No recorded risk of flooding from rivers and the sea"
+            "Very low risk of flooding from rivers and the sea"
         );
+        assert!(none.summary().contains("outside the areas"));
     }
 
     #[test]
