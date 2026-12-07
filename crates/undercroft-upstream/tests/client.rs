@@ -5,7 +5,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use undercroft_core::{SourceId, UnavailableReason};
 use undercroft_upstream::{
-    Instant, SourcePolicy, StatusCode, USER_AGENT, UpstreamClient, UpstreamError,
+    Instant, RetryPolicy, SourcePolicy, StatusCode, USER_AGENT, UpstreamClient, UpstreamError,
 };
 use wiremock::matchers::{header, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -14,6 +14,19 @@ fn policy() -> SourcePolicy {
     SourcePolicy {
         connect_timeout: Duration::from_millis(500),
         timeout: Duration::from_millis(500),
+        retry: RetryPolicy::NONE,
+    }
+}
+
+/// Retries with a tiny backoff, so tests count attempts without waiting.
+fn retrying(max_retries: u32) -> SourcePolicy {
+    SourcePolicy {
+        retry: RetryPolicy {
+            max_retries,
+            base_backoff: Duration::from_millis(10),
+            max_backoff: Duration::from_millis(20),
+        },
+        ..policy()
     }
 }
 
@@ -166,4 +179,190 @@ async fn an_undecodable_body_is_a_decode_error() {
 
     let error = response.json::<Value>().unwrap_err();
     assert!(matches!(error, UpstreamError::Decode(_)), "{error:?}");
+}
+
+#[tokio::test]
+async fn transient_failures_are_retried_until_one_succeeds() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(503))
+        .up_to_n_times(2)
+        .expect(2)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let response = client(retrying(2))
+        .get(server.uri())
+        .send(in_secs(5))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn retries_stop_when_the_budget_is_spent() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(503))
+        .expect(3)
+        .mount(&server)
+        .await;
+
+    let error = client(retrying(2))
+        .get(server.uri())
+        .send(in_secs(5))
+        .await
+        .unwrap_err();
+
+    assert!(matches!(error, UpstreamError::Status { status } if status == 503));
+}
+
+#[tokio::test]
+async fn a_slow_attempt_is_retried() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).set_delay(Duration::from_secs(5)))
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200))
+        .mount(&server)
+        .await;
+    let policy = SourcePolicy {
+        timeout: Duration::from_millis(200),
+        ..retrying(1)
+    };
+
+    let response = client(policy)
+        .get(server.uri())
+        .send(in_secs(5))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn retries_never_run_past_the_deadline() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(503))
+        .mount(&server)
+        .await;
+    let policy = SourcePolicy {
+        retry: RetryPolicy {
+            max_retries: 1_000,
+            base_backoff: Duration::from_millis(50),
+            max_backoff: Duration::from_millis(100),
+        },
+        ..policy()
+    };
+
+    let started = Instant::now();
+    let deadline = started + Duration::from_millis(400);
+    let error = client(policy)
+        .get(server.uri())
+        .send(deadline)
+        .await
+        .unwrap_err();
+
+    // The last real failure, not a generic timeout.
+    assert!(matches!(error, UpstreamError::Status { status } if status == 503));
+    assert!(Instant::now() <= deadline + Duration::from_millis(50));
+    let attempts = server.received_requests().await.unwrap().len();
+    assert!((2..=10).contains(&attempts), "{attempts} attempts");
+}
+
+#[tokio::test]
+async fn posts_are_never_retried() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(503))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let error = client(retrying(3))
+        .post(server.uri())
+        .body("query=SELECT")
+        .send(in_secs(5))
+        .await
+        .unwrap_err();
+
+    assert!(matches!(error, UpstreamError::Status { status } if status == 503));
+}
+
+#[tokio::test]
+async fn a_permanent_server_error_is_not_retried() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(501))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let error = client(retrying(3))
+        .get(server.uri())
+        .send(in_secs(5))
+        .await
+        .unwrap_err();
+
+    assert!(matches!(error, UpstreamError::Status { status } if status == 501));
+}
+
+#[tokio::test]
+async fn a_429_is_retried_after_its_retry_after() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(429).insert_header("retry-after", "1"))
+        .up_to_n_times(1)
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let started = Instant::now();
+    let response = client(retrying(1))
+        .get(server.uri())
+        .send(in_secs(5))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(started.elapsed() >= Duration::from_secs(1));
+}
+
+#[tokio::test]
+async fn a_429_that_asks_for_longer_than_the_deadline_fails_at_once() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(429).insert_header("retry-after", "60"))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let started = Instant::now();
+    let error = client(retrying(3))
+        .get(server.uri())
+        .send(in_secs(5))
+        .await
+        .unwrap_err();
+
+    assert!(
+        matches!(error, UpstreamError::RateLimited { retry_after: Some(d) } if d.as_secs() == 60),
+        "{error:?}"
+    );
+    assert_eq!(error.unavailable_reason(), UnavailableReason::RateLimited);
+    assert!(started.elapsed() < Duration::from_secs(1));
 }

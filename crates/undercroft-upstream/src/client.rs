@@ -9,9 +9,10 @@ use reqwest::header::{self, HeaderMap, HeaderName, HeaderValue};
 use reqwest::{IntoUrl, Method, StatusCode, Url};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use tokio::time::{Instant, timeout_at};
+use tokio::time::{Instant, sleep, timeout_at};
 use undercroft_core::SourceId;
 
+use crate::retry::{self, Failed};
 use crate::{SourcePolicy, UpstreamError};
 
 /// The User-Agent sent with every upstream request.
@@ -101,12 +102,56 @@ impl UpstreamClient {
         }
     }
 
+    /// Sends the request, retrying within the policy's budget and the deadline.
     async fn execute(
         &self,
         request: reqwest::Request,
         deadline: Instant,
     ) -> Result<UpstreamResponse, UpstreamError> {
-        self.attempt(request, deadline).await
+        let policy = &self.inner.policy.retry;
+        let max_retries = if retry::is_idempotent(request.method()) {
+            policy.max_retries
+        } else {
+            0
+        };
+        let mut rng = fastrand::Rng::new();
+        let mut request = request;
+        let mut retries = 0;
+        loop {
+            // Requests with in-memory bodies always clone; if one ever doesn't,
+            // it simply isn't retried.
+            let spare = if retries < max_retries {
+                request.try_clone()
+            } else {
+                None
+            };
+            let failed = match self.attempt(request, deadline).await {
+                Ok(response) => return Ok(response),
+                Err(failed) => failed,
+            };
+            let Some(spare) = spare.filter(|_| failed.retryable) else {
+                return Err(failed.error);
+            };
+            let wait = match failed.error {
+                UpstreamError::RateLimited {
+                    retry_after: Some(retry_after),
+                } => retry_after,
+                _ => retry::backoff(policy, retries, &mut rng),
+            };
+            if Instant::now() + wait >= deadline {
+                return Err(failed.error);
+            }
+            tracing::debug!(
+                source = %self.inner.source,
+                retry = retries + 1,
+                wait_ms = wait.as_millis(),
+                error = %failed.error,
+                "retrying upstream request",
+            );
+            sleep(wait).await;
+            retries += 1;
+            request = spare;
+        }
     }
 
     /// Sends one attempt, bounded by the policy's timeout and the deadline.
@@ -114,7 +159,7 @@ impl UpstreamClient {
         &self,
         request: reqwest::Request,
         deadline: Instant,
-    ) -> Result<UpstreamResponse, UpstreamError> {
+    ) -> Result<UpstreamResponse, Failed> {
         let attempt_deadline = deadline.min(Instant::now() + self.inner.policy.timeout);
         let result = timeout_at(attempt_deadline, async {
             let response = self.inner.http.execute(request).await?;
@@ -131,9 +176,11 @@ impl UpstreamClient {
         })
         .await;
         let response = match result {
-            Err(_elapsed) => return Err(UpstreamError::Timeout),
-            Ok(Err(error)) if error.is_timeout() => return Err(UpstreamError::Timeout),
-            Ok(Err(error)) => return Err(UpstreamError::Transport(error)),
+            Err(_elapsed) => return Err(Failed::transient(UpstreamError::Timeout)),
+            Ok(Err(error)) if error.is_timeout() => {
+                return Err(Failed::transient(UpstreamError::Timeout));
+            }
+            Ok(Err(error)) => return Err(Failed::transient(UpstreamError::Transport(error))),
             Ok(Ok(response)) => response,
         };
         response.check_upstream_status()
@@ -265,15 +312,20 @@ impl UpstreamResponse {
     }
 
     /// Turns the statuses that mean "the upstream is unwell or pushing back"
-    /// into errors.
-    fn check_upstream_status(self) -> Result<Self, UpstreamError> {
+    /// into errors, and says which are worth retrying.
+    fn check_upstream_status(self) -> Result<Self, Failed> {
         if self.status == StatusCode::TOO_MANY_REQUESTS {
-            Err(UpstreamError::RateLimited {
+            Err(Failed::transient(UpstreamError::RateLimited {
                 retry_after: retry_after(&self.headers),
-            })
+            }))
         } else if self.status.is_server_error() {
-            Err(UpstreamError::Status {
+            let error = UpstreamError::Status {
                 status: self.status,
+            };
+            Err(if retry::is_transient_status(self.status) {
+                Failed::transient(error)
+            } else {
+                Failed::permanent(error)
             })
         } else {
             Ok(self)
