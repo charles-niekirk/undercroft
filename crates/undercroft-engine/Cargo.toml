@@ -9,6 +9,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+undercroft-core = { path = "../undercroft-core" }
 
 [lints]
 workspace = true

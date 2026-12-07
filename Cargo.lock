@@ -3137,6 +3137,9 @@ dependencies = [
 [[package]]
 name = "undercroft-engine"
 version = "0.1.0"
+dependencies = [
+ "undercroft-core",
+]
 
 [[package]]
 name = "undercroft-geo"
