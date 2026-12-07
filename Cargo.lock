@@ -3138,7 +3138,14 @@ dependencies = [
 name = "undercroft-engine"
 version = "0.1.0"
 dependencies = [
+ "serde",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "tracing",
+ "undercroft-cache",
  "undercroft-core",
+ "undercroft-upstream",
 ]
 
 [[package]]

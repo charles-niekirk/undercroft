@@ -9,7 +9,18 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+serde.workspace = true
+thiserror.workspace = true
+time.workspace = true
+tokio = { workspace = true, features = ["rt", "time"] }
+tracing.workspace = true
+undercroft-cache = { path = "../undercroft-cache" }
 undercroft-core = { path = "../undercroft-core" }
+undercroft-upstream = { path = "../undercroft-upstream" }
+
+[dev-dependencies]
+serde.workspace = true
+tokio = { workspace = true, features = ["macros", "rt", "sync", "test-util", "time"] }
 
 [lints]
 workspace = true
