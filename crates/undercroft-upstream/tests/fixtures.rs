@@ -48,6 +48,7 @@ async fn records_with_secrets_redacted_then_replays_with_other_secrets() {
         .respond_with(
             ResponseTemplate::new(200)
                 .insert_header("set-cookie", "session=abc")
+                .insert_header("location", "/next?page=2&access_token=location-secret")
                 .set_body_json(json!({"rows": [{"certificateNumber": "0000-1111"}]})),
         )
         .expect(1)
@@ -87,6 +88,10 @@ async fn records_with_secrets_redacted_then_replays_with_other_secrets() {
     assert_eq!(
         fixture["request"]["headers"]["ocp-apim-subscription-key"],
         REDACTED
+    );
+    assert_eq!(
+        fixture["response"]["headers"]["location"],
+        format!("{}/next?access_token=REDACTED&page=2", server.uri())
     );
     assert_eq!(
         fixture["response"]["body"]["json"]["rows"][0]["certificateNumber"],

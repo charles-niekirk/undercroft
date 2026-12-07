@@ -362,7 +362,15 @@ impl RecordedResponse {
             .iter()
             .filter_map(|name| {
                 let value = response.headers().get(name)?.to_str().ok()?;
-                Some((name.as_str().to_owned(), value.to_owned()))
+                let value = if *name == header::LOCATION {
+                    // A redirect target can carry secrets in its query string.
+                    // It is resolved against the response URL and normalised
+                    // like a request URL; one that doesn't parse is dropped.
+                    normalise_url(&response.url().join(value).ok()?).into()
+                } else {
+                    value.to_owned()
+                };
+                Some((name.as_str().to_owned(), value))
             })
             .collect();
         let is_json = response

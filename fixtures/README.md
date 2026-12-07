@@ -55,6 +55,8 @@ miss, replay fails with the key and the path it looked for: record that request.
   `Cookie`, `Ocp-Apim-Subscription-Key`, any `…key` or `…token` header, and any
   value marked sensitive) replaced by `REDACTED`. They are not part of the key.
 - Only `content-type`, `retry-after`, `last-modified`, `etag` and `location` are
-  kept from the response. Cookies are never written.
+  kept from the response. Cookies are never written. `location` is resolved
+  against the response URL and normalised like a request URL, so secrets in its
+  query string are redacted too.
 - A JSON body is stored as JSON (`"json"`), anything else as text (`"text"`).
   Binary bodies are not supported.
