@@ -1,9 +1,22 @@
 //! Undercroft HTTP API: router, handlers, errors and OpenAPI.
+//!
+//! [`router`] builds the application; [`serve`] runs it with graceful shutdown;
+//! [`openapi`] returns the generated OpenAPI document. Failures are RFC 9457
+//! problem+json through [`ApiError`].
 
 mod config;
+mod health;
+mod openapi;
 mod problem;
+mod router;
+mod serve;
+mod state;
 mod telemetry;
 
 pub use config::{Config, ConfigError, CorsOrigins, LogFormat};
+pub use openapi::openapi;
 pub use problem::{ApiError, PROBLEM_JSON, Problem};
+pub use router::router;
+pub use serve::{serve, serve_until};
+pub use state::AppState;
 pub use telemetry::init_tracing;

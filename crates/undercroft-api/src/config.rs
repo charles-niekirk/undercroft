@@ -5,6 +5,8 @@
 
 use std::{io::IsTerminal as _, time::Duration};
 
+use axum::http::HeaderValue;
+
 /// How log lines are rendered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LogFormat {
@@ -32,7 +34,7 @@ pub enum CorsOrigins {
     /// Any origin (`*`). The API is public and read-only, with no cookies.
     Any,
     /// Only these origins, e.g. `https://app.example.com`.
-    List(Vec<String>),
+    List(Vec<HeaderValue>),
 }
 
 /// Why configuration could not be read.
@@ -126,9 +128,16 @@ impl Config {
                 Some(list) => CorsOrigins::List(
                     list.split(',')
                         .map(str::trim)
-                        .filter(|o| !o.is_empty())
-                        .map(str::to_owned)
-                        .collect(),
+                        .filter(|origin| !origin.is_empty())
+                        .map(|origin| {
+                            HeaderValue::from_str(origin).map_err(|_| {
+                                ConfigError::new(
+                                    "UNDERCROFT_CORS_ORIGINS",
+                                    format!("`{origin}` is not a valid origin"),
+                                )
+                            })
+                        })
+                        .collect::<Result<_, _>>()?,
                 ),
             },
             migrate_on_start: match get("UNDERCROFT_MIGRATE_ON_START").as_deref() {
@@ -148,6 +157,8 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use std::{collections::HashMap, time::Duration};
+
+    use axum::http::HeaderValue;
 
     use super::{Config, CorsOrigins, LogFormat};
 
@@ -200,7 +211,10 @@ mod tests {
         assert_eq!(config.request_timeout, Duration::from_secs(30));
         assert_eq!(
             config.cors_origins,
-            CorsOrigins::List(vec!["https://a.example".into(), "https://b.example".into()])
+            CorsOrigins::List(vec![
+                HeaderValue::from_static("https://a.example"),
+                HeaderValue::from_static("https://b.example"),
+            ])
         );
         assert!(config.migrate_on_start);
     }
