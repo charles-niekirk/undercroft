@@ -4,9 +4,10 @@
 //! degrees; distances are geodesic metres on the WGS84 ellipsoid.
 
 // Test coordinates are easier to check against maps without digit separators.
-#![cfg_attr(test, allow(clippy::unreadable_literal))]
+#![cfg_attr(test, allow(clippy::unreadable_literal, clippy::cast_precision_loss))]
 
 pub mod convert;
 pub mod error;
+pub mod simplify;
 
 pub use error::GeoError;
