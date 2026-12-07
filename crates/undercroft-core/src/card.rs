@@ -4,6 +4,7 @@ use std::borrow::Cow;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use time::{Date, OffsetDateTime};
 use utoipa::ToSchema;
 use utoipa::openapi::RefOr;
 use utoipa::openapi::schema::Schema;
@@ -226,6 +227,28 @@ impl CatchCard {
     #[must_use]
     pub fn with_details(mut self, details: Map<String, Value>) -> Self {
         self.details = Some(details);
+        self
+    }
+
+    /// Restamps a rated card with how its source's data was retrieved: when it
+    /// was fetched from the upstream and whether it was served from cache. The
+    /// data's own date is filled in only where the card has none. An
+    /// `UNAVAILABLE` card is returned unchanged.
+    ///
+    /// The report engine applies this to every card a source returns, so a
+    /// source cannot misreport its cards' freshness.
+    #[must_use]
+    pub fn with_retrieval(
+        mut self,
+        retrieved_at: OffsetDateTime,
+        freshness: Freshness,
+        data_as_of: Option<Date>,
+    ) -> Self {
+        if let Finding::Rated { provenance, .. } = &mut self.finding {
+            provenance.retrieved_at = retrieved_at;
+            provenance.freshness = freshness;
+            provenance.data_as_of = provenance.data_as_of.or(data_as_of);
+        }
         self
     }
 
@@ -568,6 +591,39 @@ mod tests {
             "Crime",
             "data.police.uk did not answer in time.",
         )
+    }
+
+    #[test]
+    fn with_retrieval_restamps_rated_cards_only() {
+        let at = datetime!(2026-12-01 08:00 UTC);
+        let card = crime_card(Rating::Amber).with_retrieval(at, Freshness::Stale, None);
+        let provenance = card.provenance().unwrap();
+        assert_eq!(provenance.retrieved_at, at);
+        assert_eq!(provenance.freshness, Freshness::Stale);
+        // The card's own data date wins over the retrieval's.
+        assert_eq!(provenance.data_as_of, Some(date!(2026 - 10 - 01)));
+
+        let undated = CatchCard::rated(
+            CardId::from_static("crime.street"),
+            Category::Neighbourhood,
+            Rating::Info,
+            Provenance::new(source(), MatchType::AreaStatistic, at),
+            "Crime",
+            "",
+        )
+        .with_retrieval(at, Freshness::Live, Some(date!(2026 - 09 - 01)));
+        assert_eq!(
+            undated.provenance().unwrap().data_as_of,
+            Some(date!(2026 - 09 - 01))
+        );
+
+        let unavailable = timeout_card();
+        assert_eq!(
+            unavailable
+                .clone()
+                .with_retrieval(at, Freshness::Cached, None),
+            unavailable
+        );
     }
 
     fn round_trip(card: &CatchCard) -> CatchCard {

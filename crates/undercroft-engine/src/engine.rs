@@ -1,0 +1,440 @@
+//! The fan-out: every applicable source runs concurrently, under its own
+//! timeout and the report's deadline.
+
+use std::any::Any;
+use std::collections::HashMap;
+use std::fmt;
+use std::sync::Arc;
+use std::time::Duration;
+
+use time::OffsetDateTime;
+use tokio::task::JoinSet;
+use undercroft_cache::Cache;
+use undercroft_core::{
+    Attribution, CardId, CatchCard, Country, PropertyReport, SourceId, UnavailableReason,
+};
+use undercroft_upstream::Instant;
+
+use crate::assemble::{SourcedCard, assemble};
+use crate::source::DynSource;
+use crate::{CapabilityMap, Fetcher, ReportContext, Requirements, Source, StandIn};
+
+/// How long a report may take, from the start of the fan-out, unless
+/// configured otherwise.
+pub const DEFAULT_DEADLINE: Duration = Duration::from_secs(6);
+
+/// How long before the report deadline sources must stop calling upstream,
+/// unless configured otherwise. See [`EngineBuilder::grace`].
+pub const DEFAULT_GRACE: Duration = Duration::from_millis(150);
+
+/// The report engine. Cheap to clone; clones share their sources and cache.
+///
+/// ```ignore
+/// let engine = Engine::builder(cache)
+///     .deadline(Duration::from_secs(6))
+///     .source(PlanningData::new(&upstream)?)
+///     .source(PoliceUk::new(&upstream)?)
+///     .build()?;
+/// let report = engine.report(ctx).await;
+/// ```
+#[derive(Clone)]
+pub struct Engine {
+    inner: Arc<Inner>,
+}
+
+struct Inner {
+    cache: Cache,
+    deadline: Duration,
+    grace: Duration,
+    sources: Vec<Registered>,
+    capabilities: CapabilityMap,
+}
+
+/// A source and what it declared at registration.
+struct Registered {
+    id: SourceId,
+    jurisdictions: &'static [Country],
+    requires: Requirements,
+    ttl: Duration,
+    timeout: Duration,
+    stand_in: StandIn,
+    attributions: Vec<Attribution>,
+    source: Arc<dyn DynSource>,
+}
+
+impl fmt::Debug for Engine {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Engine")
+            .field("deadline", &self.inner.deadline)
+            .field(
+                "sources",
+                &self.inner.sources.iter().map(|s| s.id).collect::<Vec<_>>(),
+            )
+            .finish_non_exhaustive()
+    }
+}
+
+/// Configures an [`Engine`].
+pub struct EngineBuilder {
+    cache: Cache,
+    deadline: Duration,
+    grace: Duration,
+    sources: Vec<Registered>,
+}
+
+impl fmt::Debug for EngineBuilder {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("EngineBuilder")
+            .field("deadline", &self.deadline)
+            .field(
+                "sources",
+                &self.sources.iter().map(|s| s.id).collect::<Vec<_>>(),
+            )
+            .finish_non_exhaustive()
+    }
+}
+
+/// The engine's sources do not fit together.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum EngineError {
+    /// Two registered sources have the same id; they would share cache keys.
+    #[error("source {0} is registered more than once")]
+    DuplicateSource(SourceId),
+    /// A source's stand-in card names a different source.
+    #[error("source {registered}'s stand-in card names source {stand_in}")]
+    StandInMismatch {
+        registered: SourceId,
+        stand_in: SourceId,
+    },
+    /// Two sources share a stand-in card id and both cover a country. Sources
+    /// for different nations may share one (EA, NRW and SEPA all stand in for
+    /// `flood.zone`), but their coverage must not overlap.
+    #[error("sources {first} and {second} share stand-in card {id} and both cover {country:?}")]
+    SharedStandIn {
+        id: CardId,
+        first: SourceId,
+        second: SourceId,
+        country: Country,
+    },
+}
+
+impl EngineBuilder {
+    /// How long a report may take. Default [`DEFAULT_DEADLINE`]. Sources still
+    /// running when it passes are cancelled and shown as `TIMEOUT`.
+    #[must_use]
+    pub fn deadline(mut self, deadline: Duration) -> Self {
+        self.deadline = deadline;
+        self
+    }
+
+    /// How long before the report deadline sources must stop calling
+    /// upstream. Default [`DEFAULT_GRACE`].
+    ///
+    /// A source's upstream requests get the deadline
+    /// `min(start + its timeout, report deadline - grace)`. The source is
+    /// cancelled only `grace` after that (and never after the report
+    /// deadline), which leaves time for the cache to serve a stale entry when
+    /// the upstream times out, and for `classify` to run. Without it, a stale
+    /// fallback and the report deadline would fire together and the stale
+    /// data would be lost to a `TIMEOUT`.
+    #[must_use]
+    pub fn grace(mut self, grace: Duration) -> Self {
+        self.grace = grace;
+        self
+    }
+
+    /// Registers a source. Sources run concurrently; the registration order
+    /// only breaks ties between cards with the same id (see
+    /// [`Engine::report`]).
+    #[must_use]
+    pub fn source<S: Source>(mut self, source: S) -> Self {
+        let requires = source.requires();
+        if let Some(env) = requires.missing_key() {
+            tracing::warn!(
+                source = %source.id(),
+                env,
+                "source not configured; its card will be UNAVAILABLE / NOT_CONFIGURED",
+            );
+        }
+        self.sources.push(Registered {
+            id: source.id(),
+            jurisdictions: source.jurisdictions(),
+            requires,
+            ttl: source.ttl(),
+            timeout: source.timeout(),
+            stand_in: source.stand_in(),
+            attributions: source.attributions(),
+            source: Arc::new(source),
+        });
+        self
+    }
+
+    pub fn build(self) -> Result<Engine, EngineError> {
+        let mut capabilities = CapabilityMap::default();
+        for registered in &self.sources {
+            if registered.stand_in.source.id != registered.id {
+                return Err(EngineError::StandInMismatch {
+                    registered: registered.id,
+                    stand_in: registered.stand_in.source.id,
+                });
+            }
+            if capabilities.countries(registered.id).is_some() {
+                return Err(EngineError::DuplicateSource(registered.id));
+            }
+            capabilities.insert(registered.id, registered.jurisdictions);
+        }
+        for (i, first) in self.sources.iter().enumerate() {
+            for second in &self.sources[i + 1..] {
+                if first.stand_in.id != second.stand_in.id {
+                    continue;
+                }
+                if let Some(&country) = first
+                    .jurisdictions
+                    .iter()
+                    .find(|country| second.jurisdictions.contains(country))
+                {
+                    return Err(EngineError::SharedStandIn {
+                        id: first.stand_in.id.clone(),
+                        first: first.id,
+                        second: second.id,
+                        country,
+                    });
+                }
+            }
+        }
+        Ok(Engine {
+            inner: Arc::new(Inner {
+                cache: self.cache,
+                deadline: self.deadline,
+                grace: self.grace,
+                sources: self.sources,
+                capabilities,
+            }),
+        })
+    }
+}
+
+/// How one source's run ended.
+enum Outcome {
+    Cards(Vec<CatchCard>),
+    Unavailable(UnavailableReason),
+}
+
+impl Engine {
+    /// Starts configuring an engine whose sources read through `cache`.
+    pub fn builder(cache: Cache) -> EngineBuilder {
+        EngineBuilder {
+            cache,
+            deadline: DEFAULT_DEADLINE,
+            grace: DEFAULT_GRACE,
+            sources: Vec::new(),
+        }
+    }
+
+    /// The report deadline.
+    pub fn deadline(&self) -> Duration {
+        self.inner.deadline
+    }
+
+    /// Which registered source covers which country.
+    pub fn capabilities(&self) -> &CapabilityMap {
+        &self.inner.capabilities
+    }
+
+    /// The report for `ctx`, ready within the engine's
+    /// [deadline](EngineBuilder::deadline) from now.
+    pub async fn report(&self, ctx: ReportContext) -> PropertyReport {
+        let deadline = after(self.inner.deadline);
+        self.report_until(ctx, deadline).await
+    }
+
+    /// The report for `ctx`, ready by `deadline`, for a caller that has
+    /// already spent part of the request's time budget (e.g. on geocoding).
+    ///
+    /// Every registered source contributes at least one card:
+    ///
+    /// - A source that does not cover the property's country, lacks its key,
+    ///   or needs a UPRN the report lacks is not called; its stand-in card is
+    ///   `UNAVAILABLE` with `OUT_OF_JURISDICTION`, `NOT_CONFIGURED` or
+    ///   `NO_PROPERTY_MATCH`.
+    /// - Every other source runs concurrently. A source that fails shows its
+    ///   stand-in with the error's reason; one that panics, or returns no
+    ///   cards, with `UPSTREAM_ERROR`; one still running at its own timeout or
+    ///   at `deadline` is cancelled and shows `TIMEOUT`.
+    ///
+    /// Cards are ordered `RED` first and `UNAVAILABLE` last, then by id. Ids
+    /// are unique:
+    ///
+    /// - An `OUT_OF_JURISDICTION` stand-in whose id a source covering the
+    ///   country also has is dropped silently; that source's card, whatever
+    ///   its outcome, is shown. Of several such stand-ins with no covering
+    ///   source, the earliest-registered one is shown.
+    /// - Of two cards with one id from sources that cover the country, which
+    ///   is a source bug, the more severe is kept (between equals, the
+    ///   earlier-registered source's) and the other is logged as an error and
+    ///   dropped.
+    ///
+    /// Dropping the returned future cancels every source still running.
+    pub async fn report_until(&self, ctx: ReportContext, deadline: Instant) -> PropertyReport {
+        let ctx = Arc::new(ctx);
+        let outcomes = self.fan_out(&ctx, deadline).await;
+
+        let sources = &self.inner.sources;
+        let country = ctx.country;
+        let mut cards: Vec<SourcedCard> = Vec::new();
+        for (index, (registered, outcome)) in sources.iter().zip(outcomes).enumerate() {
+            let source_cards = match outcome {
+                Some(Outcome::Cards(source_cards)) if !source_cards.is_empty() => source_cards,
+                Some(Outcome::Cards(_)) => {
+                    tracing::error!(
+                        source = %registered.id,
+                        "source returned no cards; a source with nothing to report must say CLEAR",
+                    );
+                    vec![
+                        registered
+                            .stand_in
+                            .card_for(UnavailableReason::UpstreamError, country),
+                    ]
+                }
+                Some(Outcome::Unavailable(reason)) => {
+                    vec![registered.stand_in.card_for(reason, country)]
+                }
+                None => vec![
+                    registered
+                        .stand_in
+                        .card_for(UnavailableReason::Timeout, country),
+                ],
+            };
+            let in_jurisdiction = registered.jurisdictions.contains(&country);
+            cards.extend(source_cards.into_iter().map(|card| SourcedCard {
+                source: index,
+                in_jurisdiction,
+                card,
+            }));
+        }
+
+        assemble(
+            Arc::unwrap_or_clone(ctx),
+            self.inner.capabilities.jurisdiction(country),
+            cards,
+            |index| &sources[index].attributions,
+            OffsetDateTime::now_utc(),
+        )
+    }
+
+    /// Runs every source that applies to `ctx` concurrently. Returns each
+    /// registered source's outcome, in registration order: `None` for one
+    /// still running at `deadline`, which has been cancelled.
+    async fn fan_out(&self, ctx: &Arc<ReportContext>, deadline: Instant) -> Vec<Option<Outcome>> {
+        let sources = &self.inner.sources;
+        let mut outcomes: Vec<Option<Outcome>> = sources.iter().map(|_| None).collect();
+        let mut tasks = JoinSet::new();
+        let mut running = HashMap::new();
+        let start = Instant::now();
+
+        for (index, registered) in sources.iter().enumerate() {
+            if let Some(card) = registered.precheck(ctx) {
+                outcomes[index] = Some(Outcome::Cards(vec![card]));
+                continue;
+            }
+            // Upstream calls stop at `fetch_by`; the source is cancelled
+            // `grace` later, so a stale fallback and classify can finish.
+            let fetch_by = deadline.checked_sub(self.inner.grace).unwrap_or(start);
+            let fetch_by = start
+                .checked_add(registered.timeout)
+                .map_or(fetch_by, |own| own.min(fetch_by));
+            let cancel_at = fetch_by
+                .checked_add(self.inner.grace)
+                .map_or(deadline, |late| late.min(deadline));
+            let fetcher = Fetcher::new(
+                registered.id,
+                self.inner.cache.clone(),
+                registered.ttl,
+                fetch_by,
+            );
+            let source = Arc::clone(&registered.source);
+            let ctx = Arc::clone(ctx);
+            let task = tasks.spawn(async move {
+                tokio::time::timeout_at(cancel_at, source.run(&ctx, &fetcher)).await
+            });
+            running.insert(task.id(), index);
+        }
+
+        loop {
+            let joined = match tokio::time::timeout_at(deadline, tasks.join_next_with_id()).await {
+                Ok(Some(joined)) => joined,
+                Ok(None) => break,
+                Err(_) => {
+                    tracing::warn!(
+                        late = tasks.len(),
+                        "report deadline passed; cancelling the sources still running",
+                    );
+                    break;
+                }
+            };
+            let (task, outcome) = match joined {
+                Ok((task, Ok(Ok(cards)))) => (task, Outcome::Cards(cards)),
+                Ok((task, Ok(Err(err)))) => {
+                    tracing::warn!(source = %sources[running[&task]].id, error = %err, "source failed");
+                    (task, Outcome::Unavailable(err.unavailable_reason()))
+                }
+                Ok((task, Err(_elapsed))) => {
+                    tracing::warn!(source = %sources[running[&task]].id, "source timed out");
+                    (task, Outcome::Unavailable(UnavailableReason::Timeout))
+                }
+                Err(err) => {
+                    let task = err.id();
+                    let reason = if err.is_panic() {
+                        tracing::error!(
+                            source = %sources[running[&task]].id,
+                            panic = panic_message(&*err.into_panic()),
+                            "source panicked",
+                        );
+                        UnavailableReason::UpstreamError
+                    } else {
+                        UnavailableReason::Timeout
+                    };
+                    (task, Outcome::Unavailable(reason))
+                }
+            };
+            outcomes[running[&task]] = Some(outcome);
+        }
+        // Cancels whatever is still running: each late source is dropped at its
+        // next await point. Nothing waits for that, so a source stuck in
+        // blocking code cannot hold up the report.
+        tasks.abort_all();
+        outcomes
+    }
+}
+
+impl Registered {
+    /// The stand-in card for a source that must not run for `ctx`.
+    fn precheck(&self, ctx: &ReportContext) -> Option<CatchCard> {
+        if !self.jurisdictions.contains(&ctx.country) {
+            return Some(
+                self.stand_in
+                    .card_for(UnavailableReason::OutOfJurisdiction, ctx.country),
+            );
+        }
+        self.requires
+            .unmet(ctx)
+            .map(|(reason, summary)| self.stand_in.card(reason, summary))
+    }
+}
+
+/// `now + wait`, saturating at a year from now.
+fn after(wait: Duration) -> Instant {
+    const FAR: Duration = Duration::from_hours(365 * 24);
+    let now = Instant::now();
+    now.checked_add(wait.min(FAR)).unwrap_or(now)
+}
+
+fn panic_message(panic: &(dyn Any + Send)) -> &str {
+    if let Some(message) = panic.downcast_ref::<&str>() {
+        message
+    } else if let Some(message) = panic.downcast_ref::<String>() {
+        message
+    } else {
+        "non-string panic payload"
+    }
+}

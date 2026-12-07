@@ -142,7 +142,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
     Scalar UI at `/docs`.
   - Graceful shutdown. `/v1` is mounted but empty.
   - Handler tests with `tower::ServiceExt::oneshot`.
-- [ ] **1.6 Report engine** — `feat/1.6-engine`
+- [x] **1.6 Report engine** — `feat/1.6-engine`
   - Depends on: 1.1, 1.2, 1.3
   - Model: **Opus 5.5** (core fan-out, deadlines and cancellation)
   - `Source` trait with:
