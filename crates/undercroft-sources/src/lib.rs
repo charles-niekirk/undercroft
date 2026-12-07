@@ -1,3 +1,31 @@
 //! Undercroft upstream source modules: clients, models and classifiers.
 //!
-//! Empty for now; filled in by later roadmap PRs (see `docs/ROADMAP.md`).
+//! Each upstream source lives in its own module and implements
+//! [`undercroft_engine::Source`]. [`register`] adds all of them to the
+//! engine's builder, and [`SourcesConfig`] carries what their constructors
+//! need.
+//!
+//! # Adding a source
+//!
+//! 1. Add `pub mod <source>;` under the source's marker below.
+//! 2. Add its construction line under its marker in [`register`]
+//!    (`registry.rs`).
+//!
+//! Every source has its own marker, with a blank line between markers, so
+//! parallel source PRs edit different lines and merge without conflicts.
+
+mod config;
+mod registry;
+
+pub use config::SourcesConfig;
+pub use registry::{SourcesError, register};
+
+// Source modules, in roadmap order. Add yours under its marker.
+
+// 2.2 planning constraints
+
+// 2.3 live flood warnings
+
+// 2.4 flood risk
+
+// 2.5 crime
