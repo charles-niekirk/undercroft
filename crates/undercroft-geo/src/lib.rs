@@ -10,6 +10,7 @@ pub mod bbox;
 pub mod buffer;
 pub mod convert;
 pub mod error;
+pub mod grid;
 pub mod measure;
 pub mod simplify;
 
