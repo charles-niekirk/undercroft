@@ -31,6 +31,7 @@ expression: example_report()
   },
   "cards": [
     {
+      "id": "planning.conservation-area",
       "category": "RENOVATION_RESTRICTIONS",
       "severity": "AMBER",
       "title": "Conservation area",
@@ -76,6 +77,7 @@ expression: example_report()
       }
     },
     {
+      "id": "planning.listed-building.nearby",
       "category": "RENOVATION_RESTRICTIONS",
       "severity": "AMBER",
       "title": "Listed building nearby",
@@ -94,6 +96,7 @@ expression: example_report()
       }
     },
     {
+      "id": "crime.street",
       "category": "NEIGHBOURHOOD",
       "severity": "INFO",
       "title": "Crime",
@@ -120,6 +123,7 @@ expression: example_report()
       }
     },
     {
+      "id": "flood.zone",
       "category": "FLOOD_RISK",
       "severity": "CLEAR",
       "title": "Flood zone",
@@ -140,6 +144,7 @@ expression: example_report()
       }
     },
     {
+      "id": "epc.rating",
       "category": "RUNNING_COSTS",
       "severity": "UNAVAILABLE",
       "unavailable_reason": "NOT_CONFIGURED",

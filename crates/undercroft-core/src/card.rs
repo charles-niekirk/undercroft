@@ -8,6 +8,7 @@ use utoipa::ToSchema;
 use utoipa::openapi::RefOr;
 use utoipa::openapi::schema::Schema;
 
+use crate::CardId;
 use crate::provenance::{Freshness, Provenance, SourceRef};
 
 /// The caveat every `CLEAR` card carries: absence of data is never absence of risk.
@@ -134,16 +135,19 @@ pub enum Finding {
 ///
 /// The fields are private so the contract's rules hold for every card:
 ///
+/// - Every card has a stable [`CardId`]; an `UNAVAILABLE` card uses the id of the
+///   card it stands in for.
 /// - `unavailable_reason` is set exactly when the severity is `UNAVAILABLE`.
 /// - Every other card says how it matched and when its data was retrieved.
 /// - A `CLEAR` card always carries [`OPEN_DATA_CAVEAT`].
 /// - `stale` implies `cached`.
 ///
-/// In JSON it is one flat object (`severity`, `unavailable_reason`, `provenance`,
-/// …); deserialising checks the same rules.
+/// In JSON it is one flat object (`id`, `severity`, `unavailable_reason`,
+/// `provenance`, …); deserialising checks the same rules.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(into = "wire::CatchCard", try_from = "wire::CatchCard")]
 pub struct CatchCard {
+    id: CardId,
     category: Category,
     finding: Finding,
     title: String,
@@ -160,6 +164,7 @@ impl CatchCard {
     /// `summary` must stay true at the report's precision: write "this postcode's
     /// centre is inside…", not "your home is inside…", unless the match was by UPRN.
     pub fn rated(
+        id: CardId,
         category: Category,
         rating: Rating,
         provenance: Provenance,
@@ -171,6 +176,7 @@ impl CatchCard {
             _ => Vec::new(),
         };
         Self {
+            id,
             category,
             finding: Finding::Rated { rating, provenance },
             title: title.into(),
@@ -183,6 +189,7 @@ impl CatchCard {
 
     /// A card for a source that could not answer.
     pub fn unavailable(
+        id: CardId,
         category: Category,
         reason: UnavailableReason,
         source: SourceRef,
@@ -190,6 +197,7 @@ impl CatchCard {
         summary: impl Into<String>,
     ) -> Self {
         Self {
+            id,
             category,
             finding: Finding::Unavailable { reason, source },
             title: title.into(),
@@ -219,6 +227,10 @@ impl CatchCard {
     pub fn with_details(mut self, details: Map<String, Value>) -> Self {
         self.details = Some(details);
         self
+    }
+
+    pub fn id(&self) -> &CardId {
+        &self.id
     }
 
     pub fn category(&self) -> Category {
@@ -334,6 +346,7 @@ impl From<CatchCard> for wire::CatchCard {
             ),
         };
         Self {
+            id: card.id,
             category: card.category,
             severity,
             unavailable_reason,
@@ -395,6 +408,7 @@ impl TryFrom<wire::CatchCard> for CatchCard {
             }
         };
         Ok(Self {
+            id: card.id,
             category: card.category,
             finding,
             title: card.title,
@@ -431,7 +445,7 @@ mod wire {
     use utoipa::ToSchema;
 
     use super::{Category, Severity, UnavailableReason};
-    use crate::{MatchType, SourceId};
+    use crate::{CardId, MatchType, SourceId};
 
     time::serde::format_description!(iso_date, Date, "[year]-[month]-[day]");
 
@@ -439,6 +453,10 @@ mod wire {
     #[derive(Serialize, Deserialize, ToSchema)]
     #[schema(as = CatchCard)]
     pub(super) struct CatchCard {
+        /// Stable across releases and unique within a report, e.g.
+        /// `planning.conservation-area`. An `UNAVAILABLE` card has the id of the card
+        /// it stands in for.
+        pub id: CardId,
         pub category: Category,
         pub severity: Severity,
         /// Present exactly when `severity` is `UNAVAILABLE`.
@@ -532,6 +550,7 @@ mod tests {
 
     fn crime_card(rating: Rating) -> CatchCard {
         CatchCard::rated(
+            CardId::from_static("crime.street"),
             Category::Neighbourhood,
             rating,
             provenance(),
@@ -542,6 +561,7 @@ mod tests {
 
     fn timeout_card() -> CatchCard {
         CatchCard::unavailable(
+            CardId::from_static("crime.street"),
             Category::Neighbourhood,
             UnavailableReason::Timeout,
             source(),
@@ -561,6 +581,7 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&card).unwrap(),
             json!({
+                "id": "crime.street",
                 "category": "NEIGHBOURHOOD",
                 "severity": "INFO",
                 "title": "Crime",
@@ -593,6 +614,7 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&card).unwrap(),
             json!({
+                "id": "crime.street",
                 "category": "NEIGHBOURHOOD",
                 "severity": "UNAVAILABLE",
                 "unavailable_reason": "TIMEOUT",
@@ -622,6 +644,7 @@ mod tests {
     #[test]
     fn stale_card_round_trips_as_cached_and_stale() {
         let card = CatchCard::rated(
+            CardId::from_static("crime.street"),
             Category::Neighbourhood,
             Rating::Amber,
             provenance()

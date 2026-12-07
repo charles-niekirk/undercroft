@@ -6,6 +6,7 @@
 //! It does no I/O.
 
 mod card;
+mod card_id;
 mod postcode;
 mod provenance;
 mod report;
@@ -16,6 +17,7 @@ pub use card::{
     CatchCard, Category, Finding, InvalidCard, OPEN_DATA_CAVEAT, Rating, Severity,
     UnavailableReason,
 };
+pub use card_id::{CardId, InvalidCardId};
 pub use postcode::{InvalidPostcode, Postcode};
 pub use provenance::{Freshness, MatchType, OGL_V3, Provenance, SourceRef};
 pub use report::{

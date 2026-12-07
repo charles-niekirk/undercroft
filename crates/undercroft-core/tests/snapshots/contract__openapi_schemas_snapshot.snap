@@ -41,6 +41,12 @@ expression: schemas()
     ],
     "type": "object"
   },
+  "CardId": {
+    "description": "A card's stable identifier, `<source>.<topic>[.<qualifier>]`, e.g.\n`planning.conservation-area`, `planning.listed-building.nearby` or `flood.zone`.\n\nEach segment is lowercase letters, digits and single inner hyphens.\n\nAn id is part of the API contract: it is unique within a report and stable\nacross releases. Clients use it as a list key, to replace a card when the stream\nupdates it (an `UNAVAILABLE` card keeps the id of the card it stands in for), and\nto look up icons and translations. Renaming one is a breaking change.",
+    "example": "planning.conservation-area",
+    "pattern": "^[a-z0-9]+(-[a-z0-9]+)*(\\.[a-z0-9]+(-[a-z0-9]+)*){1,2}$",
+    "type": "string"
+  },
   "CatchCard": {
     "description": "One auditable finding about a property.",
     "properties": {
@@ -67,6 +73,10 @@ expression: schemas()
           "object",
           "null"
         ]
+      },
+      "id": {
+        "$ref": "#/components/schemas/CardId",
+        "description": "Stable across releases and unique within a report, e.g.\n`planning.conservation-area`. An `UNAVAILABLE` card has the id of the card\nit stands in for."
       },
       "provenance": {
         "$ref": "#/components/schemas/Provenance"
@@ -95,6 +105,7 @@ expression: schemas()
       }
     },
     "required": [
+      "id",
       "category",
       "severity",
       "title",
@@ -215,7 +226,7 @@ expression: schemas()
         "type": "array"
       },
       "cards": {
-        "description": "Ordered `RED` first, `UNAVAILABLE` last.",
+        "description": "Ordered `RED` first, `UNAVAILABLE` last. Card ids are unique within a report.",
         "items": {
           "$ref": "#/components/schemas/CatchCard"
         },

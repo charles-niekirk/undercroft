@@ -131,7 +131,7 @@ pub struct PropertyReport {
     pub coordinates: Coordinates,
     pub jurisdiction: Jurisdiction,
     pub summary: Summary,
-    /// Ordered `RED` first, `UNAVAILABLE` last.
+    /// Ordered `RED` first, `UNAVAILABLE` last. Card ids are unique within a report.
     pub cards: Vec<CatchCard>,
     /// Attributions required by the sources used, de-duplicated.
     pub attributions: Vec<Attribution>,
@@ -142,7 +142,9 @@ mod tests {
     use time::macros::datetime;
 
     use super::*;
-    use crate::{Category, MatchType, OGL_V3, Provenance, Rating, SourceRef, UnavailableReason};
+    use crate::{
+        CardId, Category, MatchType, OGL_V3, Provenance, Rating, SourceRef, UnavailableReason,
+    };
 
     #[test]
     fn summary_counts_cards_by_severity() {
@@ -157,8 +159,10 @@ mod tests {
             MatchType::ContainedInPolygon,
             datetime!(2026-12-07 09:30 UTC),
         );
+        let id = CardId::from_static("planning.conservation-area");
         let rated = |rating| {
             CatchCard::rated(
+                id.clone(),
                 Category::RenovationRestrictions,
                 rating,
                 provenance.clone(),
@@ -171,6 +175,7 @@ mod tests {
             rated(Rating::Amber),
             rated(Rating::Clear),
             CatchCard::unavailable(
+                CardId::from_static("flood.zone"),
                 Category::FloodRisk,
                 UnavailableReason::Timeout,
                 source,

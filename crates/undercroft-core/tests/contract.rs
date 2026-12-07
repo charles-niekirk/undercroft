@@ -4,7 +4,7 @@ use serde_json::{Map, Value, json};
 use time::OffsetDateTime;
 use time::macros::{date, datetime};
 use undercroft_core::{
-    Attribution, Bng, CatchCard, Category, Coordinates, Country, Freshness, Jurisdiction,
+    Attribution, Bng, CardId, CatchCard, Category, Coordinates, Country, Freshness, Jurisdiction,
     MatchType, OGL_V3, Precision, PropertyReport, Provenance, Rating, ReportQuery, SourceId,
     SourceRef, Summary, UnavailableReason, Wgs84,
 };
@@ -19,6 +19,7 @@ fn planning(dataset: &str, url: &str) -> SourceRef {
 fn planning_cards() -> Vec<CatchCard> {
     vec![
         CatchCard::rated(
+            CardId::from_static("planning.conservation-area"),
             Category::RenovationRestrictions,
             Rating::Amber,
             Provenance::new(
@@ -41,6 +42,7 @@ fn planning_cards() -> Vec<CatchCard> {
             ]]
         })),
         CatchCard::rated(
+            CardId::from_static("planning.listed-building.nearby"),
             Category::RenovationRestrictions,
             Rating::Amber,
             Provenance::new(
@@ -62,6 +64,7 @@ fn planning_cards() -> Vec<CatchCard> {
 fn other_cards() -> Vec<CatchCard> {
     vec![
         CatchCard::rated(
+            CardId::from_static("crime.street"),
             Category::Neighbourhood,
             Rating::Info,
             Provenance::new(
@@ -87,6 +90,7 @@ fn other_cards() -> Vec<CatchCard> {
             ),
         ])),
         CatchCard::rated(
+            CardId::from_static("flood.zone"),
             Category::FloodRisk,
             Rating::Clear,
             Provenance::new(
@@ -104,6 +108,7 @@ fn other_cards() -> Vec<CatchCard> {
         )
         .with_caveat("Not suitable for identifying whether an individual property will flood."),
         CatchCard::unavailable(
+            CardId::from_static("epc.rating"),
             Category::RunningCosts,
             UnavailableReason::NotConfigured,
             SourceRef::new(
@@ -232,6 +237,15 @@ fn example_report_matches_its_schemas() {
             );
         }
     }
+
+    let ids: Vec<&str> = report["cards"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|card| card["id"].as_str().unwrap())
+        .collect();
+    let unique: std::collections::BTreeSet<_> = ids.iter().collect();
+    assert_eq!(unique.len(), ids.len(), "card ids must be unique: {ids:?}");
 
     for card in report["cards"].as_array().unwrap() {
         let schema = &schemas["CatchCard"]["properties"];
