@@ -33,9 +33,7 @@ pub use classify::{
     ZONES_IGNORE_DEFENCES,
 };
 pub use client::DEFAULT_BASE_URL;
-use client::{
-    Collection, FLOOD_ZONES, FloodRiskClient, RIVERS_AND_SEA as ROFRS, SURFACE_WATER as ROFSW,
-};
+use client::{FLOOD_ZONES, FloodRiskClient, RIVERS_AND_SEA as ROFRS, SURFACE_WATER as ROFSW};
 use model::Matched;
 pub use model::{BandMatch, FeatureError, FloodZone, RiskBand, ZoneMatch};
 
@@ -53,7 +51,9 @@ const OGL_URL: &str = "https://www.nationalarchives.gov.uk/doc/open-government-l
 /// The EA flood risk source.
 #[derive(Debug, Clone)]
 pub struct FloodRisk {
-    client: FloodRiskClient,
+    zones: FloodRiskClient,
+    rivers_and_sea: FloodRiskClient,
+    surface_water: FloodRiskClient,
 }
 
 impl FloodRisk {
@@ -69,25 +69,31 @@ impl FloodRisk {
 
     fn build(config: &UpstreamConfig, base_url: Option<&Url>) -> Result<Self, BuildError> {
         Ok(Self {
-            client: FloodRiskClient::new(config, base_url)?,
+            zones: FloodRiskClient::new(config, base_url, FLOOD_ZONES)?,
+            rivers_and_sea: FloodRiskClient::new(config, base_url, ROFRS)?,
+            surface_water: FloodRiskClient::new(config, base_url, ROFSW)?,
         })
     }
 
     /// One dataset's matches for `point`, through the cache.
     async fn read<M>(
-        &self,
         fx: &Fetcher,
-        collection: Collection,
+        client: &FloodRiskClient,
         point: Point<f64>,
     ) -> Result<Vec<M>, SourceError>
     where
         M: Matched + Serialize + DeserializeOwned + Clone + Send + Sync + 'static,
     {
-        let client = self.client.clone();
+        let client = client.clone();
         // 6 decimal places is about 0.1 m, finer than any input point.
-        let key = format!("{}/{:.6},{:.6}", collection.id, point.x(), point.y());
+        let key = format!(
+            "{}/{:.6},{:.6}",
+            client.collection().id,
+            point.x(),
+            point.y()
+        );
         fx.cached(&key, move |deadline| async move {
-            let matches = client.contained::<M>(collection, point, deadline).await?;
+            let matches = client.contained::<M>(point, deadline).await?;
             Ok(Fetched::new(matches))
         })
         .await
@@ -136,9 +142,9 @@ impl Source for FloodRisk {
         let wgs84 = ctx.coordinates.wgs84;
         let point = Point::new(wgs84.longitude, wgs84.latitude);
         let (zones, rivers_and_sea, surface_water) = join3(
-            self.read::<ZoneMatch>(fx, FLOOD_ZONES, point),
-            self.read::<BandMatch>(fx, ROFRS, point),
-            self.read::<BandMatch>(fx, ROFSW, point),
+            Self::read::<ZoneMatch>(fx, &self.zones, point),
+            Self::read::<BandMatch>(fx, &self.rivers_and_sea, point),
+            Self::read::<BandMatch>(fx, &self.surface_water, point),
         )
         .await;
         // Nothing answered: let the engine show its stand-in with the reason.

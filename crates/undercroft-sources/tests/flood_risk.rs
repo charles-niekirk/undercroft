@@ -310,6 +310,45 @@ async fn one_failing_dataset_does_not_hide_the_others() {
 }
 
 #[tokio::test]
+async fn a_failing_dataset_does_not_trip_the_others_breakers() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path(ROFRS_PATH))
+        .respond_with(ResponseTemplate::new(503))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(ZONES_PATH))
+        .respond_with(geojson(&collection(&[])))
+        .expect(2)
+        .mount(&server)
+        .await;
+    empty(&server, &[ROFSW_PATH]).await;
+    let engine = against(&server);
+
+    // Two reports for one point: the zones and surface water answers are
+    // cached after the first, so the second makes only failing rivers and
+    // sea attempts. Six failures in all open that collection's breaker.
+    for _ in 0..2 {
+        let report = engine.report(stow()).await;
+        assert_eq!(
+            card(&report, "flood.rivers-sea").unavailable_reason(),
+            Some(UnavailableReason::UpstreamError)
+        );
+    }
+
+    // A new point: the flood zones are still asked, not refused by a
+    // breaker the rivers and sea failures opened.
+    let elsewhere = ctx("GL54 1AA", STOW.0 + 0.01, STOW.1, Country::England);
+    let report = engine.report(elsewhere).await;
+    assert_eq!(card(&report, "flood.zone").severity(), Severity::Clear);
+    assert_eq!(
+        card(&report, "flood.surface-water").severity(),
+        Severity::Clear
+    );
+}
+
+#[tokio::test]
 async fn when_nothing_answers_the_stand_in_says_why() {
     let server = MockServer::start().await;
     for p in [ZONES_PATH, ROFRS_PATH, ROFSW_PATH] {

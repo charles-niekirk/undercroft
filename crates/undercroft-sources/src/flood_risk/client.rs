@@ -54,41 +54,54 @@ pub(super) const SURFACE_WATER: Collection = Collection {
     id: "rofsw",
 };
 
+/// The client for one collection. Each has its own [`UpstreamClient`], so
+/// its own circuit breaker: a failing collection does not stop the others
+/// being asked.
 #[derive(Debug, Clone)]
 pub(super) struct FloodRiskClient {
     http: UpstreamClient,
-    /// Without a trailing slash.
-    base: String,
+    collection: Collection,
+    /// The collection's `items` URL.
+    url: String,
 }
 
 impl FloodRiskClient {
-    pub fn new(config: &UpstreamConfig, base_url: Option<&Url>) -> Result<Self, BuildError> {
+    pub fn new(
+        config: &UpstreamConfig,
+        base_url: Option<&Url>,
+        collection: Collection,
+    ) -> Result<Self, BuildError> {
         let policy = SourcePolicy {
             // Point queries answer in 0.2–0.5 s, with bodies up to about
             // 1 MB in dense areas.
             timeout: Duration::from_secs(4),
             ..SourcePolicy::default()
         };
+        let base = base_url
+            .map_or(DEFAULT_BASE_URL, Url::as_str)
+            .trim_end_matches('/');
         Ok(Self {
             http: UpstreamClient::new(SourceId::EaFloodRisk, policy, config)?,
-            base: base_url
-                .map_or(DEFAULT_BASE_URL, Url::as_str)
-                .trim_end_matches('/')
-                .to_owned(),
+            collection,
+            url: format!("{base}{}", collection.path),
         })
     }
 
-    /// The features of `collection` that contain `point`, read page by page.
+    pub fn collection(&self) -> Collection {
+        self.collection
+    }
+
+    /// The features of the collection that contain `point`, read page by
+    /// page.
     pub async fn contained<M: Matched>(
         &self,
-        collection: Collection,
         point: Point<f64>,
         deadline: Instant,
     ) -> Result<Vec<M>, UpstreamError> {
+        let collection = self.collection;
         let bbox = point_bbox(point, HALF_SIDE_METRES)
             .map_err(UpstreamError::decode)?
             .to_query_value();
-        let url = format!("{}{}", self.base, collection.path);
         let limit = PAGE_SIZE.to_string();
         let mut matches = Vec::new();
         let mut seen: u64 = 0;
@@ -99,7 +112,7 @@ impl FloodRiskClient {
             let start_index = start.to_string();
             let page: Page = self
                 .http
-                .get(&url)
+                .get(&self.url)
                 .query(&[
                     ("bbox", bbox.as_str()),
                     ("limit", limit.as_str()),
