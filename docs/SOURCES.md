@@ -146,6 +146,17 @@ The default licence is the
     `local-resilience-forum-boundary`, `agricultural-land-classification`, …).
   - `field=` works for dataset-specific fields too (`listed-building-grade`,
     `site-address`), and trims the response to just those.
+  - **⚠ Date fields must be asked for with underscores.** `field=end-date`,
+    `field=start-date` and `field=entry-date` answer `""` for every entity, while
+    `field=end_date` (and so on) gives the date, still under the hyphenated key.
+    Other fields accept either spelling.
+  - Ended designations are returned: 186 of the first 500 `brownfield-land`
+    entities have an `end-date`, and one of the two brownfield sites near
+    Carfax, Oxford ended on 2021-02-26.
+  - An unfiltered query reports `"count": 10000, "count_is_capped": true`.
+    Undercroft treats a capped count, a count above what was returned, a dataset
+    it did not ask for, or an entity more than 50 m beyond the query's reach as a
+    failed request, never as "nothing here".
   - The same designation can appear once per publisher: at one New Forest point
     the same Article 4 directions come from both the district and the national
     park authority, with different entity numbers.
@@ -154,6 +165,7 @@ The default licence is the
     returns 317 KB. Undercroft measures distances on the full geometry, then keeps
     only an 8 KB simplified outline per entity in the cache.
   - Entities carry `end-date`; Undercroft ignores those whose end date has passed.
+    Each card's `data_as_of` is the newest `entry-date` among its entities.
   - Each dataset's required attribution is in `/dataset.json` (`attribution-text`):
     Historic England (conservation areas, listed buildings, scheduled monuments,
     World Heritage Sites, parks and gardens, Heritage at Risk), Natural England
