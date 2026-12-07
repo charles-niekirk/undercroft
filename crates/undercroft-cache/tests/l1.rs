@@ -14,7 +14,7 @@ use std::{
 use common::{Boom, Counter, DAY, Payload, assert_fetch_error};
 use time::macros::date;
 use tokio::sync::{Barrier, Notify};
-use undercroft_cache::{Cache, Fetched};
+use undercroft_cache::{Cache, CacheError, Fetched};
 use undercroft_core::{Freshness, SourceId};
 
 const SOURCE: SourceId = SourceId::PlanningData;
@@ -327,4 +327,69 @@ fn get_or_fetch_is_send() {
 #[tokio::test]
 async fn purge_without_l2_is_a_no_op() {
     assert_eq!(Cache::builder().build().purge_expired().await.unwrap(), 0);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn panicking_fetch_releases_every_caller_and_the_key() {
+    let cache = Cache::builder().build();
+    let barrier = Arc::new(Barrier::new(2));
+
+    let callers: Vec<_> = (0..2)
+        .map(|_| {
+            let (cache, barrier) = (cache.clone(), Arc::clone(&barrier));
+            tokio::spawn(async move {
+                barrier.wait().await;
+                cache
+                    .get_or_fetch(SOURCE, "k", DAY, || async {
+                        tokio::time::sleep(Duration::from_millis(100)).await;
+                        panic!("upstream parser bug");
+                        #[allow(unreachable_code)]
+                        Ok::<Fetched<Payload>, Boom>(Fetched::new(Payload { n: 0 }))
+                    })
+                    .await
+            })
+        })
+        .collect();
+
+    for caller in callers {
+        let result = tokio::time::timeout(Duration::from_secs(5), caller)
+            .await
+            .expect("a caller was stranded by the panic")
+            .expect("the panic escaped to the caller");
+        match result {
+            Err(CacheError::Panicked(message)) => assert_eq!(&*message, "upstream parser bug"),
+            other => panic!("expected a panicked error, got {other:?}"),
+        }
+    }
+
+    let fetches = Counter::default();
+    let next = tokio::time::timeout(
+        Duration::from_secs(5),
+        cache.get_or_fetch(SOURCE, "k", DAY, fetches.ok(1)),
+    )
+    .await
+    .expect("the key is still pinned by the panicked flight");
+    assert_eq!(next.unwrap().freshness, Freshness::Live);
+    assert_eq!(fetches.get(), 1);
+}
+
+#[tokio::test]
+async fn panicking_fetch_serves_stale() {
+    let cache = Cache::builder().build();
+
+    cache
+        .get_or_fetch(SOURCE, "k", Duration::ZERO, Counter::default().ok(1))
+        .await
+        .unwrap();
+    let stale = cache
+        .get_or_fetch(SOURCE, "k", DAY, || async {
+            panic!("boom");
+            #[allow(unreachable_code)]
+            Ok::<Fetched<Payload>, Boom>(Fetched::new(Payload { n: 0 }))
+        })
+        .await
+        .unwrap();
+
+    assert_eq!(stale.freshness, Freshness::Stale);
+    assert_eq!(stale.value, Payload { n: 1 });
 }

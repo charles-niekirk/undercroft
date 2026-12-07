@@ -6,6 +6,7 @@ use std::{
     error::Error,
     fmt,
     marker::PhantomData,
+    panic::AssertUnwindSafe,
     sync::{
         Arc, Mutex, PoisonError,
         atomic::{AtomicU64, Ordering},
@@ -76,6 +77,9 @@ pub struct Cached<T> {
 pub enum CacheError<E> {
     /// The upstream fetch failed and there was no stale entry to serve instead.
     Fetch(Arc<E>),
+    /// The upstream fetch panicked, with this message, and there was no stale
+    /// entry to serve instead.
+    Panicked(Arc<str>),
     /// The payload could not be converted to or from JSON. A key must always
     /// hold the same payload type.
     Payload(Arc<serde_json::Error>),
@@ -85,6 +89,7 @@ impl<E> Clone for CacheError<E> {
     fn clone(&self) -> Self {
         match self {
             Self::Fetch(err) => Self::Fetch(Arc::clone(err)),
+            Self::Panicked(message) => Self::Panicked(Arc::clone(message)),
             Self::Payload(err) => Self::Payload(Arc::clone(err)),
         }
     }
@@ -94,6 +99,7 @@ impl<E: fmt::Debug> fmt::Debug for CacheError<E> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Fetch(err) => f.debug_tuple("Fetch").field(err).finish(),
+            Self::Panicked(message) => f.debug_tuple("Panicked").field(message).finish(),
             Self::Payload(err) => f.debug_tuple("Payload").field(err).finish(),
         }
     }
@@ -103,6 +109,10 @@ impl<E> fmt::Display for CacheError<E> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Fetch(_) => f.write_str("upstream fetch failed and no stale entry was cached"),
+            Self::Panicked(message) => write!(
+                f,
+                "upstream fetch panicked ({message}) and no stale entry was cached"
+            ),
             Self::Payload(_) => f.write_str("cached payload could not be converted"),
         }
     }
@@ -112,6 +122,7 @@ impl<E: Error + 'static> Error for CacheError<E> {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Fetch(err) => Some(&**err),
+            Self::Panicked(_) => None,
             Self::Payload(err) => Some(&**err),
         }
     }
@@ -494,9 +505,21 @@ impl Cache {
         }
 
         let id = self.inner.next_flight.fetch_add(1, Ordering::Relaxed);
-        let flight = resolve::<T, E, F, Fut>(Arc::clone(&self.inner), key.clone(), ttl, fetch)
-            .boxed()
-            .shared();
+        // A panic inside a `Shared` future poisons it without waking the other
+        // waiters, so no panic may escape the flight. `resolve` catches the
+        // fetch's own panics; this catches any other.
+        let flight = AssertUnwindSafe(resolve::<T, E, F, Fut>(
+            Arc::clone(&self.inner),
+            key.clone(),
+            ttl,
+            fetch,
+        ))
+        .catch_unwind()
+        .map(|outcome| {
+            outcome.unwrap_or_else(|panic| Err(CacheError::Panicked(panic_message(&*panic))))
+        })
+        .boxed()
+        .shared();
         let slot = TypedSlot::<T, E> {
             id,
             flight: flight.downgrade().expect("a new flight has not completed"),
@@ -550,11 +573,17 @@ where
         });
     }
 
-    // Bound outside the `match`, so the scrutinee does not live across the
-    // awaits below (`T` need not be `Send`).
-    let fetched = fetch()
+    // A panicking fetch is a failed fetch: it falls through to stale-if-error.
+    // Bound in a statement of its own, so the fetched `T` does not live across
+    // the awaits below (`T` need not be `Send`).
+    let fetched = match AssertUnwindSafe(async move { fetch().await })
+        .catch_unwind()
         .await
-        .map(|fetched| inner.entry(key.source, ttl, &fetched));
+    {
+        Ok(Ok(fetched)) => Ok(inner.entry(key.source, ttl, &fetched)),
+        Ok(Err(err)) => Err(Failure::Error(err)),
+        Err(panic) => Err(Failure::Panic(panic_message(&*panic))),
+    };
     match fetched {
         Ok(entry) => {
             let entry = Arc::new(entry?);
@@ -565,7 +594,7 @@ where
                 freshness: Freshness::Live,
             })
         }
-        Err(err) => {
+        Err(failure) => {
             let now = OffsetDateTime::now_utc();
             let stale = l1
                 .into_iter()
@@ -578,6 +607,7 @@ where
                         source = %key.source,
                         key = %key.key,
                         fetched_at = %entry.timing.fetched_at,
+                        panicked = matches!(failure, Failure::Panic(_)),
                         "upstream fetch failed; serving stale cache entry",
                     );
                     Ok(Hit {
@@ -585,8 +615,30 @@ where
                         freshness: Freshness::Stale,
                     })
                 }
-                None => Err(CacheError::Fetch(Arc::new(err))),
+                None => Err(match failure {
+                    Failure::Error(err) => CacheError::Fetch(Arc::new(err)),
+                    Failure::Panic(message) => CacheError::Panicked(message),
+                }),
             }
         }
     }
+}
+
+/// Why a fetch produced no payload.
+enum Failure<E> {
+    Error(E),
+    Panic(Arc<str>),
+}
+
+/// The message of a caught panic, logged as an error.
+fn panic_message(panic: &(dyn Any + Send)) -> Arc<str> {
+    let message: Arc<str> = if let Some(message) = panic.downcast_ref::<&str>() {
+        (*message).into()
+    } else if let Some(message) = panic.downcast_ref::<String>() {
+        message.as_str().into()
+    } else {
+        "non-string panic payload".into()
+    };
+    tracing::error!(panic = %message, "cache flight panicked");
+    message
 }
