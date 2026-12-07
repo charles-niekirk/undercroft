@@ -1,0 +1,312 @@
+//! The per-source HTTP client.
+
+use std::fmt;
+use std::sync::{Arc, Once};
+use std::time::Duration;
+
+use bytes::Bytes;
+use reqwest::header::{self, HeaderMap, HeaderName, HeaderValue};
+use reqwest::{IntoUrl, Method, StatusCode, Url};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use tokio::time::{Instant, timeout_at};
+use undercroft_core::SourceId;
+
+use crate::{SourcePolicy, UpstreamError};
+
+/// The User-Agent sent with every upstream request.
+pub const USER_AGENT: &str = concat!(
+    "undercroft/",
+    env!("CARGO_PKG_VERSION"),
+    " (+https://github.com/charles-niekirk/undercroft)"
+);
+
+/// The HTTP client for one upstream source.
+///
+/// Build one per source and share it (it is cheap to clone). It applies the
+/// source's [`SourcePolicy`] to every request and sends the Undercroft
+/// [`USER_AGENT`]. Source modules must use this, never their own `reqwest::Client`.
+#[derive(Clone)]
+pub struct UpstreamClient {
+    inner: Arc<Inner>,
+}
+
+struct Inner {
+    source: SourceId,
+    policy: SourcePolicy,
+    http: reqwest::Client,
+}
+
+impl fmt::Debug for UpstreamClient {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("UpstreamClient")
+            .field("source", &self.inner.source)
+            .field("policy", &self.inner.policy)
+            .finish_non_exhaustive()
+    }
+}
+
+/// The client could not be built, e.g. the TLS setup failed.
+#[derive(Debug, thiserror::Error)]
+#[error("could not build the upstream client for {source}")]
+pub struct BuildError {
+    source: SourceId,
+    #[source]
+    error: reqwest::Error,
+}
+
+impl UpstreamClient {
+    /// Builds the client for `source`.
+    pub fn new(source: SourceId, policy: SourcePolicy) -> Result<Self, BuildError> {
+        install_crypto_provider();
+        let http = reqwest::Client::builder()
+            .user_agent(USER_AGENT)
+            .connect_timeout(policy.connect_timeout)
+            .build()
+            .map_err(|error| BuildError { source, error })?;
+        Ok(Self {
+            inner: Arc::new(Inner {
+                source,
+                policy,
+                http,
+            }),
+        })
+    }
+
+    /// The source this client is for.
+    pub fn source(&self) -> SourceId {
+        self.inner.source
+    }
+
+    /// The policy this client applies.
+    pub fn policy(&self) -> &SourcePolicy {
+        &self.inner.policy
+    }
+
+    /// Starts a `GET` request.
+    pub fn get(&self, url: impl IntoUrl) -> UpstreamRequest {
+        self.request(Method::GET, url)
+    }
+
+    /// Starts a `POST` request. `POST`s are never retried.
+    pub fn post(&self, url: impl IntoUrl) -> UpstreamRequest {
+        self.request(Method::POST, url)
+    }
+
+    /// Starts a request with any method.
+    pub fn request(&self, method: Method, url: impl IntoUrl) -> UpstreamRequest {
+        UpstreamRequest {
+            client: self.clone(),
+            builder: self.inner.http.request(method, url),
+        }
+    }
+
+    async fn execute(
+        &self,
+        request: reqwest::Request,
+        deadline: Instant,
+    ) -> Result<UpstreamResponse, UpstreamError> {
+        self.attempt(request, deadline).await
+    }
+
+    /// Sends one attempt, bounded by the policy's timeout and the deadline.
+    async fn attempt(
+        &self,
+        request: reqwest::Request,
+        deadline: Instant,
+    ) -> Result<UpstreamResponse, UpstreamError> {
+        let attempt_deadline = deadline.min(Instant::now() + self.inner.policy.timeout);
+        let result = timeout_at(attempt_deadline, async {
+            let response = self.inner.http.execute(request).await?;
+            let status = response.status();
+            let headers = response.headers().clone();
+            let url = response.url().clone();
+            let body = response.bytes().await?;
+            Ok::<_, reqwest::Error>(UpstreamResponse {
+                status,
+                headers,
+                url,
+                body,
+            })
+        })
+        .await;
+        let response = match result {
+            Err(_elapsed) => return Err(UpstreamError::Timeout),
+            Ok(Err(error)) if error.is_timeout() => return Err(UpstreamError::Timeout),
+            Ok(Err(error)) => return Err(UpstreamError::Transport(error)),
+            Ok(Ok(response)) => response,
+        };
+        response.check_upstream_status()
+    }
+}
+
+/// Makes `ring` the process-wide rustls provider, shared with sqlx. If another
+/// provider is already installed, that one is kept.
+///
+/// rustls deprecates its `ring` provider because it lacks post-quantum key
+/// exchange, but its replacement, `aws-lc-rs`, builds C code under the OpenSSL
+/// licence, which `cargo deny` rejects.
+fn install_crypto_provider() {
+    static INSTALL: Once = Once::new();
+    INSTALL.call_once(|| {
+        #[allow(deprecated)]
+        let provider = rustls::crypto::ring::default_provider();
+        let _ = provider.install_default();
+    });
+}
+
+/// A request being built. Finish it with [`UpstreamRequest::send`].
+#[must_use = "a request does nothing until it is sent"]
+pub struct UpstreamRequest {
+    client: UpstreamClient,
+    builder: reqwest::RequestBuilder,
+}
+
+impl fmt::Debug for UpstreamRequest {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("UpstreamRequest")
+            .field("source", &self.client.inner.source)
+            .finish_non_exhaustive()
+    }
+}
+
+impl UpstreamRequest {
+    /// Appends query-string parameters.
+    pub fn query<T: Serialize + ?Sized>(self, query: &T) -> Self {
+        self.map(|b| b.query(query))
+    }
+
+    /// Adds a header. Mark secret values with [`HeaderValue::set_sensitive`].
+    pub fn header(self, name: HeaderName, value: HeaderValue) -> Self {
+        self.map(|b| b.header(name, value))
+    }
+
+    /// Adds an `Authorization: Bearer` header.
+    pub fn bearer_auth(self, token: impl fmt::Display) -> Self {
+        self.map(|b| b.bearer_auth(token))
+    }
+
+    /// Sets the request body. Bodies are held in memory, so the request can be
+    /// retried and its fixture key hashed.
+    pub fn body(self, body: impl Into<Bytes>) -> Self {
+        self.map(|b| b.body(body.into()))
+    }
+
+    /// Sends the request. No attempt, retry or wait runs past `deadline`.
+    pub async fn send(self, deadline: Instant) -> Result<UpstreamResponse, UpstreamError> {
+        let request = self
+            .builder
+            .build()
+            .map_err(UpstreamError::InvalidRequest)?;
+        self.client.execute(request, deadline).await
+    }
+
+    fn map(self, f: impl FnOnce(reqwest::RequestBuilder) -> reqwest::RequestBuilder) -> Self {
+        Self {
+            client: self.client,
+            builder: f(self.builder),
+        }
+    }
+}
+
+/// A complete upstream response, body included.
+///
+/// A 429 or 5xx never gets here: those become [`UpstreamError`]s. Any other
+/// status, including a 404, is returned so the source can decide what it means.
+#[derive(Debug, Clone)]
+pub struct UpstreamResponse {
+    status: StatusCode,
+    headers: HeaderMap,
+    url: Url,
+    body: Bytes,
+}
+
+impl UpstreamResponse {
+    /// The HTTP status.
+    pub fn status(&self) -> StatusCode {
+        self.status
+    }
+
+    /// The response headers.
+    pub fn headers(&self) -> &HeaderMap {
+        &self.headers
+    }
+
+    /// The URL that answered, after any redirects.
+    pub fn url(&self) -> &Url {
+        &self.url
+    }
+
+    /// The raw body.
+    pub fn body(&self) -> &Bytes {
+        &self.body
+    }
+
+    /// The body as UTF-8 text.
+    pub fn text(&self) -> Result<&str, UpstreamError> {
+        std::str::from_utf8(&self.body).map_err(UpstreamError::decode)
+    }
+
+    /// Decodes the body as JSON.
+    pub fn json<T: DeserializeOwned>(&self) -> Result<T, UpstreamError> {
+        serde_json::from_slice(&self.body).map_err(UpstreamError::decode)
+    }
+
+    /// Turns a 4xx into [`UpstreamError::Status`], for sources where any client
+    /// error means the upstream is unusable.
+    pub fn error_for_status(self) -> Result<Self, UpstreamError> {
+        if self.status.is_client_error() {
+            Err(UpstreamError::Status {
+                status: self.status,
+            })
+        } else {
+            Ok(self)
+        }
+    }
+
+    /// Turns the statuses that mean "the upstream is unwell or pushing back"
+    /// into errors.
+    fn check_upstream_status(self) -> Result<Self, UpstreamError> {
+        if self.status == StatusCode::TOO_MANY_REQUESTS {
+            Err(UpstreamError::RateLimited {
+                retry_after: retry_after(&self.headers),
+            })
+        } else if self.status.is_server_error() {
+            Err(UpstreamError::Status {
+                status: self.status,
+            })
+        } else {
+            Ok(self)
+        }
+    }
+}
+
+/// Reads a `Retry-After` given in seconds. HTTP-date values are ignored.
+fn retry_after(headers: &HeaderMap) -> Option<Duration> {
+    let value = headers.get(header::RETRY_AFTER)?.to_str().ok()?;
+    value.trim().parse().ok().map(Duration::from_secs)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn user_agent_names_the_project() {
+        assert!(USER_AGENT.starts_with("undercroft/0."));
+        assert!(USER_AGENT.ends_with("(+https://github.com/charles-niekirk/undercroft)"));
+    }
+
+    #[test]
+    fn retry_after_reads_seconds_only() {
+        let mut headers = HeaderMap::new();
+        assert_eq!(retry_after(&headers), None);
+        headers.insert(header::RETRY_AFTER, HeaderValue::from_static("7"));
+        assert_eq!(retry_after(&headers), Some(Duration::from_secs(7)));
+        headers.insert(
+            header::RETRY_AFTER,
+            HeaderValue::from_static("Wed, 21 Oct 2015 07:28:00 GMT"),
+        );
+        assert_eq!(retry_after(&headers), None);
+    }
+}

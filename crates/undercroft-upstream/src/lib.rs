@@ -1,3 +1,17 @@
-//! Undercroft shared HTTP client for upstream data sources.
+//! Undercroft's one HTTP egress to upstream data sources.
 //!
-//! Empty for now; filled in by later roadmap PRs (see `docs/ROADMAP.md`).
+//! Every source module sends its requests through an [`UpstreamClient`], so the
+//! User-Agent, timeouts and deadlines live in one place.
+//!
+//! Callers pass an absolute deadline ([`Instant`]) to every request. Nothing the
+//! client does, whether an attempt, a retry or a wait, runs past it.
+
+mod client;
+mod error;
+mod policy;
+
+pub use client::{BuildError, USER_AGENT, UpstreamClient, UpstreamRequest, UpstreamResponse};
+pub use error::UpstreamError;
+pub use policy::SourcePolicy;
+pub use reqwest::{Method, StatusCode, Url, header};
+pub use tokio::time::Instant;
