@@ -219,6 +219,7 @@ impl UpstreamClient {
             .map_err(|_| Failed::permanent(UpstreamError::Timeout))?
             .expect("the semaphore is never closed");
 
+        let started = Instant::now();
         let policy_deadline = deadline::after(self.inner.policy.timeout);
         let attempt_deadline = deadline.min(policy_deadline);
         let result = timeout_at(attempt_deadline, async {
@@ -238,9 +239,11 @@ impl UpstreamClient {
         let response = match result {
             Ok(Ok(response)) => response,
             Err(_elapsed) => {
-                // Only the source's own timeout says it is slow. When the
-                // caller's deadline came first, the upstream might have been fine.
-                if policy_deadline <= deadline {
+                // The source's own timeout says it is slow. So does the caller's
+                // deadline, if the attempt had a fair window before it came.
+                let policy = &self.inner.policy;
+                let fair_window = policy.breaker.fair_window.min(policy.timeout / 2);
+                if policy_deadline <= deadline || started.elapsed() >= fair_window {
                     permit.failure();
                 }
                 return Err(Failed::transient(UpstreamError::Timeout));

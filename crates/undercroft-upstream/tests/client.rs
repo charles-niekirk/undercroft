@@ -439,6 +439,7 @@ async fn the_breaker_opens_fails_fast_then_recovers_through_a_probe() {
         breaker: BreakerPolicy {
             failure_threshold: 2,
             open_for: Duration::from_millis(200),
+            ..BreakerPolicy::default()
         },
         ..policy()
     });
@@ -474,6 +475,7 @@ async fn an_open_breaker_stops_retries() {
         breaker: BreakerPolicy {
             failure_threshold: 2,
             open_for: Duration::from_secs(60),
+            ..BreakerPolicy::default()
         },
         ..retrying(5)
     });
@@ -494,6 +496,7 @@ async fn client_errors_do_not_trip_the_breaker() {
         breaker: BreakerPolicy {
             failure_threshold: 1,
             open_for: Duration::from_secs(60),
+            ..BreakerPolicy::default()
         },
         ..policy()
     });
@@ -516,6 +519,7 @@ async fn a_timeout_from_the_callers_deadline_does_not_trip_the_breaker() {
         breaker: BreakerPolicy {
             failure_threshold: 1,
             open_for: Duration::from_secs(60),
+            ..BreakerPolicy::default()
         },
         ..policy()
     });
@@ -542,6 +546,7 @@ async fn a_timeout_from_the_policy_trips_the_breaker() {
         breaker: BreakerPolicy {
             failure_threshold: 1,
             open_for: Duration::from_secs(60),
+            ..BreakerPolicy::default()
         },
         ..policy()
     });
@@ -573,4 +578,64 @@ async fn an_absurd_retry_after_fails_without_panicking() {
         matches!(error, UpstreamError::RateLimited { retry_after: Some(d) } if d == Duration::from_secs(3_600)),
         "{error:?}"
     );
+}
+
+/// A server that completes the TCP handshake (the kernel does that) and then
+/// never answers. Keep the listener alive for the test.
+fn hanging_upstream() -> (std::net::TcpListener, String) {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let uri = format!("http://{}/", listener.local_addr().unwrap());
+    (listener, uri)
+}
+
+fn hung_breaker_client() -> UpstreamClient {
+    client(SourcePolicy {
+        connect_timeout: Duration::from_secs(30),
+        timeout: Duration::from_secs(5),
+        breaker: BreakerPolicy {
+            failure_threshold: 2,
+            open_for: Duration::from_secs(60),
+            fair_window: Duration::from_secs(1),
+        },
+        ..policy()
+    })
+}
+
+// Paused time: tokio jumps straight to each deadline while the socket hangs.
+#[tokio::test(start_paused = true)]
+async fn a_hung_upstream_cut_short_by_report_deadlines_still_trips_the_breaker() {
+    let (_listener, uri) = hanging_upstream();
+    let client = hung_breaker_client();
+
+    for _ in 0..2 {
+        // Each call has 2 s of a 6 s report left: less than the 5 s source
+        // timeout, more than the 1 s fair window.
+        let started = Instant::now();
+        let error = client
+            .get(&uri)
+            .send(started + Duration::from_secs(2))
+            .await
+            .unwrap_err();
+        assert!(matches!(error, UpstreamError::Timeout), "{error:?}");
+        assert_eq!(started.elapsed(), Duration::from_secs(2));
+    }
+
+    assert_eq!(client.breaker_state(), BreakerState::Open);
+}
+
+#[tokio::test(start_paused = true)]
+async fn attempts_cancelled_within_the_fair_window_do_not_count() {
+    let (_listener, uri) = hanging_upstream();
+    let client = hung_breaker_client();
+
+    for _ in 0..5 {
+        let error = client
+            .get(&uri)
+            .send(Instant::now() + Duration::from_millis(900))
+            .await
+            .unwrap_err();
+        assert!(matches!(error, UpstreamError::Timeout), "{error:?}");
+    }
+
+    assert_eq!(client.breaker_state(), BreakerState::Closed);
 }

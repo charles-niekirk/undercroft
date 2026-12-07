@@ -27,7 +27,8 @@ enum State {
 /// Stops the client from pounding an upstream that keeps failing.
 ///
 /// After `failure_threshold` consecutive failures (timeouts, transport errors
-/// and 5xx) it opens for `open_for`. Then it lets one probe through: success
+/// and 5xx; see [`BreakerPolicy::fair_window`] for timeouts the caller's
+/// deadline caused) it opens for `open_for`. Then it lets one probe through: success
 /// closes it, failure opens it again. Responses that show the upstream is up,
 /// any status below 500 except 429, reset the count. A 429 counts neither way.
 #[derive(Debug)]
@@ -153,6 +154,7 @@ mod tests {
     const POLICY: BreakerPolicy = BreakerPolicy {
         failure_threshold: 3,
         open_for: Duration::from_secs(30),
+        fair_window: Duration::from_secs(1),
     };
 
     fn fail(breaker: &CircuitBreaker, times: u32) {

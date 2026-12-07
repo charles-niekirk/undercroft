@@ -56,6 +56,11 @@ pub struct BreakerPolicy {
     pub failure_threshold: u32,
     /// How long it stays open before letting a probe through.
     pub open_for: Duration,
+    /// When the caller's deadline, not the source's own timeout, cuts an attempt
+    /// short, the timeout still counts as a failure if the attempt had run for
+    /// this long, or for half the source's timeout if that is shorter. An attempt
+    /// cancelled sooner says nothing about the upstream.
+    pub fair_window: Duration,
 }
 
 impl Default for BreakerPolicy {
@@ -63,6 +68,7 @@ impl Default for BreakerPolicy {
         Self {
             failure_threshold: 5,
             open_for: Duration::from_secs(30),
+            fair_window: Duration::from_secs(1),
         }
     }
 }
