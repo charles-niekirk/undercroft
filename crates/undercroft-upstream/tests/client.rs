@@ -639,3 +639,39 @@ async fn attempts_cancelled_within_the_fair_window_do_not_count() {
 
     assert_eq!(client.breaker_state(), BreakerState::Closed);
 }
+
+#[tokio::test]
+async fn bodies_are_capped_at_max_body_bytes() {
+    let server = MockServer::start().await;
+    Mock::given(path("/big"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(vec![b'x'; 2048]))
+        .mount(&server)
+        .await;
+    Mock::given(path("/fits"))
+        .respond_with(ResponseTemplate::new(200).set_body_bytes(vec![b'x'; 1024]))
+        .mount(&server)
+        .await;
+    let client = client(SourcePolicy {
+        max_body_bytes: 1024,
+        ..policy()
+    });
+
+    let fits = client
+        .get(format!("{}/fits", server.uri()))
+        .send(in_secs(5))
+        .await
+        .unwrap();
+    assert_eq!(fits.body().len(), 1024);
+
+    let error = client
+        .get(format!("{}/big", server.uri()))
+        .send(in_secs(5))
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(error, UpstreamError::BodyTooLarge { limit: 1024 }),
+        "{error:?}"
+    );
+    assert_eq!(error.unavailable_reason(), UnavailableReason::UpstreamError);
+    assert_eq!(client.breaker_state(), BreakerState::Closed);
+}

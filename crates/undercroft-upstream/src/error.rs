@@ -41,6 +41,13 @@ pub enum UpstreamError {
     #[error("could not reach the upstream")]
     Transport(#[source] reqwest::Error),
 
+    /// The response body was larger than the source's `max_body_bytes`.
+    #[error("the upstream response is larger than {limit} bytes")]
+    BodyTooLarge {
+        /// The limit it passed.
+        limit: usize,
+    },
+
     /// The response arrived but its body could not be decoded.
     #[error("could not decode the upstream response")]
     Decode(#[source] Box<dyn StdError + Send + Sync>),
@@ -92,6 +99,7 @@ impl UpstreamError {
             Self::RateLimited { .. } => UnavailableReason::RateLimited,
             Self::Status { .. }
             | Self::CircuitOpen
+            | Self::BodyTooLarge { .. }
             | Self::FixtureMiss { .. }
             | Self::Fixture { .. }
             | Self::Transport(_)

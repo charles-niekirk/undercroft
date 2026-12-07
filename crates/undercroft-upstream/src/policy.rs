@@ -31,6 +31,9 @@ pub struct SourcePolicy {
     pub rate_limit: Option<RateLimit>,
     /// The most requests in flight to this source at once.
     pub max_concurrency: usize,
+    /// The largest response body read, in bytes. A larger body fails with
+    /// `BodyTooLarge` as soon as it passes the limit.
+    pub max_body_bytes: usize,
     /// When to stop calling a failing upstream for a while.
     pub breaker: BreakerPolicy,
 }
@@ -43,6 +46,7 @@ impl Default for SourcePolicy {
             retry: RetryPolicy::default(),
             rate_limit: None,
             max_concurrency: 8,
+            max_body_bytes: 25 * 1024 * 1024,
             breaker: BreakerPolicy::default(),
         }
     }

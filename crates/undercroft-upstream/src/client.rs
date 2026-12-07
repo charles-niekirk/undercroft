@@ -4,7 +4,7 @@ use std::fmt;
 use std::sync::{Arc, Once};
 use std::time::Duration;
 
-use bytes::Bytes;
+use bytes::{Bytes, BytesMut};
 use reqwest::header::{self, HeaderMap, HeaderName, HeaderValue};
 use reqwest::{IntoUrl, Method, StatusCode, Url};
 use serde::Serialize;
@@ -222,17 +222,24 @@ impl UpstreamClient {
         let started = Instant::now();
         let policy_deadline = deadline::after(self.inner.policy.timeout);
         let attempt_deadline = deadline.min(policy_deadline);
+        let max_body_bytes = self.inner.policy.max_body_bytes;
         let result = timeout_at(attempt_deadline, async {
-            let response = self.inner.http.execute(request).await?;
+            let mut response = self.inner.http.execute(request).await?;
             let status = response.status();
             let headers = response.headers().clone();
             let url = response.url().clone();
-            let body = response.bytes().await?;
-            Ok::<_, reqwest::Error>(UpstreamResponse {
+            let mut body = BytesMut::new();
+            while let Some(chunk) = response.chunk().await? {
+                if body.len().saturating_add(chunk.len()) > max_body_bytes {
+                    return Err(ReadError::TooLarge);
+                }
+                body.extend_from_slice(&chunk);
+            }
+            Ok(UpstreamResponse {
                 status,
                 headers,
                 url,
-                body,
+                body: body.freeze(),
             })
         })
         .await;
@@ -248,7 +255,13 @@ impl UpstreamClient {
                 }
                 return Err(Failed::transient(UpstreamError::Timeout));
             }
-            Ok(Err(error)) => {
+            Ok(Err(ReadError::TooLarge)) => {
+                // The upstream answered; this says nothing about its health.
+                return Err(Failed::permanent(UpstreamError::BodyTooLarge {
+                    limit: max_body_bytes,
+                }));
+            }
+            Ok(Err(ReadError::Http(error))) => {
                 permit.failure();
                 let error = if error.is_timeout() {
                     UpstreamError::Timeout
@@ -267,6 +280,18 @@ impl UpstreamClient {
             permit.success();
         }
         response.check_upstream_status()
+    }
+}
+
+/// Why reading a response failed.
+enum ReadError {
+    Http(reqwest::Error),
+    TooLarge,
+}
+
+impl From<reqwest::Error> for ReadError {
+    fn from(error: reqwest::Error) -> Self {
+        Self::Http(error)
     }
 }
 
