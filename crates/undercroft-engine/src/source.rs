@@ -92,6 +92,13 @@ pub trait Source: Send + Sync + 'static {
 
     /// The card shown in place of this source's findings when it cannot
     /// answer. Its source must be this source.
+    ///
+    /// Sources for different nations may share a stand-in id (EA, NRW and
+    /// SEPA all stand in for `flood.zone`) as long as their jurisdictions do
+    /// not overlap; the builder rejects an overlap. In a report, the source
+    /// that covers the country then supplies that card, and the others'
+    /// `OUT_OF_JURISDICTION` stand-ins are dropped. Where none covers it, one
+    /// `OUT_OF_JURISDICTION` card is shown.
     fn stand_in(&self) -> StandIn;
 
     /// Attributions the source's licence requires whenever its data is shown.

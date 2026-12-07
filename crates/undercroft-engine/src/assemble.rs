@@ -1,16 +1,26 @@
 //! Turning each source's cards into one report: ordering, de-duplication,
 //! summary counts and attributions.
 
+use std::collections::HashSet;
+
 use time::OffsetDateTime;
-use undercroft_core::{Attribution, CatchCard, Jurisdiction, PropertyReport, Summary};
+use undercroft_core::{Attribution, CardId, CatchCard, Jurisdiction, PropertyReport, Summary};
 
 use crate::ReportContext;
 
-/// A card and the index of the registered source that produced it.
-pub(crate) type SourcedCard = (usize, CatchCard);
+/// A card and the registered source that produced it.
+#[derive(Debug, Clone)]
+pub(crate) struct SourcedCard {
+    /// The source's index in registration order.
+    pub(crate) source: usize,
+    /// Whether the source covers the report's country. A source that does
+    /// not contributes only its `OUT_OF_JURISDICTION` stand-in.
+    pub(crate) in_jurisdiction: bool,
+    pub(crate) card: CatchCard,
+}
 
 /// Builds the report from every source's cards. `attributions(i)` gives the
-/// attributions of registered source `i`; `name(i)` its id, for the log.
+/// attributions of registered source `i`.
 pub(crate) fn assemble<'a>(
     ctx: ReportContext,
     jurisdiction: Jurisdiction,
@@ -18,9 +28,9 @@ pub(crate) fn assemble<'a>(
     attributions: impl Fn(usize) -> &'a [Attribution],
     generated_at: OffsetDateTime,
 ) -> PropertyReport {
-    let cards = order(cards);
+    let cards = order(drop_shadowed(cards));
     let attributions = collect_attributions(&ctx.attributions, &cards, attributions);
-    let cards: Vec<CatchCard> = cards.into_iter().map(|(_, card)| card).collect();
+    let cards: Vec<CatchCard> = cards.into_iter().map(|sourced| sourced.card).collect();
     PropertyReport {
         query: ctx.query,
         generated_at,
@@ -31,6 +41,35 @@ pub(crate) fn assemble<'a>(
         cards,
         attributions,
     }
+}
+
+/// Drops the out-of-jurisdiction stand-ins that another source answers for.
+///
+/// Sources for different nations may share a stand-in id (EA, NRW and SEPA all
+/// stand in for `flood.zone`), so a client gets one flood-zone card whatever
+/// the country. In a Welsh report the EA and SEPA stand-ins say "does not
+/// cover Wales" while NRW answers, or fails, for the same id. An
+/// out-of-jurisdiction card is therefore dropped, silently, when a source
+/// that covers the country has a card with its id. When none does, exactly
+/// one is kept: the earliest-registered source's.
+///
+/// Cards from sources that cover the country are left alone; real
+/// duplicates among them are [`order`]'s concern.
+pub(crate) fn drop_shadowed(cards: Vec<SourcedCard>) -> Vec<SourcedCard> {
+    let answered: HashSet<CardId> = cards
+        .iter()
+        .filter(|sourced| sourced.in_jurisdiction)
+        .map(|sourced| sourced.card.id().clone())
+        .collect();
+    let mut shown: HashSet<CardId> = HashSet::new();
+    cards
+        .into_iter()
+        .filter(|sourced| {
+            sourced.in_jurisdiction
+                || (!answered.contains(sourced.card.id())
+                    && shown.insert(sourced.card.id().clone()))
+        })
+        .collect()
 }
 
 /// Orders cards `RED` first and `UNAVAILABLE` last, then by id, and keeps one
@@ -47,10 +86,11 @@ pub(crate) fn assemble<'a>(
 /// depend on which source finished first.
 pub(crate) fn order(mut cards: Vec<SourcedCard>) -> Vec<SourcedCard> {
     // Both sorts are stable: equal keys keep registration order.
-    cards.sort_by(|(_, a), (_, b)| a.id().cmp(b.id()).then(a.severity().cmp(&b.severity())));
+    cards.sort_by(|a, b| (a.card.id(), a.card.severity()).cmp(&(b.card.id(), b.card.severity())));
     let mut kept: Vec<SourcedCard> = Vec::with_capacity(cards.len());
-    for (index, card) in cards {
-        if let Some((_, first)) = kept.last()
+    for sourced in cards {
+        let card = &sourced.card;
+        if let Some(SourcedCard { card: first, .. }) = kept.last()
             && first.id() == card.id()
         {
             tracing::error!(
@@ -63,9 +103,9 @@ pub(crate) fn order(mut cards: Vec<SourcedCard>) -> Vec<SourcedCard> {
             );
             continue;
         }
-        kept.push((index, card));
+        kept.push(sourced);
     }
-    kept.sort_by(|(_, a), (_, b)| a.severity().cmp(&b.severity()).then(a.id().cmp(b.id())));
+    kept.sort_by(|a, b| (a.card.severity(), a.card.id()).cmp(&(b.card.severity(), b.card.id())));
     kept
 }
 
@@ -78,8 +118,8 @@ fn collect_attributions<'a>(
 ) -> Vec<Attribution> {
     let mut used: Vec<usize> = cards
         .iter()
-        .filter(|(_, card)| card.provenance().is_some())
-        .map(|&(index, _)| index)
+        .filter(|sourced| sourced.card.provenance().is_some())
+        .map(|sourced| sourced.source)
         .collect();
     used.sort_unstable();
     used.dedup();
@@ -138,8 +178,33 @@ mod tests {
     fn ids(cards: &[SourcedCard]) -> Vec<(&str, Severity)> {
         cards
             .iter()
-            .map(|(_, card)| (card.id().as_str(), card.severity()))
+            .map(|sourced| (sourced.card.id().as_str(), sourced.card.severity()))
             .collect()
+    }
+
+    /// A card from source `source`, which covers the report's country.
+    fn from(source: usize, card: CatchCard) -> SourcedCard {
+        SourcedCard {
+            source,
+            in_jurisdiction: true,
+            card,
+        }
+    }
+
+    /// The out-of-jurisdiction stand-in of source `source`.
+    fn foreign(index: usize, id: &'static str, source_id: SourceId) -> SourcedCard {
+        SourcedCard {
+            source: index,
+            in_jurisdiction: false,
+            card: CatchCard::unavailable(
+                CardId::from_static(id),
+                Category::FloodRisk,
+                UnavailableReason::OutOfJurisdiction,
+                source(source_id),
+                id,
+                "",
+            ),
+        }
     }
 
     fn attribution(text: &str) -> Attribution {
@@ -170,21 +235,21 @@ mod tests {
     #[test]
     fn orders_red_first_and_unavailable_last_then_by_id() {
         let cards = vec![
-            (0, unavailable("crime.street", SourceId::PoliceUk)),
-            (
+            from(0, unavailable("crime.street", SourceId::PoliceUk)),
+            from(
                 1,
                 rated("planning.listed", SourceId::PlanningData, Rating::Clear),
             ),
-            (
+            from(
                 1,
                 rated("planning.article-4", SourceId::PlanningData, Rating::Red),
             ),
-            (2, rated("flood.zone", SourceId::EaFloodRisk, Rating::Amber)),
-            (
+            from(2, rated("flood.zone", SourceId::EaFloodRisk, Rating::Amber)),
+            from(
                 2,
                 rated("flood.surface", SourceId::EaFloodRisk, Rating::Red),
             ),
-            (
+            from(
                 3,
                 rated("deprivation.imd", SourceId::Deprivation, Rating::Info),
             ),
@@ -205,10 +270,10 @@ mod tests {
     #[test]
     fn a_duplicate_id_keeps_the_most_severe_card() {
         let cards = vec![
-            (0, rated("flood.zone", SourceId::EaFloodRisk, Rating::Clear)),
-            (1, unavailable("flood.zone", SourceId::NrwFlood)),
-            (2, rated("flood.zone", SourceId::SepaFlood, Rating::Red)),
-            (3, rated("crime.street", SourceId::PoliceUk, Rating::Info)),
+            from(0, rated("flood.zone", SourceId::EaFloodRisk, Rating::Clear)),
+            from(1, unavailable("flood.zone", SourceId::NrwFlood)),
+            from(2, rated("flood.zone", SourceId::SepaFlood, Rating::Red)),
+            from(3, rated("crime.street", SourceId::PoliceUk, Rating::Info)),
         ];
         let ordered = order(cards);
         assert_eq!(
@@ -218,18 +283,59 @@ mod tests {
                 ("crime.street", Severity::Info)
             ]
         );
-        assert_eq!(ordered[0].0, 2);
+        assert_eq!(ordered[0].source, 2);
     }
 
     #[test]
     fn equally_severe_duplicates_keep_the_earlier_source() {
         let cards = vec![
-            (0, rated("flood.zone", SourceId::EaFloodRisk, Rating::Amber)),
-            (1, rated("flood.zone", SourceId::NrwFlood, Rating::Amber)),
+            from(0, rated("flood.zone", SourceId::EaFloodRisk, Rating::Amber)),
+            from(1, rated("flood.zone", SourceId::NrwFlood, Rating::Amber)),
         ];
         let ordered = order(cards);
         assert_eq!(ordered.len(), 1);
-        assert_eq!(ordered[0].1.source().id, SourceId::EaFloodRisk);
+        assert_eq!(ordered[0].card.source().id, SourceId::EaFloodRisk);
+    }
+
+    #[test]
+    fn a_covering_source_silently_shadows_foreign_stand_ins() {
+        // Wales: NRW timed out; EA and SEPA do not cover Wales.
+        let cards = vec![
+            foreign(0, "flood.zone", SourceId::EaFloodRisk),
+            from(1, unavailable("flood.zone", SourceId::NrwFlood)),
+            foreign(2, "flood.zone", SourceId::SepaFlood),
+            from(3, rated("crime.street", SourceId::PoliceUk, Rating::Info)),
+        ];
+        let kept = drop_shadowed(cards);
+        let sources: Vec<_> = kept.iter().map(|sourced| sourced.source).collect();
+        assert_eq!(sources, [1, 3]);
+        assert_eq!(
+            kept[0].card.unavailable_reason(),
+            Some(UnavailableReason::Timeout)
+        );
+    }
+
+    #[test]
+    fn with_no_covering_source_one_foreign_stand_in_is_kept() {
+        // Northern Ireland: none of the three covers it.
+        let cards = vec![
+            foreign(0, "flood.zone", SourceId::EaFloodRisk),
+            foreign(1, "flood.zone", SourceId::NrwFlood),
+            foreign(2, "flood.zone", SourceId::SepaFlood),
+            foreign(3, "planning.constraints", SourceId::PlanningData),
+        ];
+        let kept = drop_shadowed(cards);
+        let sources: Vec<_> = kept.iter().map(|sourced| sourced.source).collect();
+        assert_eq!(sources, [0, 3]);
+    }
+
+    #[test]
+    fn a_covering_source_with_another_id_does_not_shadow() {
+        let cards = vec![
+            foreign(0, "flood.zone", SourceId::EaFloodRisk),
+            from(1, rated("flood.surface", SourceId::NrwFlood, Rating::Clear)),
+        ];
+        assert_eq!(drop_shadowed(cards).len(), 2);
     }
 
     #[test]
@@ -245,9 +351,9 @@ mod tests {
         let mut ctx = context();
         ctx.attributions = vec![os.clone(), ogl.clone()];
         let cards = vec![
-            (2, rated("crime.street", SourceId::PoliceUk, Rating::Amber)),
-            (1, unavailable("epc.rating", SourceId::Epc)),
-            (0, rated("flood.zone", SourceId::EaFloodRisk, Rating::Clear)),
+            from(2, rated("crime.street", SourceId::PoliceUk, Rating::Amber)),
+            from(1, unavailable("epc.rating", SourceId::Epc)),
+            from(0, rated("flood.zone", SourceId::EaFloodRisk, Rating::Clear)),
         ];
 
         let report = assemble(

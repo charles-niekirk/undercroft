@@ -11,7 +11,7 @@ use time::OffsetDateTime;
 use tokio::task::JoinSet;
 use undercroft_cache::Cache;
 use undercroft_core::{
-    Attribution, CatchCard, Country, PropertyReport, SourceId, UnavailableReason,
+    Attribution, CardId, CatchCard, Country, PropertyReport, SourceId, UnavailableReason,
 };
 use undercroft_upstream::Instant;
 
@@ -100,6 +100,16 @@ pub enum EngineError {
         registered: SourceId,
         stand_in: SourceId,
     },
+    /// Two sources share a stand-in card id and both cover a country. Sources
+    /// for different nations may share one (EA, NRW and SEPA all stand in for
+    /// `flood.zone`), but their coverage must not overlap.
+    #[error("sources {first} and {second} share stand-in card {id} and both cover {country:?}")]
+    SharedStandIn {
+        id: CardId,
+        first: SourceId,
+        second: SourceId,
+        country: Country,
+    },
 }
 
 impl EngineBuilder {
@@ -150,6 +160,25 @@ impl EngineBuilder {
                 return Err(EngineError::DuplicateSource(registered.id));
             }
             capabilities.insert(registered.id, registered.jurisdictions);
+        }
+        for (i, first) in self.sources.iter().enumerate() {
+            for second in &self.sources[i + 1..] {
+                if first.stand_in.id != second.stand_in.id {
+                    continue;
+                }
+                if let Some(&country) = first
+                    .jurisdictions
+                    .iter()
+                    .find(|country| second.jurisdictions.contains(country))
+                {
+                    return Err(EngineError::SharedStandIn {
+                        id: first.stand_in.id.clone(),
+                        first: first.id,
+                        second: second.id,
+                        country,
+                    });
+                }
+            }
         }
         Ok(Engine {
             inner: Arc::new(Inner {
@@ -210,9 +239,16 @@ impl Engine {
     ///   at `deadline` is cancelled and shows `TIMEOUT`.
     ///
     /// Cards are ordered `RED` first and `UNAVAILABLE` last, then by id. Ids
-    /// are unique: of two cards with one id, the more severe is kept (between
-    /// equals, the earlier-registered source's) and the other is logged as an
-    /// error and dropped.
+    /// are unique:
+    ///
+    /// - An `OUT_OF_JURISDICTION` stand-in whose id a source covering the
+    ///   country also has is dropped silently; that source's card, whatever
+    ///   its outcome, is shown. Of several such stand-ins with no covering
+    ///   source, the earliest-registered one is shown.
+    /// - Of two cards with one id from sources that cover the country, which
+    ///   is a source bug, the more severe is kept (between equals, the
+    ///   earlier-registered source's) and the other is logged as an error and
+    ///   dropped.
     ///
     /// Dropping the returned future cancels every source still running.
     pub async fn report_until(&self, ctx: ReportContext, deadline: Instant) -> PropertyReport {
@@ -245,7 +281,12 @@ impl Engine {
                         .card_for(UnavailableReason::Timeout, country),
                 ],
             };
-            cards.extend(source_cards.into_iter().map(|card| (index, card)));
+            let in_jurisdiction = registered.jurisdictions.contains(&country);
+            cards.extend(source_cards.into_iter().map(|card| SourcedCard {
+                source: index,
+                in_jurisdiction,
+                card,
+            }));
         }
 
         assemble(

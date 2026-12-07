@@ -22,6 +22,41 @@ use undercroft_upstream::{Instant, StatusCode, UpstreamError};
 
 const DEADLINE: Duration = Duration::from_secs(6);
 
+/// Counts `error` events logged on this thread while installed. The tests run
+/// on a current-thread runtime, so this sees every source task's events too.
+#[derive(Clone, Default)]
+struct ErrorCounter(Arc<AtomicUsize>);
+
+impl ErrorCounter {
+    fn install() -> (Self, tracing::subscriber::DefaultGuard) {
+        let counter = Self::default();
+        let guard = tracing::subscriber::set_default(counter.clone());
+        (counter, guard)
+    }
+
+    fn count(&self) -> usize {
+        self.0.load(Ordering::SeqCst)
+    }
+}
+
+impl tracing::Subscriber for ErrorCounter {
+    fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
+        true
+    }
+    fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        tracing::span::Id::from_u64(1)
+    }
+    fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+    fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+    fn event(&self, event: &tracing::Event<'_>) {
+        if *event.metadata().level() == tracing::Level::ERROR {
+            self.0.fetch_add(1, Ordering::SeqCst);
+        }
+    }
+    fn enter(&self, _: &tracing::span::Id) {}
+    fn exit(&self, _: &tracing::span::Id) {}
+}
+
 /// A card a fake source answers with: its id and rating (0 RED … 3 CLEAR).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct Answer {
@@ -102,6 +137,8 @@ struct Fake {
     timeout: Duration,
     attributions: Vec<Attribution>,
     behaviour: Behaviour,
+    /// The stand-in card's id; by default `<source>.main`.
+    stand_in: Option<&'static str>,
     calls: Arc<AtomicUsize>,
 }
 
@@ -115,6 +152,7 @@ impl Fake {
             timeout: Duration::from_secs(5),
             attributions: Vec::new(),
             behaviour,
+            stand_in: None,
             calls: Arc::default(),
         }
     }
@@ -128,6 +166,11 @@ impl Fake {
 
     fn calls(&self) -> usize {
         self.calls.load(Ordering::SeqCst)
+    }
+
+    fn stand_in_id(&self) -> String {
+        self.stand_in
+            .map_or_else(|| stand_in_id(self.id), str::to_owned)
     }
 
     fn source_ref(&self) -> SourceRef {
@@ -164,7 +207,7 @@ impl Source for Fake {
 
     fn stand_in(&self) -> StandIn {
         StandIn::new(
-            stand_in_id(self.id).parse().unwrap(),
+            self.stand_in_id().parse().unwrap(),
             Category::Neighbourhood,
             "Fake",
             self.source_ref(),
@@ -204,11 +247,11 @@ impl Source for Fake {
                 let _guard = DropGuard(Arc::clone(probe));
                 tokio::time::sleep(*duration).await;
                 probe.completed.store(true, Ordering::SeqCst);
-                Ok(vec![answer(&stand_in_id(self.id), Rating::Info)])
+                Ok(vec![answer(&self.stand_in_id(), Rating::Info)])
             }
             Behaviour::Fail(error) => Err(error().into()),
             Behaviour::PanicInFetch => panic!("fake source panicked in fetch"),
-            Behaviour::PanicInClassify => Ok(vec![answer(&stand_in_id(self.id), Rating::Info)]),
+            Behaviour::PanicInClassify => Ok(vec![answer(&self.stand_in_id(), Rating::Info)]),
             Behaviour::Empty => Ok(Vec::new()),
         }
     }
@@ -674,7 +717,9 @@ async fn duplicate_card_ids_keep_the_most_severe_card() {
         Fake::answering(SourceId::SepaFlood, &[("flood.zone", Rating::Red)]),
     ]);
 
+    let (errors, _guard) = ErrorCounter::install();
     let (report, _) = timed_report(&engine, context(Country::England)).await;
+    assert_eq!(errors.count(), 2, "both dropped duplicates are logged");
 
     let cards: Vec<_> = report
         .cards
@@ -690,6 +735,79 @@ async fn duplicate_card_ids_keep_the_most_severe_card() {
     );
     assert_eq!(report.summary.red, 1);
     assert_eq!(report.summary.clear, 0);
+}
+
+/// EA, NRW and SEPA, one per nation, all standing in for `flood.zone`.
+fn flood_sources(nrw: Fake) -> [Fake; 3] {
+    let mut ea = Fake::answering(SourceId::EaFloodRisk, &[("flood.zone", Rating::Amber)]);
+    ea.jurisdictions = coverage::ENGLAND;
+    ea.stand_in = Some("flood.zone");
+    let mut nrw = nrw;
+    nrw.jurisdictions = coverage::WALES;
+    nrw.stand_in = Some("flood.zone");
+    let mut sepa = Fake::answering(SourceId::SepaFlood, &[("flood.zone", Rating::Clear)]);
+    sepa.jurisdictions = coverage::SCOTLAND;
+    sepa.stand_in = Some("flood.zone");
+    [ea, nrw, sepa]
+}
+
+fn flood_zone_cards(report: &PropertyReport) -> Vec<(SourceId, Option<UnavailableReason>)> {
+    report
+        .cards
+        .iter()
+        .filter(|card| card.id().as_str() == "flood.zone")
+        .map(|card| (card.source().id, card.unavailable_reason()))
+        .collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_failing_covering_source_is_not_hidden_by_foreign_stand_ins() {
+    let (mut nrw, _probe) = sleeper(SourceId::NrwFlood, Duration::from_secs(60));
+    nrw.timeout = Duration::from_secs(1);
+    let engine = engine(flood_sources(nrw));
+
+    let (errors, _guard) = ErrorCounter::install();
+    let (report, _) = timed_report(&engine, context(Country::Wales)).await;
+
+    assert_eq!(
+        flood_zone_cards(&report),
+        [(SourceId::NrwFlood, Some(UnavailableReason::Timeout))]
+    );
+    assert_eq!(report.cards.len(), 1);
+    assert_eq!(errors.count(), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn foreign_stand_ins_are_dropped_silently_where_a_source_answers() {
+    let nrw = Fake::answering(SourceId::NrwFlood, &[("flood.zone", Rating::Red)]);
+    let engine = engine(flood_sources(nrw));
+
+    let (errors, _guard) = ErrorCounter::install();
+    let (report, _) = timed_report(&engine, context(Country::England)).await;
+
+    assert_eq!(flood_zone_cards(&report), [(SourceId::EaFloodRisk, None)]);
+    assert_eq!(card(&report, "flood.zone").severity(), Severity::Amber);
+    assert_eq!(report.cards.len(), 1);
+    assert_eq!(errors.count(), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn with_no_covering_source_one_out_of_jurisdiction_card_is_shown() {
+    let nrw = Fake::answering(SourceId::NrwFlood, &[("flood.zone", Rating::Red)]);
+    let engine = engine(flood_sources(nrw));
+
+    let (errors, _guard) = ErrorCounter::install();
+    let (report, _) = timed_report(&engine, context(Country::NorthernIreland)).await;
+
+    assert_eq!(
+        flood_zone_cards(&report),
+        [(
+            SourceId::EaFloodRisk,
+            Some(UnavailableReason::OutOfJurisdiction)
+        )]
+    );
+    assert_eq!(report.summary.unavailable, 1);
+    assert_eq!(errors.count(), 0);
 }
 
 #[tokio::test(start_paused = true)]
@@ -752,6 +870,24 @@ impl Source for Mislabelled {
     fn classify(&self, _: &ReportContext, (): (), _: &Retrieval) -> Vec<CatchCard> {
         Vec::new()
     }
+}
+
+#[test]
+fn the_builder_rejects_shared_stand_ins_with_overlapping_coverage() {
+    let nrw = Fake::answering(SourceId::NrwFlood, &[]);
+    assert!(builder(flood_sources(nrw.clone())).build().is_ok());
+
+    let [ea, mut nrw, sepa] = flood_sources(nrw);
+    nrw.jurisdictions = coverage::ENGLAND_AND_WALES;
+    assert_eq!(
+        builder([ea, nrw, sepa]).build().unwrap_err(),
+        EngineError::SharedStandIn {
+            id: CardId::from_static("flood.zone"),
+            first: SourceId::EaFloodRisk,
+            second: SourceId::NrwFlood,
+            country: Country::England,
+        }
+    );
 }
 
 #[test]
