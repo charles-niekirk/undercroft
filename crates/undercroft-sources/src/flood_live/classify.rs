@@ -64,16 +64,38 @@ pub fn classify(
              the postcode may fall in a different warning area.",
         );
     }
-    let unchecked = payload
-        .areas
-        .iter()
-        .filter(|a| matches!(a.status, Status::Unchecked))
-        .count();
-    if unchecked > 0 {
+    // What was not checked, said as it is. An area with a warning in force that
+    // could not be tested was no more severe than the warning shown (otherwise
+    // `fetch` would not have produced a card), but it may cover the property too.
+    let count = |active: bool| {
+        payload
+            .areas
+            .iter()
+            .filter(|a| a.active == active && matches!(a.status, Status::Unchecked))
+            .count()
+    };
+    let (unchecked_in_force, unchecked_other) = (count(true), count(false));
+    if unchecked_in_force > 0 {
         card = card.with_caveat(format!(
-            "{unchecked} nearby flood warning {} could not be checked, so \"inside a warning \
-             area\" context may be missing.",
-            if unchecked == 1 { "area" } else { "areas" }
+            "{unchecked_in_force} nearby flood warning {} with a warning in force could not be \
+             checked. None is more severe than the one shown here, but this location may be \
+             covered by more than one.",
+            if unchecked_in_force == 1 {
+                "area"
+            } else {
+                "areas"
+            }
+        ));
+    }
+    if unchecked_other > 0 {
+        card = card.with_caveat(format!(
+            "{unchecked_other} nearby flood warning {} could not be checked, so \"inside a \
+             warning area\" context may be missing.",
+            if unchecked_other == 1 {
+                "area"
+            } else {
+                "areas"
+            }
         ));
     }
     vec![card]
@@ -150,9 +172,11 @@ fn verdict<'a>(ctx: &ReportContext, payload: &'a Payload) -> Verdict<'a> {
         };
     }
 
+    // Nothing in force within the search radius: no polygon matched, so the
+    // honest match is the search itself (a radius, with no distance to report).
     Verdict {
         rating: Rating::Clear,
-        match_type: MatchType::ContainedInPolygon,
+        match_type: MatchType::ProximityMetres,
         distance_metres: None,
         summary: format!("No flood warnings or alerts are in force for {place}."),
         covering,
@@ -447,6 +471,9 @@ mod tests {
             &payload(vec![warning("a", 4)], vec![outside("a", None)]),
         );
         assert_eq!(card.severity(), Severity::Clear);
+        let provenance = card.provenance().unwrap();
+        assert_eq!(provenance.match_type, MatchType::ProximityMetres);
+        assert_eq!(provenance.distance_metres, None);
         assert!(card.caveats().contains(&OPEN_DATA_CAVEAT.to_owned()));
         assert!(
             card.caveats()
@@ -492,5 +519,23 @@ mod tests {
                 .iter()
                 .any(|c| c.contains("centre of the postcode"))
         );
+    }
+
+    #[test]
+    fn an_unchecked_area_with_a_warning_in_force_is_described_as_such() {
+        let mut unchecked_active = unchecked("b");
+        unchecked_active.active = true;
+        let card = only_card(
+            &context(Precision::BuildingUprn),
+            &payload(
+                vec![warning("a", 2), warning("b", 3)],
+                vec![inside("a", true), unchecked_active],
+            ),
+        );
+        assert_eq!(card.severity(), Severity::Red);
+        assert!(card.caveats().iter().any(|c| c.starts_with(
+            "1 nearby flood warning area with a warning in force could not be checked. None is \
+             more severe"
+        )));
     }
 }

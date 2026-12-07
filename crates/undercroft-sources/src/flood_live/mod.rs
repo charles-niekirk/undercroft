@@ -256,10 +256,13 @@ impl Source for FloodLive {
         };
 
         // A warning in force whose area could not be tested might cover the
-        // property. If another one is already known to, the card is a
-        // warning either way; otherwise nothing honest can be said.
+        // property. That only matters if it is more severe than the worst one
+        // known to cover it (an alert on the large area around a warning's
+        // small one, say): then the property cannot honestly be rated, and
+        // the card is `UNAVAILABLE`. If every untested warning is no more
+        // severe, the card shows and says what was not checked.
         if let Some(error) = active_error
-            && payload.covering().is_empty()
+            && payload.is_outranked_by_unchecked()
         {
             return Err(error);
         }
@@ -271,10 +274,18 @@ impl Source for FloodLive {
             _ => None,
         });
         if let Some((notation, geometry)) = shown {
-            match self.display(fx, &notation, geometry).await {
-                Ok(display) => payload.display = display,
-                Err(error) => {
+            // The simplification is worth waiting for only until the source's
+            // deadline: after that the engine would cancel the whole source and
+            // turn a finished RED card into TIMEOUT.
+            let display =
+                tokio::time::timeout_at(fx.deadline(), self.display(fx, &notation, geometry));
+            match display.await {
+                Ok(Ok(display)) => payload.display = display,
+                Ok(Err(error)) => {
                     tracing::warn!(area = %notation, %error, "flood area boundary left off the card");
+                }
+                Err(_) => {
+                    tracing::warn!(area = %notation, "flood area boundary left off the card: out of time");
                 }
             }
         }

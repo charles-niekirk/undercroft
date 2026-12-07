@@ -150,6 +150,37 @@ impl Payload {
         })
     }
 
+    /// The most severe level (lowest number) among the warnings in force whose
+    /// area could not be tested, if any.
+    pub fn most_severe_unchecked(&self) -> Option<u8> {
+        self.warnings
+            .iter()
+            .filter(|w| w.is_active())
+            .filter(|w| {
+                self.areas
+                    .iter()
+                    .any(|a| a.notation == w.area && matches!(a.status, Status::Unchecked))
+            })
+            .map(|w| w.level)
+            .min()
+    }
+
+    /// Whether the card cannot honestly be rated: a warning in force whose
+    /// area could not be tested is more severe than the worst one known to
+    /// cover the point (or none is known to). It may cover the property, and
+    /// then the property is under it, not under the lesser one. Flood
+    /// warning areas usually sit inside the larger alert areas, so a severe
+    /// warning on a small area is exactly the one that is likely to be
+    /// untested behind an alert that is.
+    pub fn is_outranked_by_unchecked(&self) -> bool {
+        let Some(unchecked) = self.most_severe_unchecked() else {
+            return false;
+        };
+        self.covering()
+            .first()
+            .is_none_or(|(worst, _)| unchecked < worst.level)
+    }
+
     /// The warnings in force whose area contains the point, most severe
     /// first, each with its area's boundary.
     pub fn covering(&self) -> Vec<(&Warning, &Checked)> {
@@ -289,6 +320,68 @@ mod tests {
             test(&broken, Point::new(-1.5, 51.5), true),
             Status::Unchecked
         );
+    }
+
+    fn checked(notation: &str, status: Status) -> Checked {
+        Checked {
+            notation: notation.to_owned(),
+            label: notation.to_owned(),
+            active: true,
+            status,
+        }
+    }
+
+    fn inside_status() -> Status {
+        Status::Inside {
+            geometry: json!({ "type": "MultiPolygon", "coordinates": [] }),
+        }
+    }
+
+    fn payload(warnings: Vec<Warning>, areas: Vec<Checked>) -> Payload {
+        Payload {
+            warnings_as_of: time::macros::datetime!(2026-12-07 12:00 UTC),
+            warnings,
+            areas,
+            display: None,
+        }
+    }
+
+    #[test]
+    fn a_more_severe_unchecked_warning_outranks_a_covering_alert() {
+        // A flood warning on a small area (level 2) inside the alert area that
+        // covers the point (level 3), and the small area's boundary failed.
+        let outranked = payload(
+            vec![warning("fw", 2), warning("wa", 3)],
+            vec![
+                checked("fw", Status::Unchecked),
+                checked("wa", inside_status()),
+            ],
+        );
+        assert!(outranked.is_outranked_by_unchecked());
+        assert_eq!(outranked.most_severe_unchecked(), Some(2));
+    }
+
+    #[test]
+    fn an_unchecked_warning_no_more_severe_than_the_covering_one_does_not() {
+        for unchecked_level in [2, 3] {
+            let safe = payload(
+                vec![warning("a", 2), warning("b", unchecked_level)],
+                vec![
+                    checked("a", inside_status()),
+                    checked("b", Status::Unchecked),
+                ],
+            );
+            assert!(!safe.is_outranked_by_unchecked(), "level {unchecked_level}");
+        }
+    }
+
+    #[test]
+    fn an_unchecked_warning_with_nothing_covering_outranks_nothing_known() {
+        let none = payload(vec![warning("b", 3)], vec![checked("b", Status::Unchecked)]);
+        assert!(none.is_outranked_by_unchecked());
+        // Unchecked areas without a warning in force do not count.
+        let inactive = payload(vec![warning("b", 4)], vec![checked("b", Status::Unchecked)]);
+        assert!(!inactive.is_outranked_by_unchecked());
     }
 
     #[test]

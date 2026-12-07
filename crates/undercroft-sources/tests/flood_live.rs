@@ -132,19 +132,27 @@ async fn recorded_bath_has_nothing_in_force() {
 }
 
 #[tokio::test]
-async fn wales_is_out_of_jurisdiction_without_a_request() {
+async fn the_other_nations_are_out_of_jurisdiction_without_a_request() {
     // Replay with a fixture for nothing: any request would fail the source
     // with UPSTREAM_ERROR instead.
-    let cardiff = context("CF10 1EP", 51.4816, -3.1791, Country::Wales);
-    let report = recorded_engine().report(cardiff).await;
-    let card = card(&report);
+    for (postcode, latitude, longitude, country) in [
+        ("CF10 1EP", 51.4816, -3.1791, Country::Wales),
+        ("EH1 1YZ", 55.9503, -3.1883, Country::Scotland),
+        ("BT1 5GS", 54.5973, -5.9301, Country::NorthernIreland),
+    ] {
+        let report = recorded_engine()
+            .report(context(postcode, latitude, longitude, country))
+            .await;
+        let card = card(&report);
 
-    assert_eq!(card.severity(), Severity::Unavailable);
-    assert_eq!(
-        card.unavailable_reason(),
-        Some(UnavailableReason::OutOfJurisdiction)
-    );
-    assert_eq!(card.id().as_str(), "flood.live");
+        assert_eq!(card.severity(), Severity::Unavailable, "{country:?}");
+        assert_eq!(
+            card.unavailable_reason(),
+            Some(UnavailableReason::OutOfJurisdiction),
+            "{country:?}"
+        );
+        assert_eq!(card.id().as_str(), "flood.live");
+    }
 }
 
 // --- wiremock: failures, caching and the containment test ---------------------
@@ -613,4 +621,101 @@ async fn at_most_twenty_boundaries_are_fetched() {
             .iter()
             .any(|c| c.starts_with("5 nearby flood warning areas"))
     );
+}
+
+// --- a warning that cannot be checked must not be hidden by a lesser one -----------
+
+#[tokio::test]
+async fn a_covering_alert_does_not_hide_an_unchecked_warning_that_is_more_severe() {
+    // Flood warning areas usually sit inside the alert areas around them: the
+    // alert (level 3) covers the point, the warning (level 2) is on a small
+    // area inside it, and that area's boundary cannot be had. The property
+    // may be under the warning, so AMBER would be wrong.
+    for unchecked_level in [1, 2] {
+        let fx = Fixture::new().await;
+        fx.floods(&[flood("WA1", 3), flood("FW1", unchecked_level)])
+            .await;
+        fx.areas(&[area("WA1"), area("FW1")]).await;
+        fx.boundary("WA1", &polygon(SQUARE)).await;
+        boundary_missing(&fx, "FW1").await;
+
+        let report = fx.engine.report(inside_the_square()).await;
+
+        assert_eq!(
+            reason(&report),
+            Some(UnavailableReason::UpstreamError),
+            "level {unchecked_level}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_covering_warning_still_shows_when_a_lesser_one_cannot_be_checked() {
+    let fx = Fixture::new().await;
+    fx.floods(&[flood("FW1", 2), flood("WA1", 3), flood("WA2", 2)])
+        .await;
+    fx.areas(&[area("FW1"), area("WA1"), area("WA2")]).await;
+    fx.boundary("FW1", &polygon(SQUARE)).await;
+    boundary_missing(&fx, "WA1").await;
+    // The same level as the one that covers: it cannot make the card worse.
+    boundary_missing(&fx, "WA2").await;
+
+    let report = fx.engine.report(inside_the_square()).await;
+    let card = card(&report);
+
+    assert_eq!(card.severity(), Severity::Red, "{}", card.summary());
+    assert!(card.caveats().iter().any(|c| c.starts_with(
+        "2 nearby flood warning areas with a warning in force could not be checked. None is more severe"
+    )), "{:?}", card.caveats());
+}
+
+#[tokio::test]
+async fn simplifying_a_big_boundary_never_turns_a_rated_card_into_a_timeout() {
+    // 30,000 vertices take seconds to simplify in a debug build, far past the
+    // report's deadline. The card is still the RED it was, without a boundary.
+    let ring: Vec<[f64; 2]> = (0..30_000)
+        .map(|i| {
+            let angle = f64::from(i) * std::f64::consts::TAU / 30_000.0;
+            [-1.5 + 0.3 * angle.cos(), 51.5 + 0.3 * angle.sin()]
+        })
+        .collect();
+    let mut closed = ring.clone();
+    closed.push(ring[0]);
+
+    let server = MockServer::start().await;
+    let fx = Fixture {
+        engine: Engine::builder(Cache::builder().build())
+            .deadline(Duration::from_millis(1_500))
+            .source(
+                FloodLive::with_base_url(
+                    &config(FixtureMode::Off),
+                    &Url::parse(&server.uri()).unwrap(),
+                )
+                .unwrap(),
+            )
+            .build()
+            .unwrap(),
+        server,
+    };
+    fx.floods(&[flood("A1", 2)]).await;
+    fx.areas(&[area("A1")]).await;
+    fx.boundary(
+        "A1",
+        &json!({ "features": [{ "geometry": { "type": "Polygon", "coordinates": [closed] } }] }),
+    )
+    .await;
+
+    let started = std::time::Instant::now();
+    let report = fx.engine.report(inside_the_square()).await;
+    let card = card(&report);
+
+    assert_eq!(card.severity(), Severity::Red, "{}", card.summary());
+    assert!(
+        started.elapsed() < Duration::from_millis(1_800),
+        "{:?}",
+        started.elapsed()
+    );
+    if cfg!(debug_assertions) {
+        assert!(card.geometry().is_none());
+    }
 }

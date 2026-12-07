@@ -10,7 +10,9 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
+use time::macros::format_description;
+use time::{Date, Duration, Month, OffsetDateTime, PrimitiveDateTime, Time};
 use undercroft_upstream::UpstreamError;
 
 /// `{"items": [...]}`, the shape of every list endpoint.
@@ -58,7 +60,8 @@ pub(super) struct RawArea {
 
 /// A flood warning or alert, as the cache keeps it.
 ///
-/// The three times are the EA's own, as sent: UK local time with no offset.
+/// The three times are RFC 3339 in UTC. The EA sends UK local time with no
+/// offset; see [`uk_local_to_utc`].
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Warning {
     /// The flood area it applies to (`notation`, e.g. `061WAF23ThmsTrbs`).
@@ -108,11 +111,58 @@ impl TryFrom<RawWarning> for Warning {
             severity: raw.severity,
             message: raw.message,
             is_tidal: raw.is_tidal,
-            time_raised: raw.time_raised,
-            time_severity_changed: raw.time_severity_changed,
-            time_message_changed: raw.time_message_changed,
+            time_raised: raw.time_raised.as_deref().and_then(uk_local_to_utc),
+            time_severity_changed: raw
+                .time_severity_changed
+                .as_deref()
+                .and_then(uk_local_to_utc),
+            time_message_changed: raw
+                .time_message_changed
+                .as_deref()
+                .and_then(uk_local_to_utc),
         })
     }
+}
+
+/// The EA's `2026-07-01T12:00:00` (UK local time, no offset) as RFC 3339 in
+/// UTC (`2026-07-01T11:00:00Z`), so a client does not have to guess the zone.
+/// `None` if the text is not a time: the time is information, not something a
+/// card depends on, so it is left out rather than failing the decode.
+///
+/// There is no time zone database here, so British Summer Time is worked out
+/// from its rule: it runs from 01:00 UTC on the last Sunday in March to 01:00
+/// UTC on the last Sunday in October. A local time in the hour that does not
+/// exist in spring is read as GMT, and one in the hour that happens twice in
+/// autumn as BST.
+pub(super) fn uk_local_to_utc(local: &str) -> Option<String> {
+    let format = format_description!("[year]-[month]-[day]T[hour]:[minute]:[second]");
+    // The EA sometimes sends fractional seconds or a zone; only the plain form
+    // is trusted.
+    let local = PrimitiveDateTime::parse(local, format).ok()?;
+    let year = local.year();
+    // Local times at which BST starts (01:00 GMT = 02:00 BST) and ends.
+    let starts = PrimitiveDateTime::new(
+        last_sunday(year, Month::March)?,
+        Time::from_hms(2, 0, 0).ok()?,
+    );
+    let ends = PrimitiveDateTime::new(
+        last_sunday(year, Month::October)?,
+        Time::from_hms(2, 0, 0).ok()?,
+    );
+    let utc = if local >= starts && local < ends {
+        local - Duration::hours(1)
+    } else {
+        local
+    };
+    utc.assume_utc().format(&Rfc3339).ok()
+}
+
+fn last_sunday(year: i32, month: Month) -> Option<Date> {
+    // March and October both have 31 days.
+    let last = Date::from_calendar_date(year, month, 31).ok()?;
+    last.checked_sub(Duration::days(i64::from(
+        last.weekday().number_days_from_sunday(),
+    )))
 }
 
 /// What `/id/floods` answered, and when.
@@ -223,7 +273,7 @@ mod tests {
         assert_eq!(warning.area, "061WAF23ThmsTrbs");
         assert_eq!(warning.level, 3);
         assert!(warning.is_active());
-        assert_eq!(warning.time_raised.as_deref(), Some("2026-12-07T16:30:08"));
+        assert_eq!(warning.time_raised.as_deref(), Some("2026-12-07T16:30:08Z"));
     }
 
     #[test]
@@ -258,5 +308,38 @@ mod tests {
         assert_eq!(area_with_label.unwrap().label, "Lower Avon");
         assert_eq!(area(json!({ "notation": "A1" })).unwrap().label, "A1");
         assert!(area(json!({ "label": "No notation" })).is_err());
+    }
+
+    #[test]
+    fn uk_local_times_become_utc() {
+        for (local, utc) in [
+            // Winter: GMT, unchanged.
+            ("2026-12-07T09:12:09", "2026-12-07T09:12:09Z"),
+            // Summer: BST, an hour ahead.
+            ("2026-07-01T12:00:00", "2026-07-01T11:00:00Z"),
+            // 2026: BST starts on 29 March and ends on 25 October.
+            ("2026-03-29T01:30:00", "2026-03-29T01:30:00Z"),
+            ("2026-03-29T02:00:00", "2026-03-29T01:00:00Z"),
+            ("2026-10-25T00:30:00", "2026-10-24T23:30:00Z"),
+            ("2026-10-25T01:30:00", "2026-10-25T00:30:00Z"),
+            ("2026-10-25T02:00:00", "2026-10-25T02:00:00Z"),
+            // A leap year, and a year that starts its months on other weekdays.
+            ("2028-08-15T00:00:00", "2028-08-14T23:00:00Z"),
+        ] {
+            assert_eq!(uk_local_to_utc(local).as_deref(), Some(utc), "{local}");
+        }
+    }
+
+    #[test]
+    fn times_that_are_not_times_are_left_out() {
+        for bad in [
+            "",
+            "yesterday",
+            "2026-12-07",
+            "2026-13-07T09:12:09",
+            "2026-12-07T09:12:09Z",
+        ] {
+            assert_eq!(uk_local_to_utc(bad), None, "{bad}");
+        }
     }
 }
