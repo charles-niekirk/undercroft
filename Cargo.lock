@@ -3168,13 +3168,17 @@ version = "0.1.0"
 name = "undercroft-sources"
 version = "0.1.0"
 dependencies = [
+ "serde",
+ "serde_json",
  "thiserror 2.0.21",
+ "time",
  "tokio",
  "tracing",
  "undercroft-cache",
  "undercroft-core",
  "undercroft-engine",
  "undercroft-upstream",
+ "wiremock",
 ]
 
 [[package]]

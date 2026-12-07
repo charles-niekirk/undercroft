@@ -17,10 +17,13 @@
 mod config;
 mod registry;
 
-pub use config::SourcesConfig;
+pub use config::{ConfigError, POSTCODES_URL_ENV, SourcesConfig};
 pub use registry::{SourcesError, register};
 
 // Source modules, in roadmap order. Add yours under its marker.
+
+// 2.1 postcodes.io: the geocoder, not a fan-out source
+pub mod postcodes;
 
 // 2.2 planning constraints
 
