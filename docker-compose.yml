@@ -1,0 +1,73 @@
+# Local development stack. See "Run locally" in README.md.
+#
+#   docker compose up -d                       # PostGIS only
+#   docker compose --profile postcodes up -d   # plus a self-hosted postcodes.io
+#   docker compose down -v                     # stop and delete the volumes
+#
+# Credentials here are for local development only.
+
+name: undercroft
+
+services:
+  postgis:
+    image: postgis/postgis:17-3.5
+    # The image is published for amd64 only; Apple Silicon runs it under emulation.
+    platform: linux/amd64
+    environment:
+      POSTGRES_USER: undercroft
+      POSTGRES_PASSWORD: undercroft
+      POSTGRES_DB: undercroft
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgis-data:/var/lib/postgresql/data
+    healthcheck:
+      # Check over TCP: during first-start initialisation Postgres listens on the
+      # Unix socket only, so a socket check would pass too early.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "undercroft", "-d", "undercroft"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  # Optional self-hosted postcodes.io (https://postcodes.io/docs/self-host).
+  # Point UNDERCROFT_POSTCODES_URL at http://localhost:8000 to use it.
+  # Keep the API and database tags on the same release.
+  postcodes-db:
+    profiles: [postcodes]
+    image: idealpostcodes/postcodes.io.db:20.1.0
+    platform: linux/amd64
+    environment:
+      POSTGRES_USER: postcodesio
+      POSTGRES_PASSWORD: postcodesio
+      POSTGRES_DB: postcodesiodb
+    volumes:
+      # The image runs Postgres 18, which keeps its data under a version-specific
+      # directory inside /var/lib/postgresql.
+      - postcodes-data:/var/lib/postgresql
+    healthcheck:
+      # The first start restores a large dump, which takes a few minutes.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postcodesio", "-d", "postcodesiodb"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10m
+
+  postcodes:
+    profiles: [postcodes]
+    image: idealpostcodes/postcodes.io:release-20.1.0
+    platform: linux/amd64
+    depends_on:
+      postcodes-db:
+        condition: service_healthy
+    environment:
+      POSTGRES_HOST: postcodes-db
+      POSTGRES_USER: postcodesio
+      POSTGRES_PASSWORD: postcodesio
+      POSTGRES_DATABASE: postcodesiodb
+    ports:
+      - "127.0.0.1:8000:8000"
+
+volumes:
+  postgis-data:
+  postcodes-data:
