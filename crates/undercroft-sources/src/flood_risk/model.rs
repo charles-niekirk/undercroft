@@ -8,8 +8,13 @@
 //! point are kept. Their geometry is dropped (the polygons are national tiles,
 //! often hundreds of kilobytes each), and their key property is checked, so a
 //! payload that cannot be classified is an error and is never cached.
+//!
+//! Every feature must also lie where the query asked. A response in another
+//! CRS or axis order (British National Grid, or EPSG:4326 latitude first)
+//! would put every polygon far from the point and turn every card silently
+//! clear, so a feature that lies elsewhere is an error too.
 
-use geo::{BoundingRect, Point};
+use geo::{BoundingRect, Point, Rect, coord};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use undercroft_geo::convert::from_geojson;
@@ -27,20 +32,36 @@ pub(super) struct Page {
 }
 
 impl Page {
-    /// Whether the upstream says there are features after this page.
-    pub fn has_next(&self, seen: u64) -> bool {
+    /// Whether the upstream says there are features after this page, given
+    /// the `distinct` features read so far.
+    pub fn has_next(&self, distinct: u64) -> bool {
         self.links
             .iter()
             .any(|link| link.rel.as_deref() == Some("next"))
-            || self.number_matched.is_some_and(|matched| seen < matched)
+            || self
+                .number_matched
+                .is_some_and(|matched| distinct < matched)
     }
 }
 
 #[derive(Debug, Deserialize)]
 pub(super) struct Feature {
     pub id: Option<Value>,
+    /// The feature's own envelope, `[minX, minY, maxX, maxY]` (or 3D).
+    pub bbox: Option<Value>,
     pub geometry: Option<Value>,
     pub properties: Option<Map<String, Value>>,
+}
+
+impl Feature {
+    /// The feature's `id` as text, used to spot a feature sent twice.
+    pub fn key(&self) -> Option<String> {
+        match &self.id {
+            Some(Value::String(id)) => Some(id.clone()),
+            Some(Value::Number(id)) => Some(id.to_string()),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -56,11 +77,13 @@ pub enum FeatureError {
     NoGeometry { feature: String },
     #[error("feature {feature} has an unreadable geometry: {reason}")]
     BadGeometry { feature: String, reason: String },
+    #[error("feature {feature} has an unreadable bbox: {bbox}")]
+    BadBbox { feature: String, bbox: String },
     #[error(
-        "feature {feature} has coordinates outside longitude/latitude ranges; \
-         the response is not in CRS84"
+        "feature {feature} lies nowhere near the query point; the response is not \
+         longitude/latitude (CRS84), or its axes are swapped"
     )]
-    NotLonLat { feature: String },
+    Elsewhere { feature: String },
     #[error("feature {feature} contains the point but has no `{key}`")]
     MissingKey { feature: String, key: &'static str },
     #[error("feature {feature} contains the point but its `{key}` is {value}, which is not known")]
@@ -207,18 +230,30 @@ impl Matched for BandMatch {
     }
 }
 
-/// The features on `page` that contain `point`, read as `M`.
+/// How far, in degrees, a feature's `bbox` member may lie from the point.
+/// The upstream matched it by envelope against a box of a metre or two, so
+/// its envelope should cover the point; the slack (about 100 m) only
+/// absorbs reprojection between its storage CRS (EPSG:27700) and CRS84. A
+/// swapped axis order is about 50 degrees out.
+const BBOX_SLACK_DEGREES: f64 = 0.001;
+
+/// How far, in degrees, a feature's geometry may lie from the point. Looser
+/// than for `bbox`, because recorded fixtures keep only some parts of a
+/// feature's geometry (see `fixtures/ea_flood_risk/`).
+const GEOMETRY_SLACK_DEGREES: f64 = 0.1;
+
+/// The `features` that contain `point`, read as `M`.
 ///
-/// A feature without a readable geometry is an error whether or not it would
-/// have contained the point, because there is no telling. A feature that
-/// does not contain the point is not read further, so drift in its
-/// properties does not matter.
-pub(super) fn contained<M: Matched>(
-    page: &Page,
+/// A feature without a readable geometry, or one that lies nowhere near the
+/// point, is an error whether or not it would have contained the point,
+/// because there is no telling. A feature that does not contain the point is
+/// not read further, so drift in its properties does not matter.
+pub(super) fn contained<'a, M: Matched>(
+    features: impl IntoIterator<Item = &'a Feature>,
     point: Point<f64>,
 ) -> Result<Vec<M>, FeatureError> {
     let mut matches = Vec::new();
-    for (index, feature) in page.features.iter().enumerate() {
+    for (index, feature) in features.into_iter().enumerate() {
         let name = feature_name(feature, index);
         if !contains(feature, &name, point)? {
             continue;
@@ -242,27 +277,60 @@ fn contains(feature: &Feature, name: &str, point: Point<f64>) -> Result<bool, Fe
             reason: e.to_string(),
         })?,
     };
-    // A response in British National Grid (or any projected CRS) would put
-    // every polygon far from a longitude/latitude point, and every check would
-    // silently come back clear. Refuse it instead.
-    if let Some(rect) = geometry.bounding_rect() {
-        let (min, max) = (rect.min(), rect.max());
-        if !(min.x >= -180.0 && max.x <= 180.0 && min.y >= -90.0 && max.y <= 90.0) {
-            return Err(FeatureError::NotLonLat {
-                feature: name.to_owned(),
-            });
+    let elsewhere = || FeatureError::Elsewhere {
+        feature: name.to_owned(),
+    };
+    if let Some(bbox) = &feature.bbox {
+        let rect = bbox_rect(bbox).ok_or_else(|| FeatureError::BadBbox {
+            feature: name.to_owned(),
+            bbox: bbox.to_string(),
+        })?;
+        if !near(rect, point, BBOX_SLACK_DEGREES) {
+            return Err(elsewhere());
         }
+    }
+    if let Some(rect) = geometry.bounding_rect()
+        && !near(rect, point, GEOMETRY_SLACK_DEGREES)
+    {
+        return Err(elsewhere());
     }
     Ok(contains_point(&geometry, point))
 }
 
-/// The feature's `id`, or its position on the page.
-fn feature_name(feature: &Feature, index: usize) -> String {
-    match &feature.id {
-        Some(Value::String(id)) => id.clone(),
-        Some(Value::Number(id)) => id.to_string(),
-        _ => format!("#{index}"),
+/// A GeoJSON `bbox` member: `[minX, minY, maxX, maxY]` or the 3D
+/// `[minX, minY, minZ, maxX, maxY, maxZ]`.
+fn bbox_rect(bbox: &Value) -> Option<Rect<f64>> {
+    let numbers: Vec<f64> = bbox
+        .as_array()?
+        .iter()
+        .map(Value::as_f64)
+        .collect::<Option<_>>()?;
+    let (min_x, min_y, max_x, max_y) = match numbers[..] {
+        [a, b, c, d] => (a, b, c, d),
+        [a, b, _, d, e, _] => (a, b, d, e),
+        _ => return None,
+    };
+    if !(min_x <= max_x && min_y <= max_y) {
+        return None;
     }
+    Some(Rect::new(
+        coord! { x: min_x, y: min_y },
+        coord! { x: max_x, y: max_y },
+    ))
+}
+
+/// Whether `rect`, grown by `slack` degrees on every side, holds `point`.
+fn near(rect: Rect<f64>, point: Point<f64>, slack: f64) -> bool {
+    let (min, max) = (rect.min(), rect.max());
+    point.x() >= min.x - slack
+        && point.x() <= max.x + slack
+        && point.y() >= min.y - slack
+        && point.y() <= max.y + slack
+}
+
+/// The feature's `id`, or its position among the features read.
+fn feature_name(feature: &Feature, index: usize) -> String {
+    feature.key().unwrap_or_else(|| format!("#{index}"))
 }
 
 /// A non-blank string property.
@@ -347,10 +415,10 @@ mod tests {
                 json!({"flood_zone": "FZ2", "flood_source": "river", "origin": "modelled"})
             ),
             feature("b", l_shape, json!({"flood_zone": "FZ3"})),
-            feature("c", square((-1.0, 52.0), 0.001), json!({})),
+            feature("c", square((-1.99, 52.0), 0.001), json!({})),
         ]));
 
-        let matches: Vec<ZoneMatch> = contained(&page, point()).unwrap();
+        let matches: Vec<ZoneMatch> = contained(&page.features, point()).unwrap();
 
         assert_eq!(
             matches,
@@ -370,13 +438,13 @@ mod tests {
         ]]});
         let page = page(json!([feature("a", donut, json!({"risk_band": "High"}))]));
 
-        assert_eq!(contained::<BandMatch>(&page, point()).unwrap(), []);
+        assert_eq!(contained::<BandMatch>(&page.features, point()).unwrap(), []);
     }
 
     #[test]
     fn an_empty_page_has_no_matches() {
         assert_eq!(
-            contained::<BandMatch>(&page(json!([])), point()).unwrap(),
+            contained::<BandMatch>(&page(json!([])).features, point()).unwrap(),
             []
         );
     }
@@ -404,7 +472,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(
-            contained::<BandMatch>(&page, point()).unwrap(),
+            contained::<BandMatch>(&page.features, point()).unwrap(),
             [BandMatch {
                 band: RiskBand::Medium,
                 confidence: None
@@ -428,7 +496,7 @@ mod tests {
                 square(POINT, 0.001),
                 properties.clone()
             )]));
-            let err = contained::<BandMatch>(&page, point()).unwrap_err();
+            let err = contained::<BandMatch>(&page.features, point()).unwrap_err();
             assert!(err.to_string().contains("rofsw.9"), "{err}");
             assert!(err.to_string().contains(message), "{properties}: {err}");
         }
@@ -436,7 +504,7 @@ mod tests {
         let null_properties =
             json!([{"type": "Feature", "geometry": square(POINT, 0.001), "properties": null}]);
         assert_eq!(
-            contained::<ZoneMatch>(&page(null_properties), point()).unwrap_err(),
+            contained::<ZoneMatch>(&page(null_properties).features, point()).unwrap_err(),
             FeatureError::MissingKey {
                 feature: "#0".into(),
                 key: "flood_zone"
@@ -448,10 +516,10 @@ mod tests {
     fn a_missing_key_elsewhere_does_not_matter() {
         let page = page(json!([feature(
             "far",
-            square((-1.0, 52.0), 0.001),
+            square((-1.99, 52.0), 0.001),
             json!({})
         )]));
-        assert_eq!(contained::<ZoneMatch>(&page, point()).unwrap(), []);
+        assert_eq!(contained::<ZoneMatch>(&page.features, point()).unwrap(), []);
     }
 
     #[test]
@@ -465,12 +533,12 @@ mod tests {
         ];
         for (geometry, message) in cases {
             let page = page(json!([feature("f", geometry, json!({"risk_band": "Low"}))]));
-            let err = contained::<BandMatch>(&page, point()).unwrap_err();
+            let err = contained::<BandMatch>(&page.features, point()).unwrap_err();
             assert!(err.to_string().contains(message), "{err}");
         }
         let missing = page(json!([{"type": "Feature", "properties": {"risk_band": "Low"}}]));
         assert!(matches!(
-            contained::<BandMatch>(&missing, point()),
+            contained::<BandMatch>(&missing.features, point()),
             Err(FeatureError::NoGeometry { .. })
         ));
     }
@@ -481,9 +549,140 @@ mod tests {
         let bng = square((389_653.0, 233_630.0), 50.0);
         let page = page(json!([feature("f", bng, json!({"flood_zone": "FZ3"}))]));
         assert!(matches!(
-            contained::<ZoneMatch>(&page, point()),
-            Err(FeatureError::NotLonLat { .. })
+            contained::<ZoneMatch>(&page.features, point()),
+            Err(FeatureError::Elsewhere { .. })
         ));
+    }
+
+    #[test]
+    fn swapped_axes_are_refused() {
+        // EPSG:4326 order, latitude first: in range, but nowhere near.
+        let swapped = square((POINT.1, POINT.0), 0.001);
+        let swapped_page = page(json!([feature("f", swapped, json!({"risk_band": "High"}))]));
+        assert_eq!(
+            contained::<BandMatch>(&swapped_page.features, point()).unwrap_err(),
+            FeatureError::Elsewhere {
+                feature: "f".into()
+            }
+        );
+
+        // A swapped `bbox` member gives it away even when the geometry would
+        // not.
+        let bbox_page = page(json!([{
+            "type": "Feature", "id": "g",
+            "bbox": [51.999, -2.001, 52.001, -1.999],
+            "geometry": square(POINT, 0.001),
+            "properties": {"risk_band": "High"}
+        }]));
+        assert!(matches!(
+            contained::<BandMatch>(&bbox_page.features, point()),
+            Err(FeatureError::Elsewhere { .. })
+        ));
+    }
+
+    #[test]
+    fn a_bbox_member_must_cover_the_point() {
+        let with_bbox = |bbox: Value| {
+            page(json!([{
+                "type": "Feature", "id": "b", "bbox": bbox,
+                "geometry": square(POINT, 0.001),
+                "properties": {"risk_band": "Low"}
+            }]))
+        };
+        let ok = [
+            json!([-2.001, 51.999, -1.999, 52.001]),
+            // 3D, and an envelope a few metres off the point (reprojection).
+            json!([-2.001, 51.999, 0, -2.000_05, 52.001, 10]),
+        ];
+        for bbox in ok {
+            let page = with_bbox(bbox.clone());
+            assert_eq!(
+                contained::<BandMatch>(&page.features, point())
+                    .unwrap()
+                    .len(),
+                1,
+                "{bbox}"
+            );
+        }
+        let far = with_bbox(json!([-2.2, 51.999, -2.1, 52.001]));
+        assert!(matches!(
+            contained::<BandMatch>(&far.features, point()),
+            Err(FeatureError::Elsewhere { .. })
+        ));
+        for bad in [
+            json!([1, 2, 3]),
+            json!("x"),
+            json!([-1.9, 52.1, -2.1, 51.9]),
+        ] {
+            let page = with_bbox(bad.clone());
+            assert!(
+                matches!(
+                    contained::<BandMatch>(&page.features, point()),
+                    Err(FeatureError::BadBbox { .. })
+                ),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_point_on_a_shared_edge_or_vertex_is_in_both_polygons() {
+        let (x, y) = POINT;
+        let rect = |x0: f64, y0: f64, x1: f64, y1: f64| {
+            json!({"type": "Polygon", "coordinates": [[
+                [x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]
+            ]]})
+        };
+        // High to the west, Medium to the east, meeting on the point's
+        // meridian.
+        let edge = page(json!([
+            feature(
+                "high",
+                rect(x - 0.001, y - 0.001, x, y + 0.001),
+                json!({"risk_band": "High"})
+            ),
+            feature(
+                "medium",
+                rect(x, y - 0.001, x + 0.001, y + 0.001),
+                json!({"risk_band": "Medium"})
+            ),
+        ]));
+        let bands: Vec<RiskBand> = contained::<BandMatch>(&edge.features, point())
+            .unwrap()
+            .into_iter()
+            .map(|m| m.band)
+            .collect();
+        assert_eq!(bands, [RiskBand::High, RiskBand::Medium]);
+
+        // Four quadrants meeting at the point.
+        let vertex = page(json!([
+            feature(
+                "sw",
+                rect(x - 0.001, y - 0.001, x, y),
+                json!({"risk_band": "Low"})
+            ),
+            feature(
+                "se",
+                rect(x, y - 0.001, x + 0.001, y),
+                json!({"risk_band": "Medium"})
+            ),
+            feature(
+                "ne",
+                rect(x, y, x + 0.001, y + 0.001),
+                json!({"risk_band": "High"})
+            ),
+            feature(
+                "nw",
+                rect(x - 0.001, y, x, y + 0.001),
+                json!({"risk_band": "Very low"})
+            ),
+        ]));
+        assert_eq!(
+            contained::<BandMatch>(&vertex.features, point())
+                .unwrap()
+                .len(),
+            4
+        );
     }
 
     #[test]

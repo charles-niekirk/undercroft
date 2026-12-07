@@ -179,6 +179,10 @@ fn square(x: f64, y: f64) -> Value {
 
 const STOW: (f64, f64) = (-1.920_643, 51.803_274);
 
+/// About 700 m east of Stow: a feature there does not contain the point,
+/// but is close enough to be a plausible envelope match.
+const NEARBY: (f64, f64) = (-1.910_643, 51.803_274);
+
 fn feature(id: &str, at: (f64, f64), properties: &Value) -> Value {
     json!({"type": "Feature", "id": id, "geometry": square(at.0, at.1), "properties": properties})
 }
@@ -204,7 +208,7 @@ async fn pages_are_followed_from_the_features_actually_sent() {
     let server = MockServer::start().await;
     // The server caps pages at 2 features, below the 25 asked for, so the
     // second page must start at 2, not 25.
-    let far = (STOW.0 + 1.0, STOW.1);
+    let far = NEARBY;
     Mock::given(method("GET"))
         .and(path(ZONES_PATH))
         .and(query_param("startIndex", "0"))
@@ -242,18 +246,25 @@ async fn pages_are_followed_from_the_features_actually_sent() {
 #[tokio::test]
 async fn too_many_pages_is_an_upstream_error() {
     let server = MockServer::start().await;
-    let far = (STOW.0 + 1.0, STOW.1);
-    let page: Vec<Value> = (0..25)
-        .map(|i| feature(&format!("f{i}"), far, &json!({"risk_band": "Low"})))
-        .collect();
-    Mock::given(method("GET"))
-        .and(path(ROFSW_PATH))
-        .respond_with(geojson(&json!({
-            "type": "FeatureCollection", "numberMatched": 1000, "features": page
-        })))
-        .expect(4)
-        .mount(&server)
-        .await;
+    let far = NEARBY;
+    // Four full pages of new features, and the server says there are more.
+    for page in 0..4 {
+        let features: Vec<Value> = (0..25)
+            .map(|i| {
+                let id = format!("f{}", page * 25 + i);
+                feature(&id, far, &json!({"risk_band": "Low"}))
+            })
+            .collect();
+        Mock::given(method("GET"))
+            .and(path(ROFSW_PATH))
+            .and(query_param("startIndex", (page * 25).to_string()))
+            .respond_with(geojson(&json!({
+                "type": "FeatureCollection", "numberMatched": 1000, "features": features
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
     empty(&server, &[ZONES_PATH, ROFRS_PATH]).await;
 
     let report = against(&server).report(stow()).await;
@@ -264,6 +275,323 @@ async fn too_many_pages_is_an_upstream_error() {
         Some(UnavailableReason::UpstreamError)
     );
     assert_eq!(card(&report, "flood.zone").severity(), Severity::Clear);
+}
+
+/// Serves `pages` of the rivers and sea collection, in order of
+/// `startIndex`, and empty answers for the other two.
+async fn rofrs_pages(server: &MockServer, pages: &[(u64, Value)]) {
+    for (start, body) in pages {
+        Mock::given(method("GET"))
+            .and(path(ROFRS_PATH))
+            .and(query_param("startIndex", start.to_string()))
+            .respond_with(geojson(body))
+            .mount(server)
+            .await;
+    }
+    empty(server, &[ZONES_PATH, ROFSW_PATH]).await;
+}
+
+#[tokio::test]
+async fn a_server_that_ignores_start_index_is_an_upstream_error() {
+    let server = MockServer::start().await;
+    // Every page is the first page: two of three features, over and over.
+    let first = json!({
+        "type": "FeatureCollection", "numberMatched": 3,
+        "features": [
+            feature("a", NEARBY, &json!({"risk_band": "Low"})),
+            feature("b", NEARBY, &json!({"risk_band": "Low"})),
+        ]
+    });
+    Mock::given(method("GET"))
+        .and(path(ROFRS_PATH))
+        .respond_with(geojson(&first))
+        .expect(2)
+        .mount(&server)
+        .await;
+    empty(&server, &[ZONES_PATH, ROFSW_PATH]).await;
+
+    let report = against(&server).report(stow()).await;
+
+    assert_eq!(
+        card(&report, "flood.rivers-sea").unavailable_reason(),
+        Some(UnavailableReason::UpstreamError)
+    );
+}
+
+#[tokio::test]
+async fn a_repeated_feature_is_read_once_and_the_count_must_add_up() {
+    let server = MockServer::start().await;
+    // Page two repeats `b` before sending `c`, the High polygon holding the
+    // point. Deduplicated, the three distinct features match the count.
+    rofrs_pages(
+        &server,
+        &[
+            (
+                0,
+                json!({"type": "FeatureCollection", "numberMatched": 3, "features": [
+                    feature("a", NEARBY, &json!({"risk_band": "Low"})),
+                    feature("b", NEARBY, &json!({"risk_band": "Low"})),
+                ]}),
+            ),
+            (
+                2,
+                json!({"type": "FeatureCollection", "numberMatched": 3, "features": [
+                    feature("b", NEARBY, &json!({"risk_band": "Low"})),
+                    feature("c", STOW, &json!({"risk_band": "High"})),
+                ]}),
+            ),
+        ],
+    )
+    .await;
+
+    let report = against(&server).report(stow()).await;
+
+    assert_eq!(card(&report, "flood.rivers-sea").severity(), Severity::Red);
+}
+
+#[tokio::test]
+async fn fewer_features_than_number_matched_is_an_upstream_error() {
+    let server = MockServer::start().await;
+    // Says five, sends two, then runs dry: three are missing.
+    rofrs_pages(
+        &server,
+        &[
+            (
+                0,
+                json!({"type": "FeatureCollection", "numberMatched": 5, "features": [
+                    feature("a", NEARBY, &json!({"risk_band": "Low"})),
+                    feature("b", NEARBY, &json!({"risk_band": "Low"})),
+                ]}),
+            ),
+            (
+                2,
+                json!({"type": "FeatureCollection", "numberMatched": 5, "features": []}),
+            ),
+        ],
+    )
+    .await;
+
+    let report = against(&server).report(stow()).await;
+
+    assert_eq!(
+        card(&report, "flood.rivers-sea").unavailable_reason(),
+        Some(UnavailableReason::UpstreamError)
+    );
+}
+
+#[tokio::test]
+async fn a_count_that_changes_between_pages_is_an_upstream_error() {
+    let server = MockServer::start().await;
+    // Three, then two: the read cannot be trusted to be complete.
+    rofrs_pages(
+        &server,
+        &[
+            (
+                0,
+                json!({"type": "FeatureCollection", "numberMatched": 3, "features": [
+                    feature("a", NEARBY, &json!({"risk_band": "Low"})),
+                    feature("b", NEARBY, &json!({"risk_band": "Low"})),
+                ]}),
+            ),
+            (
+                2,
+                json!({"type": "FeatureCollection", "numberMatched": 2, "features": []}),
+            ),
+        ],
+    )
+    .await;
+
+    let report = against(&server).report(stow()).await;
+
+    assert_eq!(
+        card(&report, "flood.rivers-sea").unavailable_reason(),
+        Some(UnavailableReason::UpstreamError)
+    );
+}
+
+#[tokio::test]
+async fn more_features_than_number_matched_is_an_upstream_error() {
+    let server = MockServer::start().await;
+    rofrs_pages(
+        &server,
+        &[(
+            0,
+            json!({"type": "FeatureCollection", "numberMatched": 1, "features": [
+                feature("a", NEARBY, &json!({"risk_band": "Low"})),
+                feature("b", NEARBY, &json!({"risk_band": "Low"})),
+            ]}),
+        )],
+    )
+    .await;
+
+    let report = against(&server).report(stow()).await;
+
+    assert_eq!(
+        card(&report, "flood.rivers-sea").unavailable_reason(),
+        Some(UnavailableReason::UpstreamError)
+    );
+}
+
+#[tokio::test]
+async fn a_latitude_first_response_is_an_upstream_error_not_a_clear() {
+    let server = MockServer::start().await;
+    // EPSG:4326 axis order: the High polygon around the point, latitude
+    // first. Read as longitude/latitude it lies off the Horn of Africa and
+    // would make the card a silent CLEAR.
+    let swapped = |(x, y): (f64, f64)| {
+        let h = 0.001;
+        json!({"type": "Feature", "id": "r",
+               "bbox": [y - h, x - h, y + h, x + h],
+               "geometry": {"type": "Polygon", "coordinates": [[
+                   [y - h, x - h], [y - h, x + h], [y + h, x + h], [y + h, x - h], [y - h, x - h]
+               ]]},
+               "properties": {"risk_band": "High"}})
+    };
+    rofrs_pages(&server, &[(0, collection(&[swapped(STOW)]))]).await;
+
+    let report = against(&server).report(stow()).await;
+
+    assert_eq!(
+        card(&report, "flood.rivers-sea").unavailable_reason(),
+        Some(UnavailableReason::UpstreamError)
+    );
+    assert_eq!(card(&report, "flood.zone").severity(), Severity::Clear);
+}
+
+#[tokio::test]
+async fn a_response_in_another_crs_is_an_upstream_error() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path(ZONES_PATH))
+        .and(query_param(
+            "crs",
+            "http://www.opengis.net/def/crs/OGC/1.3/CRS84",
+        ))
+        .and(query_param(
+            "bbox-crs",
+            "http://www.opengis.net/def/crs/OGC/1.3/CRS84",
+        ))
+        .respond_with(geojson(&collection(&[])).insert_header(
+            "content-crs",
+            "<http://www.opengis.net/def/crs/EPSG/0/4326>",
+        ))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(ROFRS_PATH))
+        .respond_with(geojson(&collection(&[])).insert_header(
+            "content-crs",
+            "<http://www.opengis.net/def/crs/OGC/1.3/CRS84>",
+        ))
+        .mount(&server)
+        .await;
+    empty(&server, &[ROFSW_PATH]).await;
+
+    let report = against(&server).report(stow()).await;
+
+    assert_eq!(
+        card(&report, "flood.zone").unavailable_reason(),
+        Some(UnavailableReason::UpstreamError)
+    );
+    assert_eq!(
+        card(&report, "flood.rivers-sea").severity(),
+        Severity::Clear
+    );
+}
+
+#[tokio::test]
+async fn a_point_on_a_shared_band_edge_takes_the_worse_band() {
+    let server = MockServer::start().await;
+    let (x, y) = STOW;
+    let rect = |id: &str, x0: f64, x1: f64, band: &str| {
+        json!({"type": "Feature", "id": id,
+               "geometry": {"type": "Polygon", "coordinates": [[
+                   [x0, y - 0.001], [x1, y - 0.001], [x1, y + 0.001], [x0, y + 0.001], [x0, y - 0.001]
+               ]]},
+               "properties": {"risk_band": band}})
+    };
+    // Medium to the west and High to the east, meeting on the point.
+    rofrs_pages(
+        &server,
+        &[(
+            0,
+            collection(&[
+                rect("m", x - 0.001, x, "Medium"),
+                rect("h", x, x + 0.001, "High"),
+            ]),
+        )],
+    )
+    .await;
+
+    let report = against(&server).report(stow()).await;
+
+    let rivers = card(&report, "flood.rivers-sea");
+    assert_eq!(rivers.severity(), Severity::Red);
+    assert_eq!(rivers.details().unwrap()["risk_band"], "High");
+}
+
+#[tokio::test]
+async fn one_collection_served_stale_while_the_others_are_live() {
+    let server = MockServer::start().await;
+    // The surface water layer answers once, then fails.
+    Mock::given(method("GET"))
+        .and(path(ROFSW_PATH))
+        .respond_with(geojson(&collection(&[feature(
+            "s",
+            STOW,
+            &json!({"risk_band": "High"}),
+        )])))
+        .up_to_n_times(1)
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(ROFSW_PATH))
+        .respond_with(ResponseTemplate::new(503))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(ZONES_PATH))
+        .respond_with(geojson(&collection(&[])))
+        .expect(2)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(ROFRS_PATH))
+        .respond_with(geojson(&collection(&[])))
+        .expect(2)
+        .mount(&server)
+        .await;
+    // Entries expire at once, so the second report asks all three again.
+    let base = Url::parse(&server.uri()).unwrap();
+    let engine = engine(
+        FloodRisk::with_base_url(&UpstreamConfig::default(), &base)
+            .unwrap()
+            .with_ttl(Duration::ZERO),
+    );
+
+    let first = engine.report(stow()).await;
+    assert_eq!(
+        card(&first, "flood.surface-water").severity(),
+        Severity::Red
+    );
+
+    let second = engine.report(stow()).await;
+
+    // The failed refetch is answered by the expired entry, not UNAVAILABLE,
+    // and the other two were fetched live (each mock asked twice).
+    let surface = card(&second, "flood.surface-water");
+    assert_eq!(surface.severity(), Severity::Red);
+    assert_eq!(surface.provenance().unwrap().freshness, Freshness::Stale);
+    assert_eq!(card(&second, "flood.zone").severity(), Severity::Clear);
+    // The engine stamps one freshness per source, the stalest of its
+    // fetches, so the live cards are marked stale too. That is
+    // conservative; per-card freshness is a follow-up for the engine.
+    assert_eq!(
+        card(&second, "flood.zone").provenance().unwrap().freshness,
+        Freshness::Stale
+    );
 }
 
 #[tokio::test]

@@ -54,6 +54,7 @@ pub struct FloodRisk {
     zones: FloodRiskClient,
     rivers_and_sea: FloodRiskClient,
     surface_water: FloodRiskClient,
+    ttl: Duration,
 }
 
 impl FloodRisk {
@@ -72,7 +73,16 @@ impl FloodRisk {
             zones: FloodRiskClient::new(config, base_url, FLOOD_ZONES)?,
             rivers_and_sea: FloodRiskClient::new(config, base_url, ROFRS)?,
             surface_water: FloodRiskClient::new(config, base_url, ROFSW)?,
+            ttl: TTL,
         })
+    }
+
+    /// Keeps matches for `ttl` instead of [`TTL`] (the cache's own ceilings
+    /// still apply). For tests that need entries to expire.
+    #[must_use]
+    pub fn with_ttl(mut self, ttl: Duration) -> Self {
+        self.ttl = ttl;
+        self
     }
 
     /// One dataset's matches for `point`, through the cache.
@@ -112,7 +122,7 @@ impl Source for FloodRisk {
     }
 
     fn ttl(&self) -> Duration {
-        TTL
+        self.ttl
     }
 
     fn timeout(&self) -> Duration {
