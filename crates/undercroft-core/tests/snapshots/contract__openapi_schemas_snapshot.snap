@@ -1,0 +1,474 @@
+---
+source: crates/undercroft-core/tests/contract.rs
+expression: schemas()
+---
+{
+  "Attribution": {
+    "description": "An attribution a source's licence requires the report to show.",
+    "properties": {
+      "text": {
+        "description": "The exact text the licence asks for, e.g. \"Contains OS data © Crown\ncopyright and database right 2026\".",
+        "type": "string"
+      },
+      "url": {
+        "description": "A link to the licence or terms, where one exists.",
+        "type": [
+          "string",
+          "null"
+        ]
+      }
+    },
+    "required": [
+      "text"
+    ],
+    "type": "object"
+  },
+  "Bng": {
+    "description": "A British National Grid (EPSG:27700) point in metres.",
+    "properties": {
+      "easting": {
+        "format": "double",
+        "type": "number"
+      },
+      "northing": {
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "easting",
+      "northing"
+    ],
+    "type": "object"
+  },
+  "CardId": {
+    "description": "A card's stable identifier, `<source>.<topic>[.<qualifier>]`, e.g.\n`planning.conservation-area`, `planning.listed-building.nearby` or `flood.zone`.\n\nEach segment is lowercase letters, digits and single inner hyphens.\n\nAn id is part of the API contract: it is unique within a report and stable\nacross releases. Clients use it as a list key, to replace a card when the stream\nupdates it (an `UNAVAILABLE` card keeps the id of the card it stands in for), and\nto look up icons and translations. Renaming one is a breaking change.",
+    "example": "planning.conservation-area",
+    "pattern": "^[a-z0-9]+(-[a-z0-9]+)*(\\.[a-z0-9]+(-[a-z0-9]+)*){1,2}$",
+    "type": "string"
+  },
+  "CatchCard": {
+    "description": "One auditable finding about a property.",
+    "properties": {
+      "category": {
+        "$ref": "#/components/schemas/Category"
+      },
+      "caveats": {
+        "description": "Limits on what the finding means. A `CLEAR` card always has the\nopen-data caveat.",
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "details": {
+        "description": "Source-specific structured facts, e.g. crime counts by month.",
+        "type": [
+          "object",
+          "null"
+        ]
+      },
+      "geometry": {
+        "description": "The matched feature as a GeoJSON geometry (RFC 7946, WGS84), simplified.",
+        "type": [
+          "object",
+          "null"
+        ]
+      },
+      "id": {
+        "$ref": "#/components/schemas/CardId",
+        "description": "Stable across releases and unique within a report, e.g.\n`planning.conservation-area`. An `UNAVAILABLE` card has the id of the card\nit stands in for."
+      },
+      "provenance": {
+        "$ref": "#/components/schemas/Provenance"
+      },
+      "severity": {
+        "$ref": "#/components/schemas/Severity"
+      },
+      "summary": {
+        "description": "One or two sentences, true at the report's precision.",
+        "type": "string"
+      },
+      "title": {
+        "description": "A short heading, e.g. \"Conservation area\".",
+        "type": "string"
+      },
+      "unavailable_reason": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/UnavailableReason",
+            "description": "Present exactly when `severity` is `UNAVAILABLE`."
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "id",
+      "category",
+      "severity",
+      "title",
+      "summary",
+      "caveats",
+      "provenance"
+    ],
+    "type": "object"
+  },
+  "Category": {
+    "description": "What a card is about. Clients group cards by category.",
+    "enum": [
+      "RENOVATION_RESTRICTIONS",
+      "NEARBY_DEVELOPMENT",
+      "FLOOD_RISK",
+      "RUNNING_COSTS",
+      "CONNECTIVITY",
+      "NEIGHBOURHOOD",
+      "GROUND",
+      "ENVIRONMENT",
+      "PRICE_HISTORY"
+    ],
+    "type": "string"
+  },
+  "Coordinates": {
+    "description": "The point the report was built around, as supplied upstream. Undercroft never\nconverts between the two systems itself.",
+    "properties": {
+      "bng": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/Bng",
+            "description": "Absent where the upstream gives no British National Grid reference, as for\nNorthern Ireland."
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "wgs84": {
+        "$ref": "#/components/schemas/Wgs84"
+      }
+    },
+    "required": [
+      "wgs84"
+    ],
+    "type": "object"
+  },
+  "Country": {
+    "description": "A nation of the United Kingdom.",
+    "enum": [
+      "ENGLAND",
+      "WALES",
+      "SCOTLAND",
+      "NORTHERN_IRELAND"
+    ],
+    "type": "string"
+  },
+  "Jurisdiction": {
+    "description": "Which sources cover the property's country.",
+    "properties": {
+      "banner_message": {
+        "description": "Explains coverage outside England, for clients to show above the cards.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "country": {
+        "$ref": "#/components/schemas/Country"
+      },
+      "unsupported_sources": {
+        "description": "Sources that do not cover this country. Each also appears as an\n`UNAVAILABLE` / `OUT_OF_JURISDICTION` card.",
+        "items": {
+          "$ref": "#/components/schemas/SourceId"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "country",
+      "unsupported_sources"
+    ],
+    "type": "object"
+  },
+  "MatchType": {
+    "description": "How a finding was matched to the property.",
+    "enum": [
+      "CONTAINED_IN_POLYGON",
+      "PROXIMITY_METRES",
+      "POSTCODE_MATCH",
+      "UPRN_MATCH",
+      "AREA_STATISTIC"
+    ],
+    "type": "string"
+  },
+  "Postcode": {
+    "description": "A UK postcode with a valid shape, normalised to upper case with a single space\nbefore the inward code, e.g. `BA1 1LN` or `SW1A 2AA`.\n\nParsing ignores case and whitespace. It checks the shape only, the same shape\npostcodes.io accepts (`[A-Z]{1,2}[0-9][A-Z0-9]? [0-9][A-Z]{2}`); whether the\npostcode exists is for the geocoder to say.",
+    "example": "BA1 1LN",
+    "pattern": "^[A-Z]{1,2}[0-9][A-Z0-9]? [0-9][A-Z]{2}$",
+    "type": "string"
+  },
+  "Precision": {
+    "description": "How precisely the report's point locates the property.",
+    "enum": [
+      "BUILDING_UPRN",
+      "POSTCODE_CENTROID_ONLY"
+    ],
+    "type": "string"
+  },
+  "PropertyReport": {
+    "description": "Everything Undercroft found about one property.",
+    "properties": {
+      "attributions": {
+        "description": "Attributions required by the sources used, de-duplicated.",
+        "items": {
+          "$ref": "#/components/schemas/Attribution"
+        },
+        "type": "array"
+      },
+      "cards": {
+        "description": "Ordered `RED` first, `UNAVAILABLE` last. Card ids are unique within a report.",
+        "items": {
+          "$ref": "#/components/schemas/CatchCard"
+        },
+        "type": "array"
+      },
+      "coordinates": {
+        "$ref": "#/components/schemas/Coordinates"
+      },
+      "generated_at": {
+        "description": "When the report was assembled.",
+        "format": "date-time",
+        "type": "string"
+      },
+      "jurisdiction": {
+        "$ref": "#/components/schemas/Jurisdiction"
+      },
+      "precision": {
+        "$ref": "#/components/schemas/Precision"
+      },
+      "query": {
+        "$ref": "#/components/schemas/ReportQuery"
+      },
+      "summary": {
+        "$ref": "#/components/schemas/Summary"
+      }
+    },
+    "required": [
+      "query",
+      "generated_at",
+      "precision",
+      "coordinates",
+      "jurisdiction",
+      "summary",
+      "cards",
+      "attributions"
+    ],
+    "type": "object"
+  },
+  "Provenance": {
+    "description": "Where a card's finding came from and how it matched the property.",
+    "properties": {
+      "cached": {
+        "description": "Served from cache rather than fetched for this report.",
+        "type": "boolean"
+      },
+      "data_as_of": {
+        "description": "The data's own date, such as the crime month or dataset release. A month\nor year is given as its first day.",
+        "format": "date",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "distance_metres": {
+        "description": "Geodesic distance from the property's point to the feature, in metres.",
+        "format": "double",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "licence": {
+        "description": "A short licence name, the SPDX identifier where one exists.",
+        "type": "string"
+      },
+      "match_type": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/MatchType",
+            "description": "How the finding matched the property. Absent on `UNAVAILABLE` cards."
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "retrieved_at": {
+        "description": "When the data was fetched from the upstream. Absent on `UNAVAILABLE` cards.",
+        "format": "date-time",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "source_dataset": {
+        "description": "The dataset the finding came from.",
+        "type": "string"
+      },
+      "source_id": {
+        "$ref": "#/components/schemas/SourceId"
+      },
+      "source_url": {
+        "description": "Where the record, or failing that the dataset, can be checked.",
+        "type": "string"
+      },
+      "stale": {
+        "description": "Served from cache past its TTL because the upstream failed. Implies\n`cached`.",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "source_id",
+      "source_dataset",
+      "source_url",
+      "licence",
+      "cached",
+      "stale"
+    ],
+    "type": "object"
+  },
+  "ReportQuery": {
+    "description": "What a report was asked for.",
+    "properties": {
+      "postcode": {
+        "$ref": "#/components/schemas/Postcode",
+        "description": "The property's postcode."
+      },
+      "uprn": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/Uprn",
+            "description": "The property's UPRN, for building-level precision in Great Britain."
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "postcode"
+    ],
+    "type": "object"
+  },
+  "Severity": {
+    "description": "How much a card matters to a buyer.\n\nThe derived order is the order cards appear in a report: `RED` first,\n`UNAVAILABLE` last.",
+    "enum": [
+      "RED",
+      "AMBER",
+      "INFO",
+      "CLEAR",
+      "UNAVAILABLE"
+    ],
+    "type": "string"
+  },
+  "SourceId": {
+    "description": "An upstream source, one per row of `docs/SOURCES.md` that produces cards\nor attributions. A source may read several datasets; the card's\n`provenance.source_dataset` names the one it used.",
+    "enum": [
+      "POSTCODES_IO",
+      "PLANNING_DATA",
+      "EA_FLOOD_WARNINGS",
+      "EA_FLOOD_RISK",
+      "POLICE_UK",
+      "OS_OPEN_UPRN",
+      "ONSUD",
+      "EPC",
+      "OFCOM_BROADBAND",
+      "HMLR_PRICE_PAID",
+      "PLANIT",
+      "LONDON_PLANNING_DATAHUB",
+      "COAL_AUTHORITY",
+      "RADON",
+      "DEPRIVATION",
+      "EA_ENVIRONMENT",
+      "DEFRA_NOISE",
+      "NRW_FLOOD",
+      "SEPA_FLOOD"
+    ],
+    "type": "string"
+  },
+  "Summary": {
+    "description": "Card counts by severity.",
+    "properties": {
+      "amber": {
+        "format": "int32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "clear": {
+        "format": "int32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "info": {
+        "format": "int32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "red": {
+        "format": "int32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "unavailable": {
+        "format": "int32",
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "red",
+      "amber",
+      "info",
+      "clear",
+      "unavailable"
+    ],
+    "type": "object"
+  },
+  "UnavailableReason": {
+    "description": "Why a source produced no finding.",
+    "enum": [
+      "UPSTREAM_ERROR",
+      "TIMEOUT",
+      "RATE_LIMITED",
+      "OUT_OF_JURISDICTION",
+      "NOT_CONFIGURED",
+      "NO_PROPERTY_MATCH"
+    ],
+    "type": "string"
+  },
+  "Uprn": {
+    "description": "A Unique Property Reference Number: a positive integer of up to 12 digits.\n\nIn JSON it is a string of digits without leading zeros, e.g. `\"100120991537\"`,\nbecause it is an identifier rather than a quantity. Deserialising also accepts a\nJSON integer, and leading zeros as the EPC register writes them.",
+    "example": "100120991537",
+    "pattern": "^[1-9][0-9]{0,11}$",
+    "type": "string"
+  },
+  "Wgs84": {
+    "description": "A WGS84 point in decimal degrees.",
+    "properties": {
+      "latitude": {
+        "format": "double",
+        "type": "number"
+      },
+      "longitude": {
+        "format": "double",
+        "type": "number"
+      }
+    },
+    "required": [
+      "latitude",
+      "longitude"
+    ],
+    "type": "object"
+  }
+}

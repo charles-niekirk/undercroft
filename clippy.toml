@@ -5,7 +5,9 @@
 doc-valid-idents = [
     "..",
     "GeoJSON",
+    "NaFRA2",
     "OpenAPI",
+    "PlanIt",
     "PostGIS",
     "PostgreSQL",
     "UPRN",
