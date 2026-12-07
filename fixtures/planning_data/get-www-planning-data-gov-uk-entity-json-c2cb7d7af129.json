@@ -1,0 +1,22 @@
+{
+  "key": "GET https://www.planning.data.gov.uk/entity.json?dataset=heritage-at-risk&dataset=listed-building&dataset=listed-building-outline&field=dataset&field=documentation-url&field=end_date&field=entity&field=entry_date&field=geometry&field=listed-building-grade&field=name&field=point&field=reference&field=site-address&field=start_date&geometry=POLYGON%28%28-0.05+52.850272%2C-0.050088+52.850267%2C-0.050172+52.850251%2C-0.050249+52.850226%2C-0.050317+52.850192%2C-0.050373+52.850151%2C-0.050415+52.850104%2C-0.05044+52.850053%2C-0.050449+52.85%2C-0.05044+52.849947%2C-0.050415+52.849896%2C-0.050373+52.849849%2C-0.050317+52.849808%2C-0.050249+52.849774%2C-0.050172+52.849749%2C-0.050088+52.849733%2C-0.05+52.849728%2C-0.049912+52.849733%2C-0.049828+52.849749%2C-0.049751+52.849774%2C-0.049683+52.849808%2C-0.049627+52.849849%2C-0.049585+52.849896%2C-0.04956+52.849947%2C-0.049551+52.85%2C-0.04956+52.850053%2C-0.049585+52.850104%2C-0.049627+52.850151%2C-0.049683+52.850192%2C-0.049751+52.850226%2C-0.049828+52.850251%2C-0.049912+52.850267%2C-0.05+52.850272%29%29&geometry_relation=intersects&limit=500",
+  "recorded_at": "2026-12-07T21:20:37.720585Z",
+  "request": {
+    "method": "GET",
+    "url": "https://www.planning.data.gov.uk/entity.json?dataset=heritage-at-risk&dataset=listed-building&dataset=listed-building-outline&field=dataset&field=documentation-url&field=end_date&field=entity&field=entry_date&field=geometry&field=listed-building-grade&field=name&field=point&field=reference&field=site-address&field=start_date&geometry=POLYGON%28%28-0.05+52.850272%2C-0.050088+52.850267%2C-0.050172+52.850251%2C-0.050249+52.850226%2C-0.050317+52.850192%2C-0.050373+52.850151%2C-0.050415+52.850104%2C-0.05044+52.850053%2C-0.050449+52.85%2C-0.05044+52.849947%2C-0.050415+52.849896%2C-0.050373+52.849849%2C-0.050317+52.849808%2C-0.050249+52.849774%2C-0.050172+52.849749%2C-0.050088+52.849733%2C-0.05+52.849728%2C-0.049912+52.849733%2C-0.049828+52.849749%2C-0.049751+52.849774%2C-0.049683+52.849808%2C-0.049627+52.849849%2C-0.049585+52.849896%2C-0.04956+52.849947%2C-0.049551+52.85%2C-0.04956+52.850053%2C-0.049585+52.850104%2C-0.049627+52.850151%2C-0.049683+52.850192%2C-0.049751+52.850226%2C-0.049828+52.850251%2C-0.049912+52.850267%2C-0.05+52.850272%29%29&geometry_relation=intersects&limit=500"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "json": {
+        "count": 0,
+        "count_is_capped": false,
+        "entities": [],
+        "links": {}
+      }
+    }
+  }
+}
