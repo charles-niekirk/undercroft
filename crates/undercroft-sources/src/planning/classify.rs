@@ -24,7 +24,8 @@ use serde_json::{Map, Value, json};
 use time::Date;
 use time::macros::format_description;
 use undercroft_core::{
-    CardId, CatchCard, Category, MatchType, OGL_V3, Precision, Rating, SourceId, SourceRef,
+    CardId, CatchCard, Category, MatchType, OGL_V3, Precision, Provenance, Rating, SourceId,
+    SourceRef,
 };
 use undercroft_engine::{ReportContext, Retrieval};
 
@@ -230,6 +231,17 @@ pub fn classify(
     let mut cards = Vec::new();
 
     for area in AREAS {
+        for outside in in_force(&findings.areas, area.dataset, today, |d| {
+            d.is_some_and(|d| d > CONTAINMENT_TOLERANCE_METRES)
+        }) {
+            tracing::warn!(
+                entity = outside.entity,
+                dataset = area.dataset,
+                distance_metres = outside.distance_metres,
+                "planning.data says this area contains the point, but its boundary measures \
+                 farther away; it is not reported"
+            );
+        }
         let matched = in_force(&findings.areas, area.dataset, today, |d| {
             d.is_none_or(|d| d <= CONTAINMENT_TOLERANCE_METRES)
         });
@@ -243,8 +255,12 @@ pub fn classify(
             names(&matched),
             area.consequence
         );
-        let provenance =
-            retrieval.provenance(source_ref(area.dataset), MatchType::ContainedInPolygon);
+        let provenance = provenance(
+            retrieval,
+            source_ref(area.dataset),
+            MatchType::ContainedInPolygon,
+            &matched,
+        );
         cards.push(finish(
             CatchCard::rated(
                 area.id.clone(),
@@ -304,9 +320,11 @@ fn listed(
     });
 
     let card = if let Some(building) = outline {
-        let provenance = retrieval.provenance(
+        let provenance = provenance(
+            retrieval,
             source_ref(LISTED_BUILDING_OUTLINE),
             MatchType::ContainedInPolygon,
+            &matched,
         );
         CatchCard::rated(
             LISTED,
@@ -325,9 +343,13 @@ fn listed(
         )
     } else if let Some(building) = on_site {
         let metres = building.distance_metres.unwrap_or_default();
-        let provenance = retrieval
-            .provenance(source_ref(LISTED_BUILDING), MatchType::ProximityMetres)
-            .with_distance_metres(round_tenth(metres));
+        let provenance = provenance(
+            retrieval,
+            source_ref(LISTED_BUILDING),
+            MatchType::ProximityMetres,
+            &matched,
+        )
+        .with_distance_metres(round_tenth(metres));
         CatchCard::rated(
             LISTED,
             Category::RenovationRestrictions,
@@ -345,8 +367,12 @@ fn listed(
             ),
         )
     } else {
-        let mut provenance =
-            retrieval.provenance(source_ref(&nearest.dataset), MatchType::ProximityMetres);
+        let mut provenance = provenance(
+            retrieval,
+            source_ref(&nearest.dataset),
+            MatchType::ProximityMetres,
+            &matched,
+        );
         if let Some(metres) = nearest.distance_metres {
             provenance = provenance.with_distance_metres(round_tenth(metres));
         }
@@ -399,7 +425,12 @@ fn heritage_at_risk(
             format!("is within {} of", metres_text(HERITAGE_AT_RISK_METRES)),
         )
     };
-    let mut provenance = retrieval.provenance(source_ref(HERITAGE_AT_RISK_DATASET), match_type);
+    let mut provenance = provenance(
+        retrieval,
+        source_ref(HERITAGE_AT_RISK_DATASET),
+        match_type,
+        &matched,
+    );
     if !inside && let Some(metres) = nearest.distance_metres {
         provenance = provenance.with_distance_metres(round_tenth(metres));
     }
@@ -433,8 +464,12 @@ fn brownfield(
     sort_nearest(&mut matched);
     let nearest = *matched.first()?;
 
-    let mut provenance =
-        retrieval.provenance(source_ref(BROWNFIELD_DATASET), MatchType::ProximityMetres);
+    let mut provenance = provenance(
+        retrieval,
+        source_ref(BROWNFIELD_DATASET),
+        MatchType::ProximityMetres,
+        &matched,
+    );
     if let Some(metres) = nearest.distance_metres {
         provenance = provenance.with_distance_metres(round_tenth(metres));
     }
@@ -478,11 +513,13 @@ fn clear(ctx: &ReportContext, retrieval: &Retrieval, place: Place) -> CatchCard 
             },
         }),
     );
-    CatchCard::rated(
+    let card = CatchCard::rated(
         MAIN,
         Category::RenovationRestrictions,
         Rating::Clear,
-        retrieval.provenance(stand_in_source(), MatchType::ContainedInPolygon),
+        // The point and buffer queries are all proximity checks: 0 m for the
+        // areas, up to 250 m for brownfield land (see `details.checked`).
+        retrieval.provenance(stand_in_source(), MatchType::ProximityMetres),
         "Planning constraints",
         format!(
             "No Article 4 direction, conservation area, green belt, World Heritage Site or \
@@ -498,7 +535,12 @@ fn clear(ctx: &ReportContext, retrieval: &Retrieval, place: Place) -> CatchCard 
          supplied by each council, and national coverage is incomplete: verify with \
          {council}."
     ))
-    .with_details(details)
+    .with_details(details);
+    if place.0 == Precision::PostcodeCentroidOnly {
+        card.with_caveat(POSTCODE_CAVEAT)
+    } else {
+        card
+    }
 }
 
 /// The source as a whole, for the stand-in and CLEAR cards.
@@ -509,6 +551,29 @@ pub fn stand_in_source() -> SourceRef {
         "https://www.planning.data.gov.uk/",
         OGL_V3,
     )
+}
+
+/// Provenance for a card built from `matched`, dated by the newest
+/// `entry-date` among them. (The engine's own date for the source is the
+/// oldest over all three queries, which would date a conservation area by a
+/// listed building's entry.) Without one, the fetch's date stands.
+fn provenance(
+    retrieval: &Retrieval,
+    source: SourceRef,
+    match_type: MatchType,
+    matched: &[&Designation],
+) -> Provenance {
+    let provenance = Provenance::new(source, match_type, retrieval.retrieved_at)
+        .with_freshness(retrieval.freshness);
+    match matched
+        .iter()
+        .filter_map(|d| d.entry_date)
+        .max()
+        .or(retrieval.data_as_of)
+    {
+        Some(date) => provenance.with_data_as_of(date),
+        None => provenance,
+    }
 }
 
 fn source_ref(dataset: &str) -> SourceRef {

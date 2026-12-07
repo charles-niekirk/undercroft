@@ -8,6 +8,7 @@
 use std::time::Duration;
 
 use serde_json::json;
+use time::macros::date;
 use undercroft_cache::Cache;
 use undercroft_core::{
     CatchCard, Coordinates, Country, MatchType, Precision, PropertyReport, ReportQuery, Severity,
@@ -128,6 +129,12 @@ async fn bath_is_a_world_heritage_site_and_conservation_area_on_a_listed_buildin
     assert_eq!(outline["type"], "MultiPolygon");
     assert!(outline.to_string().len() <= 8 * 1024);
 
+    // Each card is dated by its own entities' newest entry-date.
+    assert_eq!(
+        conservation.provenance().unwrap().data_as_of,
+        Some(date!(2026 - 10 - 10))
+    );
+
     let heritage = card(&report, "planning.world-heritage-site");
     assert_eq!(heritage.severity(), Severity::Amber);
     assert!(heritage.summary().contains("City of Bath"));
@@ -146,6 +153,7 @@ async fn bath_is_a_world_heritage_site_and_conservation_area_on_a_listed_buildin
     let nearest = provenance.distance_metres.unwrap();
     assert!(nearest <= 10.0, "{nearest}");
     assert_eq!(listed.details().unwrap()["matched"], 9);
+    assert_eq!(provenance.data_as_of, Some(date!(2010 - 10 - 15)));
     assert!(!provenance.freshness.cached());
 
     // Every card names its dataset; the report carries the attributions.
@@ -175,6 +183,10 @@ async fn central_oxford_is_in_an_article_4_area_with_brownfield_nearby() {
     assert_eq!(brownfield.severity(), Severity::Amber);
     let metres = brownfield.provenance().unwrap().distance_metres.unwrap();
     assert!(metres <= 250.0, "{metres}");
+    // Littlegate House, 245 m away, left the register on 2021-02-26; only the
+    // Clarendon Centre is still brownfield land.
+    assert_eq!(brownfield.details().unwrap()["matched"], 1);
+    assert!(brownfield.summary().contains("Clarendon Centre"));
     assert!(!ids(&report).contains(&"planning.constraints"));
 }
 
@@ -191,6 +203,9 @@ async fn the_fens_are_clear_with_the_open_data_caveat() {
             .iter()
             .any(|c| c.contains("verify with Somewhere District"))
     );
+    assert!(clear.caveats().contains(&POSTCODE_CAVEAT.to_owned()));
+    // Nothing was returned, so there is nothing to date it by.
+    assert_eq!(clear.provenance().unwrap().data_as_of, None);
     // Round-trips through the wire format, caveat and all.
     let back: CatchCard = serde_json::from_value(serde_json::to_value(clear).unwrap()).unwrap();
     assert_eq!(&back, clear);
@@ -208,6 +223,9 @@ async fn the_three_queries_ask_for_the_right_things() {
         .and(query_param("dataset", "article-4-direction-area"))
         .and(query_param("dataset", "ancient-woodland"))
         .and(query_param("field", "geometry"))
+        // `field=end-date` would answer "" for every entity.
+        .and(query_param("field", "end_date"))
+        .and(query_param("field", "entry_date"))
         .and(query_param("limit", "500"))
         .and(query_param_is_missing("geometry"))
         .respond_with(empty())
@@ -389,19 +407,60 @@ async fn a_failure_is_not_cached() {
     assert_eq!(second.cards[0].severity(), Severity::Clear);
 }
 
-#[tokio::test]
-async fn datasets_that_were_not_asked_for_are_ignored() {
-    // As if planning.data dropped the dataset filter (as it drops `point=`):
-    // an unrelated dataset must not become a card.
+// --- responses that cannot be the whole, filtered answer ------------------------
+
+/// The engine's answer when the point query (latitude 51.381150) gets `body`
+/// and the buffer queries get nothing.
+async fn when_the_point_query_answers(body: serde_json::Value) -> PropertyReport {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
         .and(query_param("latitude", "51.381150"))
+        .respond_with(json(&body))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .respond_with(empty())
+        .mount(&server)
+        .await;
+    against(&server, Cache::builder().build())
+        .report(bath())
+        .await
+}
+
+fn assert_unavailable(report: &PropertyReport) {
+    assert_eq!(ids(report), ["planning.constraints"], "{:#?}", report.cards);
+    assert_eq!(
+        report.cards[0].unavailable_reason(),
+        Some(UnavailableReason::UpstreamError),
+        "{:#?}",
+        report.cards
+    );
+}
+
+/// `n` listed buildings far from Bath, in Newcastle.
+fn far_listed_buildings(n: u64) -> Vec<serde_json::Value> {
+    (0..n)
+        .map(|i| {
+            json!({
+                "entity": 31_000_000 + i, "dataset": "listed-building", "name": "FAR AWAY",
+                "geometry": "", "point": "POINT (-1.6178 54.9783)"
+            })
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_truncated_response_is_unavailable_not_clear() {
+    // As if planning.data dropped the buffer filter: the first 500 listed
+    // buildings in England, none of them near. Measuring them would say
+    // "nothing within 30 m".
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(query_param("dataset", "listed-building"))
         .respond_with(json(&json!({
-            "entities": [{
-                "entity": 31000, "dataset": "border", "name": "England",
-                "geometry": "", "point": "POINT (-2.357863 51.38115)"
-            }],
-            "count": 1
+            "entities": far_listed_buildings(500),
+            "count": 382_395,
+            "count_is_capped": false
         })))
         .mount(&server)
         .await;
@@ -409,38 +468,139 @@ async fn datasets_that_were_not_asked_for_are_ignored() {
         .respond_with(empty())
         .mount(&server)
         .await;
-
-    let report = against(&server, Cache::builder().build())
-        .report(bath())
-        .await;
-    assert_eq!(ids(&report), ["planning.constraints"]);
-    assert_eq!(report.cards[0].severity(), Severity::Clear);
+    assert_unavailable(
+        &against(&server, Cache::builder().build())
+            .report(bath())
+            .await,
+    );
 }
 
 #[tokio::test]
-async fn an_area_that_does_not_contain_the_point_is_ignored() {
-    // As if planning.data ignored the location filter: a conservation area
-    // kilometres away is not reported as containing the point.
+async fn a_capped_count_is_unavailable() {
+    assert_unavailable(
+        &when_the_point_query_answers(json!({
+            "entities": [], "count": 10_000, "count_is_capped": true
+        }))
+        .await,
+    );
+}
+
+#[tokio::test]
+async fn a_full_page_without_a_count_is_unavailable() {
+    let entities: Vec<_> = (0..500)
+        .map(|i| {
+            json!({
+                "entity": i, "dataset": "conservation-area", "name": "Bath",
+                "geometry": "", "point": "POINT (-2.357863 51.38115)"
+            })
+        })
+        .collect();
+    assert_unavailable(&when_the_point_query_answers(json!({ "entities": entities })).await);
+}
+
+#[tokio::test]
+async fn an_entity_far_beyond_the_buffer_is_unavailable() {
+    // A complete count, but an entity 300 km away: the filter was not applied.
     let server = MockServer::start().await;
     Mock::given(method("GET"))
-        .and(query_param("latitude", "51.381150"))
+        .and(query_param("dataset", "listed-building"))
         .respond_with(json(&json!({
+            "entities": far_listed_buildings(1), "count": 1
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .respond_with(empty())
+        .mount(&server)
+        .await;
+    assert_unavailable(
+        &against(&server, Cache::builder().build())
+            .report(bath())
+            .await,
+    );
+}
+
+#[tokio::test]
+async fn a_dataset_that_was_not_asked_for_is_unavailable() {
+    // As if planning.data dropped the dataset filter: the point query then
+    // returns `border`, `local-resilience-forum-boundary` and the like.
+    assert_unavailable(
+        &when_the_point_query_answers(json!({
+            "entities": [{
+                "entity": 31000, "dataset": "border", "name": "England",
+                "geometry": "", "point": "POINT (-2.357863 51.38115)"
+            }],
+            "count": 1
+        }))
+        .await,
+    );
+}
+
+#[tokio::test]
+async fn an_area_far_from_the_point_is_unavailable() {
+    // As if planning.data ignored the location filter: a conservation area
+    // 90 km away cannot be "containing" the point, nor can the answer be
+    // trusted to have found the one that does.
+    assert_unavailable(
+        &when_the_point_query_answers(json!({
             "entities": [{
                 "entity": 1, "dataset": "conservation-area", "name": "Elsewhere",
                 "geometry": "MULTIPOLYGON (((-1.0 52.0, -0.99 52.0, -0.99 52.01, -1.0 52.01, -1.0 52.0)))",
                 "point": "POINT (-0.995 52.005)"
             }],
             "count": 1
+        }))
+        .await,
+    );
+}
+
+// --- cache ---------------------------------------------------------------------
+
+#[tokio::test]
+async fn an_expired_answer_is_served_stale_when_the_refetch_gets_a_5xx() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(query_param("latitude", "51.381150"))
+        .respond_with(json(&json!({
+            "entities": [{
+                "entity": 44_006_636, "dataset": "conservation-area", "name": "Bath",
+                "entry-date": "2026-10-10",
+                "geometry": "MULTIPOLYGON (((-2.37 51.37, -2.34 51.37, -2.34 51.39, -2.37 51.39, -2.37 51.37)))",
+                "point": "POINT (-2.355 51.38)"
+            }],
+            "count": 1
         })))
+        .up_to_n_times(1)
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(query_param("latitude", "51.381150"))
+        .respond_with(ResponseTemplate::new(503))
+        .with_priority(2)
         .mount(&server)
         .await;
     Mock::given(method("GET"))
         .respond_with(empty())
+        .with_priority(3)
         .mount(&server)
         .await;
+    // Answers expire at once, so the second report refetches.
+    let source = PlanningData::with_base_url(&UpstreamConfig::default(), &server.uri())
+        .unwrap()
+        .with_ttl(Duration::ZERO);
+    let engine = engine(source, Cache::builder().build());
 
-    let report = against(&server, Cache::builder().build())
-        .report(bath())
-        .await;
-    assert_eq!(ids(&report), ["planning.constraints"]);
+    let first = engine.report(bath()).await;
+    let fresh = card(&first, "planning.conservation-area")
+        .provenance()
+        .unwrap();
+    assert!(!fresh.freshness.cached());
+
+    let second = engine.report(bath()).await;
+    let conservation = card(&second, "planning.conservation-area");
+    assert_eq!(conservation.severity(), Severity::Amber);
+    let provenance = conservation.provenance().unwrap();
+    assert!(provenance.freshness.stale(), "{provenance:?}");
+    assert_eq!(provenance.data_as_of, Some(date!(2026 - 10 - 10)));
 }

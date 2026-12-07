@@ -12,6 +12,8 @@ use std::borrow::Cow;
 use geo::{CoordsIter, Geometry, Point, SimplifyVwPreserve};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use time::Date;
+use time::macros::format_description;
 use undercroft_geo::convert::parse_wkt;
 use undercroft_geo::measure::distance_metres;
 use undercroft_geo::simplify::to_geojson_within_budget;
@@ -22,13 +24,18 @@ use undercroft_geo::simplify::to_geojson_within_budget;
 pub(super) const OUTLINE_BUDGET_BYTES: usize = 8 * 1024;
 
 /// The fields asked for with `field=`, so responses carry nothing else.
+///
+/// The dates must be spelt with underscores: `field=end-date` answers `""`
+/// for every entity, while `field=end_date` gives the date (under the key
+/// `end-date` all the same). Other fields accept either spelling.
 pub(super) const FIELDS: &[&str] = &[
     "entity",
     "dataset",
     "name",
     "reference",
-    "start-date",
-    "end-date",
+    "start_date",
+    "end_date",
+    "entry_date",
     "documentation-url",
     "listed-building-grade",
     "site-address",
@@ -56,6 +63,9 @@ pub(super) struct Response {
     /// `limit` cut the list short.
     #[serde(default)]
     pub count: Option<u64>,
+    /// Whether `count` itself stopped counting (at 10,000).
+    #[serde(default)]
+    pub count_is_capped: Option<bool>,
 }
 
 /// One entity as planning.data sends it. Every text field may be `""`, which
@@ -73,6 +83,9 @@ pub(super) struct RawEntity {
     pub start_date: Option<String>,
     #[serde(default)]
     pub end_date: Option<String>,
+    /// When planning.data last took the entity in.
+    #[serde(default)]
+    pub entry_date: Option<String>,
     #[serde(default)]
     pub documentation_url: Option<String>,
     #[serde(default)]
@@ -104,6 +117,8 @@ pub struct Designation {
     /// `YYYY-MM-DD` as published. A designation that has ended no longer
     /// applies.
     pub end_date: Option<String>,
+    /// When planning.data last took the entity in: the card's `data_as_of`.
+    pub entry_date: Option<Date>,
     pub documentation_url: Option<String>,
     /// The listing grade (`I`, `II*`, `II`), for listed buildings.
     pub grade: Option<String>,
@@ -118,10 +133,19 @@ pub struct Designation {
     pub outline: Option<Value>,
 }
 
+impl RawEntity {
+    /// `entry-date` as a date, if it is one.
+    pub(super) fn entry_date(&self) -> Option<Date> {
+        let text = self.entry_date.as_deref()?.trim();
+        Date::parse(text, format_description!("[year]-[month]-[day]")).ok()
+    }
+}
+
 impl Designation {
     /// Reduces `raw`, measuring its distance from `point` on the full
     /// geometry (or its point, for point datasets).
     pub(super) fn reduce(raw: RawEntity, point: Point<f64>) -> Self {
+        let entry_date = raw.entry_date();
         let wkt = present(raw.geometry).or_else(|| present(raw.point.clone()));
         let geometry = wkt.as_deref().and_then(|wkt| match parse_wkt(wkt) {
             Ok(geometry) => Some(geometry),
@@ -147,6 +171,7 @@ impl Designation {
             reference: present(raw.reference),
             start_date: present(raw.start_date),
             end_date: present(raw.end_date),
+            entry_date,
             documentation_url: present(raw.documentation_url),
             grade: present(raw.listed_building_grade),
             site_address: present(raw.site_address),
@@ -249,6 +274,7 @@ mod tests {
             reference: None,
             start_date: None,
             end_date: None,
+            entry_date: None,
             documentation_url: None,
             listed_building_grade: None,
             site_address: None,
@@ -290,6 +316,22 @@ mod tests {
         let d = Designation::reduce(bare, Point::new(-2.0, 51.0));
         assert_eq!(d.distance_metres, None);
         assert_eq!(d.outline, None);
+    }
+
+    #[test]
+    fn entry_dates_are_read_when_they_are_dates() {
+        let dated = raw(r#"{"entity":4,"dataset":"green-belt","entry-date":"2026-10-22"}"#);
+        assert_eq!(
+            dated.entry_date(),
+            Some(time::macros::date!(2026 - 10 - 22))
+        );
+        for odd in ["", "2026-13-01", "yesterday"] {
+            let entity: RawEntity = serde_json::from_value(
+                serde_json::json!({"entity": 5, "dataset": "green-belt", "entry-date": odd}),
+            )
+            .unwrap();
+            assert_eq!(entity.entry_date(), None, "{odd}");
+        }
     }
 
     #[test]

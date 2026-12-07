@@ -50,6 +50,7 @@ fn entity(id: u64, dataset: &str, name: &str, distance: Option<f64>) -> Designat
         reference: Some(format!("ref-{id}")),
         start_date: None,
         end_date: None,
+        entry_date: None,
         documentation_url: None,
         grade: None,
         site_address: None,
@@ -107,9 +108,13 @@ fn nothing_found_is_one_clear_card_with_both_caveats() {
         clear.caveats()
     );
     assert!(clear.summary().contains("this postcode's centre"));
+    // A postcode can straddle a boundary, which matters most when nothing
+    // was found at its centre.
+    assert!(clear.caveats().contains(&POSTCODE_CAVEAT.to_owned()));
     let provenance = clear.provenance().unwrap();
     assert_eq!(provenance.source.id, SourceId::PlanningData);
-    assert_eq!(provenance.match_type, MatchType::ContainedInPolygon);
+    assert_eq!(provenance.match_type, MatchType::ProximityMetres);
+    assert_eq!(provenance.distance_metres, None);
     assert_eq!(provenance.freshness, Freshness::Cached);
     assert!(clear.details().unwrap().contains_key("checked"));
 }
@@ -269,6 +274,47 @@ fn ended_designations_are_ignored() {
 }
 
 #[test]
+fn a_card_is_dated_by_its_newest_entity() {
+    let mut old = entity(1, "conservation-area", "Old", Some(0.0));
+    old.entry_date = Some(date!(2019 - 05 - 29));
+    let mut new = entity(2, "conservation-area", "New", Some(0.0));
+    new.entry_date = Some(date!(2026 - 10 - 10));
+    let mut listed = entity(3, LISTED_BUILDING, "HOUSE", Some(20.0));
+    listed.entry_date = Some(date!(2010 - 10 - 15));
+    let mut undated = entity(4, BROWNFIELD_DATASET, "SITE", Some(20.0));
+    undated.entry_date = None;
+    let retrieval = Retrieval {
+        data_as_of: Some(date!(2001 - 01 - 01)),
+        ..retrieval()
+    };
+
+    let cards = classify(
+        &centroid(),
+        &Findings {
+            areas: vec![old, new],
+            nearby: vec![listed],
+            brownfield: vec![undated],
+        },
+        &retrieval,
+        TODAY,
+    );
+    let dated = |id| card(&cards, id).provenance().unwrap().data_as_of;
+    assert_eq!(
+        dated("planning.conservation-area"),
+        Some(date!(2026 - 10 - 10))
+    );
+    assert_eq!(
+        dated("planning.listed-building"),
+        Some(date!(2010 - 10 - 15))
+    );
+    // No entry-date of its own: the fetch's date stands.
+    assert_eq!(
+        dated("planning.brownfield-land"),
+        Some(date!(2001 - 01 - 01))
+    );
+}
+
+#[test]
 fn several_areas_of_one_dataset_share_a_card() {
     let mut matched = vec![
         entity(4, "article-4-direction-area", "Campsites", Some(0.0)),
@@ -319,6 +365,15 @@ fn building_precision_speaks_of_the_property() {
             .starts_with("The property's location is inside")
     );
     assert!(!cards[0].caveats().contains(&POSTCODE_CAVEAT.to_owned()));
+
+    let clear = classify(
+        &ctx(Precision::BuildingUprn),
+        &Findings::default(),
+        &retrieval(),
+        TODAY,
+    );
+    assert!(!clear[0].caveats().contains(&POSTCODE_CAVEAT.to_owned()));
+    assert!(clear[0].caveats().contains(&OPEN_DATA_CAVEAT.to_owned()));
 }
 
 // --- listed buildings --------------------------------------------------------

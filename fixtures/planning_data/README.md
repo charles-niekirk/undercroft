@@ -9,7 +9,7 @@ buffer over brownfield land.
 | Scenario | Point | Finds |
 | --- | --- | --- |
 | Bath (BA1 1LN) | 51.38115, -2.357863 | World Heritage Site, conservation area, 9 listed buildings within 30 m |
-| Central Oxford | 51.752, -1.2577 | Article 4 (HMO) direction, conservation area, listed buildings and outlines, 2 brownfield sites |
+| Central Oxford | 51.752, -1.2577 | Article 4 (HMO) direction, conservation area, listed buildings and outlines, 2 brownfield sites (one ended in 2021) |
 | The Fens | 52.85, -0.05 | nothing |
 
 **Trimmed:** boundaries over 8 KB of WKT (Bath's World Heritage Site and
