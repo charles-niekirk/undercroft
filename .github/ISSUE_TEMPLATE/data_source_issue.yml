@@ -1,0 +1,65 @@
+name: Data source issue
+description: An upstream source behaves differently from docs/SOURCES.md, or a Catch Card looks wrong.
+labels: [data-source]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this for upstream changes (new fields, moved endpoints, changed limits
+        or terms), wrong or misleading Catch Cards, and attribution problems.
+        Please don't include API keys or tokens.
+  - type: dropdown
+    id: source
+    attributes:
+      label: Source
+      options:
+        - postcodes.io
+        - planning.data.gov.uk
+        - EA flood-monitoring (live warnings)
+        - EA Flood Map for Planning / NaFRA2
+        - data.police.uk
+        - OS Open UPRN / ONSUD
+        - EPC
+        - Ofcom broadband
+        - HM Land Registry Price Paid
+        - PlanIt / London Planning Datahub
+        - Coal Authority / radon
+        - IMD / WIMD deprivation
+        - EA landfill / reservoirs / NCERM
+        - Defra noise maps
+        - NRW / SEPA flood maps
+        - Other / not listed
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind of issue
+      options:
+        - Upstream behaviour differs from docs/SOURCES.md
+        - Catch Card severity or wording looks wrong
+        - Wrong match (provenance, distance, jurisdiction)
+        - Source always UNAVAILABLE
+        - Attribution or licence problem
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What did you see?
+      description: What the source or card does, and what you expected instead.
+    validations:
+      required: true
+  - type: input
+    id: postcode
+    attributes:
+      label: Postcode or UPRN
+      description: One that reproduces the issue, if it's location-specific.
+      placeholder: e.g. SW1A 1AA
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: Upstream request and response, links to the provider's docs or changelog, or the affected Catch Card JSON.
+      render: text

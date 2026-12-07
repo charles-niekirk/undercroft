@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Data sources
+    url: https://github.com/charles-niekirk/undercroft/blob/main/docs/SOURCES.md
+    about: Check the documented behaviour, limits and terms of each upstream source.
+  - name: Roadmap
+    url: https://github.com/charles-niekirk/undercroft/blob/main/docs/ROADMAP.md
+    about: Check whether a feature or source is already planned before requesting it.
