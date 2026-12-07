@@ -19,9 +19,16 @@ pub struct ReportContext {
     pub admin_district: Option<String>,
     /// The 2021 Lower Layer Super Output Area's GSS code, e.g. `E01014371`.
     pub lsoa21: Option<String>,
-    /// The property's UPRN, when the request named one and it was resolved.
+    /// The property's UPRN, set only once it has been resolved to a building
+    /// point, i.e. when `precision` is
+    /// [`BuildingUprn`](Precision::BuildingUprn). A UPRN the request named
+    /// but that did not resolve (and so fell back to the postcode centroid)
+    /// must be left `None`; it stays visible in `query.uprn`.
+    ///
     /// Sources that declare [`Requirements::uprn`](crate::Requirements::uprn)
-    /// only run when this is set.
+    /// run only when this is set, and match records to the property by it, so
+    /// setting it at postcode precision would show one building's findings
+    /// for a postcode.
     pub uprn: Option<Uprn>,
     /// Attributions owed for the geocoding itself (e.g. OS and Royal Mail data
     /// in postcodes.io). They lead the report's `attributions`.
