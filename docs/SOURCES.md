@@ -152,12 +152,49 @@ The default licence is the
   | 3 | Flood Alert |
   | 4 | Warning no longer in force |
 
-- **Update cadence:** about every 15 minutes; the service itself caches for 300 s.
+- **Update cadence:** about every 15 minutes; the service itself caches for 300 s
+  (`cache-control: max-age=300`).
+- **Verified 2026-12-07 (live calls):**
+  - **`dist` measures from the area's extent, not its centre.** `floodAreas?dist=2`
+    at Westminster returns Tidal Thames areas whose centres are about 5 km away
+    (consistent with the reference's "may be approximated by a bounding box"). So an
+    area that contains the point is in the list, and Undercroft queries at the centre of the point's 250 m grid cell
+    (to share cache entries) without missing one.
+  - **`/floods` keeps withdrawn warnings.** Level 4 ("Warning no longer in force")
+    items stay in the list for a while. Undercroft treats only levels 1 to 3 as in
+    force.
+  - **Polygon links are `http://` and 301 to `https://`.** The `@id` and `polygon`
+    URLs say `http://`. The boundary is
+    `GET /id/floodAreas/{notation}/polygon`, built from the notation (which is
+    letters, digits, `-` and `_`).
+  - **A boundary is a GeoJSON `FeatureCollection` with one feature** whose geometry
+    is a `Polygon` or `MultiPolygon` (WGS84, 5 decimal places) and whose properties
+    are the area's code and names. 6 to 72 KB compact, 25 to 400 KB as sent
+    (pretty-printed). An unknown area answers an HTML `404`, not JSON.
+  - **A `/floods` item** carries `floodAreaID` and a nested `floodArea.notation`
+    (the same code), `severityLevel` (an integer), `message`, `isTidal` and three
+    times (`timeRaised`, `timeSeverityChanged`, `timeMessageChanged`) in UK local
+    time with no offset. A `/floodAreas` item has `notation`, `label`, `lat`,
+    `long`, `riverOrSea` and `polygon`, but no severity.
+  - **Bad parameters** (`lat=abc`) answer `400`. A point in Cardiff still
+    answers `200`, so jurisdiction is Undercroft's job.
+  - **The EA asks for common request patterns** (`/id/floods` with no filter) for
+    the best cache hits. Undercroft uses `lat`, `long` and `dist` instead, which
+    the reference documents as supported, and shares entries through the 250 m grid.
 - **Caveats:**
-  - A beta or trial service with no SLA, and not for safety-critical use.
+  - A beta or trial service with no SLA, and not for safety-critical use. It does
+    not replace the EA's own warnings.
   - England only.
   - The `dist` filter may be approximated by a bounding box.
-  - Being inside a warning area does not mean the property floods.
+  - Being inside a warning area does not mean the property floods, and no warning
+    in force does not mean low flood risk: these are live warnings, not risk.
+- **Caching:** the warnings list is kept 15 minutes; the area list and each
+  boundary 7 days. If a refresh of the warnings list fails, an expired list is shown
+  for at most an hour (the cache's own stale window is a week, which is far too long
+  for live warnings); after that the card is `UNAVAILABLE`.
+- **Attribution** (in the report's `attributions[]`, the EA's own wording): "This
+  uses Environment Agency flood and river level data from the real-time data API
+  (Beta)".
 - **Licence:** OGL, with the EA attribution sentence required.
 - **Docs:** https://environment.data.gov.uk/flood-monitoring/doc/reference
 
