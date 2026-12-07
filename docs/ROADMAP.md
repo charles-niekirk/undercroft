@@ -13,6 +13,9 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
   have merged.
 - Each PR runs in its own Claude Code session, in its own worktree, using the
   session prompt in [CLAUDE.md](../CLAUDE.md#per-pr-session-prompt).
+- **Model** is the model the orchestrator starts the PR's session with. Opus 5.5
+  (`claude-opus-5-5`) is for design-heavy or subtle work; Sonnet 5.5
+  (`claude-sonnet-5-5`) is for well-specified or repetitive work.
 - **🔑** marks a PR that needs something from the maintainer first, such as an API
   key. The entry says what.
 - Tick the checkbox in the PR itself, as its own commit (`docs(roadmap): tick <ID>`).
@@ -29,6 +32,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
     `docs/SOURCES.md`.
 - [x] **0.2 Workspace skeleton** — `chore/0.2-workspace`
   - Depends on: 0.1
+  - Model: **Sonnet 5.5** (boilerplate)
   - Workspace `Cargo.toml` (edition 2024, resolver 3) with shared `[workspace.lints]`
     (`unsafe_code = "forbid"`, clippy pedantic where sensible) and
     `[workspace.dependencies]`.
@@ -40,6 +44,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
     whose `GET /healthz` returns `200 ok`; `ingest` is a stub.
 - [x] **0.3 CI** ∥ — `ci/0.3-ci`
   - Depends on: 0.2
+  - Model: **Sonnet 5.5** (boilerplate)
   - GitHub Actions on `ubuntu-latest`: `fmt --check`, clippy `-D warnings`, `test`,
     and `cargo deny --locked check`, using `Swatinem/rust-cache`.
   - A `postgis/postgis` service container, with `UNDERCROFT_DATABASE_URL` exported
@@ -48,6 +53,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
     and a PR template matching the body format in CLAUDE.md.
 - [ ] **0.4 Local dev stack and container** ∥ — `chore/0.4-dev-stack`
   - Depends on: 0.2
+  - Model: **Sonnet 5.5** (boilerplate)
   - `docker-compose.yml`:
     - `postgis/postgis:17-3.5` with a named volume and a healthcheck.
     - An optional `postcodes` profile running the self-hosted postcodes.io images.
@@ -62,6 +68,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
 
 - [ ] **1.1 Domain model** — `feat/1.1-domain-model`
   - Depends on: 0.2
+  - Model: **Opus 5.5** (sets the public contract every later PR builds on)
   - In `undercroft-core`:
     - `PropertyReport`, `ReportQuery`, `Precision` (`BUILDING_UPRN`,
       `POSTCODE_CENTROID_ONLY`), `Coordinates` (WGS84 and BNG eastings/northings), and
@@ -85,6 +92,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
     additions in ARCHITECTURE.md.
 - [ ] **1.2 Upstream HTTP layer** ∥ — `feat/1.2-upstream`
   - Depends on: 1.1
+  - Model: **Opus 5.5** (concurrency, retry budgets, circuit breaker, record/replay)
   - `UpstreamClient` wraps `reqwest` (rustls) with a per-source `SourcePolicy`:
     - connect and overall timeouts
     - a retry budget (idempotent GETs only, jittered backoff, never past the caller's
@@ -101,6 +109,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
     replay hits and misses.
 - [ ] **1.3 Tiered cache** ∥ — `feat/1.3-cache`
   - Depends on: 1.1, 0.4
+  - Model: **Opus 5.5** (coalescing and stale-if-error are subtle to get right)
   - L1 is `moka` (size-bounded, TTL).
   - L2 is the Postgres table `cache_entries(source, key, payload jsonb, fetched_at,
     expires_at, data_as_of)`, created by a migration.
@@ -111,6 +120,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
   - Purge job for long-expired rows. `#[sqlx::test]` coverage.
 - [ ] **1.4 Geo toolkit** ∥ — `feat/1.4-geo`
   - Depends on: 1.1
+  - Model: **Sonnet 5.5** (well-specified, property-tested helpers)
   - WKT parsing (`wkt` and `geo` crates) and output as GeoJSON with 6 decimal places,
     simplified to a size budget.
   - Point-in-polygon, geodesic distance from a point to a geometry in metres, and
@@ -122,6 +132,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
   - Property tests on containment and distance; fixtures from real planning.data WKT.
 - [ ] **1.5 API skeleton** ∥ — `feat/1.5-api-skeleton`
   - Depends on: 1.1, 0.4
+  - Model: **Sonnet 5.5** (standard axum scaffolding)
   - `undercroft-api` router:
     - config from env (`UNDERCROFT_*`) and a `tracing` subscriber (JSON in prod,
       pretty in dev)
@@ -133,6 +144,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
   - Handler tests with `tower::ServiceExt::oneshot`.
 - [ ] **1.6 Report engine** — `feat/1.6-engine`
   - Depends on: 1.1, 1.2, 1.3
+  - Model: **Opus 5.5** (core fan-out, deadlines and cancellation)
   - `Source` trait with:
     - `id`
     - `jurisdictions`
@@ -155,6 +167,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
 
 - [ ] **2.1 Geocode and jurisdiction** ∥ — `feat/2.1-postcodes`
   - Depends on: 1.6
+  - Model: **Sonnet 5.5** (a small, simple client)
   - postcodes.io client:
     - `GET /postcodes/{pc}`, then `/terminated_postcodes/{pc}` on a 404 so the user
       gets a clear message.
@@ -169,6 +182,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
     gives 404.
 - [ ] **2.2 Planning constraints** ∥ — `feat/2.2-planning-constraints`
   - Depends on: 1.6, 1.4
+  - Model: **Opus 5.5** (two query shapes, buffer geometry, the richest classifier)
   - Two planning.data.gov.uk queries, run in parallel and both England-only:
     - **Containment:** one point query (`latitude`, `longitude`, repeated `dataset=`)
       over the area datasets: conservation-area, article-4-direction-area,
@@ -188,6 +202,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
   - Simplified GeoJSON on each card. 7-day TTL.
 - [ ] **2.3 Live flood warnings** ∥ — `feat/2.3-flood-live`
   - Depends on: 1.6, 1.4
+  - Model: **Sonnet 5.5** (simple endpoints plus a containment check)
   - EA flood-monitoring, England only:
     - `/id/floods?lat&long&dist=5`, with a 15-minute TTL.
     - `/id/floodAreas?lat&long&dist=2`, followed by fetching each area's polygon and
@@ -199,6 +214,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
   - Carries the beta-service disclaimer.
 - [ ] **2.4 Long-term flood risk** ∥ — `feat/2.4-flood-risk`
   - Depends on: 1.6, 1.4
+  - Model: **Opus 5.5** (OGC API Features querying with schema drift)
   - EA OGC API Features point-bbox queries, England only:
     - Flood Map for Planning Flood Zones 2 and 3 (`flood_zone`, `flood_source`)
     - NaFRA2 risk from rivers and sea (`rofrs_4band` `risk_band`)
@@ -213,6 +229,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
     field becomes `UPSTREAM_ERROR`, not a panic.
 - [ ] **2.5 Crime** ∥ — `feat/2.5-crime`
   - Depends on: 1.6, 1.4
+  - Model: **Sonnet 5.5** (monthly fan-out on existing rate limit and cache)
   - data.police.uk, covering England, Wales and NI (Scotland is `OUT_OF_JURISDICTION`):
     - `crimes-street-dates` (24 h TTL) gives the latest month.
     - Then up to 12 monthly `crimes-street/all-crime` calls.
@@ -224,6 +241,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
     latest month.
 - [ ] **2.6 Report endpoint** — `feat/2.6-report-endpoint`
   - Depends on: 1.5, 2.1, 2.2, 2.3, 2.4, 2.5
+  - Model: **Opus 5.5** (integrates every source and the cache)
   - `GET /v1/report?postcode=` wires geocoding into the engine and the registered
     sources.
   - The assembled report is cached for the shortest TTL among the sources used, which
@@ -233,6 +251,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
   - OpenAPI documented. An end-to-end handler test with all sources on wiremock.
 - [ ] **2.7 Contract tests and live smoke** — `test/2.7-contract-suite`
   - Depends on: 2.6
+  - Model: **Opus 5.5** (fixture recording design and the contract scenarios)
   - `cargo xtask fixtures record <scenario>` records live responses into
     `fixtures/scenarios/<name>/`.
   - Replay contract tests with insta snapshots:
@@ -262,6 +281,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
 
 - [ ] **3.1 Ingest framework and UPRN points** ∥ — `feat/3.1-ingest-uprn`
   - Depends on: 0.4, 1.4
+  - Model: **Opus 5.5** (41M-row bulk load, atomic swap, spatial indexes)
   - `undercroft-ingest`:
     - Steps: download to `/data/`, verify, then `COPY` into a staging table.
     - The staging table gets its index before an atomic rename swap.
@@ -275,6 +295,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
   - Disk and RAM needs are documented in the README.
 - [ ] **3.2 EPC client** ∥ 🔑 — `feat/3.2-epc`
   - Depends on: 2.6
+  - Model: **Sonnet 5.5** (a typed client against a documented API)
   - Bearer token from `UNDERCROFT_EPC_TOKEN`; if it is missing the source is
     `NOT_CONFIGURED`.
   - Search: `GET /api/domestic/search?postcode=…` and `?uprn=` (zero-padded to 12
@@ -287,6 +308,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
   - Wiremock tests built from documented payloads.
 - [ ] **3.3 Address picker and UPRN precision** — `feat/3.3-address-resolution`
   - Depends on: 3.1, 3.2
+  - Model: **Opus 5.5** (merges sources and handles precision fallback)
   - `GET /v1/postcodes/{pc}/addresses` merges:
     - EPC addresses (UPRN, address lines, band, `uprn_confidence`)
     - ONSUD UPRN points with no address, for "pick your building on the map"
@@ -300,6 +322,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
     card `UNAVAILABLE` / `NO_PROPERTY_MATCH` and every other worker unaffected.
 - [ ] **3.4 Energy and fabric catches** ∥ — `feat/3.4-epc-catches`
   - Depends on: 3.3
+  - Model: **Sonnet 5.5** (rules on a known model)
   - RUNNING_COSTS cards:
     - Current band vs the private-rented-sector EPC C minimum, which applies to all
       tenancies from 1 Oct 2030. Flag the date as subject to parliamentary approval.
@@ -312,6 +335,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
     readiness), expected in the second half of 2027.
 - [ ] **3.5 Broadband** ∥ 🔑 — `feat/3.5-broadband`
   - Depends on: 3.3
+  - Model: **Sonnet 5.5** (a single endpoint plus TTL/terms rules)
   - Ofcom `GET /broadband/coverage/{postcode}` with header `Ocp-Apim-Subscription-Key`
     from `UNDERCROFT_OFCOM_KEY`.
   - Uses the UPRN's row at `BUILDING_UPRN` precision. Otherwise it summarises the
@@ -323,6 +347,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
   - Rate limit: 100 calls/min (basic tier).
 - [ ] **3.6 Price paid** ∥ — `feat/3.6-price-paid`
   - Depends on: 3.3
+  - Model: **Opus 5.5** (SPARQL and fuzzy PAON/SAON address matching)
   - HM Land Registry SPARQL query by postcode, cached 7 days.
   - Matches the selected property on PAON/SAON against the EPC address when one is
     known; otherwise shows postcode-level sales.
@@ -338,6 +363,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
 
 - [ ] **4.1 Nearby planning applications** ∥ — `feat/4.1-planning-applications`
   - Depends on: 2.7
+  - Model: **Sonnet 5.5** (two clients and deduplication)
   - PlanIt `GET /api/applics/json?lat&lng&krad=0.5&recent=…`. Honour 429 and
     `Retry-After`.
   - For London boroughs, also query the London Planning Datahub
@@ -350,6 +376,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
     SOURCES.md).
 - [ ] **4.2 Ground hazards** ∥ — `feat/4.2-ground-hazards`
   - Depends on: 2.7, 3.1
+  - Model: **Sonnet 5.5** (an ArcGIS point query plus a small ingest)
   - Coal Authority Development High Risk Area and coal mining reporting area, via an
     ArcGIS REST point query → AMBER/INFO.
   - BGS/UKHSA radon indicative atlas (1 km grid), ingested via 3.1 → AMBER at ≥ 10%
@@ -357,6 +384,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
   - Confirm each layer's licence in the PR and update SOURCES.md.
 - [ ] **4.3 Neighbourhood baselines** ∥ — `feat/4.3-baselines`
   - Depends on: 2.7, 3.1
+  - Model: **Opus 5.5** (statistical baselines over bulk data; changes crime severity)
   - Ingest English IMD 2025 (the corrected v2 File 7) and WIMD 2025 by LSOA21, for an
     INFO deprivation card. Never compare ranks across nations.
   - Ingest the latest 12 months of data.police.uk bulk archives, aggregated to counts
@@ -365,18 +393,21 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
     its 12-month trend is up more than 25% against the previous 12 months.
 - [ ] **4.4 EA extras** ∥ — `feat/4.4-ea-extras`
   - Depends on: 2.7
+  - Model: **Sonnet 5.5** (repeats the 2.4 pattern)
   - All via EA OGC API Features:
     - Historic landfill sites within 250 m → AMBER
     - Reservoir flood extents → AMBER
     - NCERM coastal erosion zones → RED/AMBER by epoch
 - [ ] **4.5 Noise** ∥ — `feat/4.5-noise`
   - Depends on: 2.7
+  - Model: **Sonnet 5.5** (a WMS point lookup)
   - Defra Round 4 strategic noise mapping (road and rail Lden), read at the point via
     WMS `GetFeatureInfo` or a raster sample.
   - Severity: ≥ 65 dB → AMBER; ≥ 75 dB → RED.
   - England only.
 - [ ] **4.6 Devolved flood coverage** ∥ — `feat/4.6-devolved-flood`
   - Depends on: 2.7
+  - Model: **Sonnet 5.5** (repeats the 2.4 pattern)
   - Wales: Natural Resources Wales Flood Map for Planning / Flood Risk Assessment
     Wales, via DataMapWales WFS.
   - Scotland: SEPA flood maps, via ArcGIS REST.
@@ -386,17 +417,20 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
 
 - [ ] **5.1 API keys and client rate limits** — `feat/5.1-api-keys`
   - Depends on: 2.6
+  - Model: **Opus 5.5** (security-sensitive authentication)
   - `api_keys` table (argon2 hash, name, quota, created and revoked times).
   - `Authorization: Bearer` middleware, and per-key quotas via `tower_governor`.
   - `undercroft keys create|list|revoke` CLI.
   - Open mode via `UNDERCROFT_REQUIRE_API_KEY=false` for local development.
 - [ ] **5.2 Observability** ∥ — `feat/5.2-observability`
   - Depends on: 2.6
+  - Model: **Sonnet 5.5** (standard OpenTelemetry/Prometheus wiring)
   - OpenTelemetry OTLP traces, with one span per upstream call.
   - Prometheus `/metrics` with, per source: latency histograms, outcome counters,
     cache hit ratio, circuit breaker state, and rate-limiter waits.
 - [ ] **5.3 Streaming and saved reports** ∥ — `feat/5.3-stream-snapshots`
   - Depends on: 2.6
+  - Model: **Opus 5.5** (SSE streaming over the engine, plus retention)
   - `GET /v1/report/stream` sends Server-Sent Events: a `card` event as each source
     finishes, then a `summary` event.
   - Saved reports:
@@ -405,6 +439,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
     - Snapshots carry an expiry and are purged by a retention job.
 - [ ] **5.4 Client SDKs** ∥ — `feat/5.4-sdks`
   - Depends on: 2.6
+  - Model: **Sonnet 5.5** (code generation and CI wiring)
   - `cargo xtask openapi` writes `openapi.json` to the repo; a CI drift check fails if
     it is out of date.
   - Generated clients:
@@ -413,6 +448,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
   - Each has a README and a CI build.
 - [ ] **5.5 Deploy** 🔑 — `ops/5.5-deploy`
   - Depends on: 5.1, 5.2
+  - Model: **Opus 5.5** (infrastructure decisions and a runbook)
   - Container image published to GHCR on version tags.
   - Hosting is decided in this PR (default: Fly.io for the API, with managed Postgres
     + PostGIS sized for the UPRN tables).
@@ -421,6 +457,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
   - 🔑 The maintainer chooses the host and sets up the account and billing.
 - [ ] **5.6 Privacy, licences and docs** ∥ — `docs/5.6-compliance`
   - Depends on: 2.6
+  - Model: **Sonnet 5.5** (documentation)
   - `docs/DATA-LICENCES.md`: every dataset's licence, attribution text and usage
     restrictions. These include EPC addresses (energy-efficiency purposes only), PPD
     addresses (Royal Mail), and Ofcom terms.
