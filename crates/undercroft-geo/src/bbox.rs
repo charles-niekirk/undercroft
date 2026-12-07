@@ -10,8 +10,10 @@ use geo::{Destination, Geodesic, Point};
 use crate::error::GeoError;
 use crate::measure::check_point;
 
-/// The largest half-side accepted, in metres.
-pub const MAX_HALF_SIDE_METRES: f64 = 50_000.0;
+/// The largest half-side accepted, in metres. Beyond this the longitude
+/// extent search below (±1° around east and west) no longer brackets the
+/// extreme at high latitudes, and boxes this big are never wanted.
+pub const MAX_HALF_SIDE_METRES: f64 = 5_000.0;
 
 /// A WGS84 bounding box in degrees.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -34,11 +36,16 @@ impl Bbox {
     }
 }
 
-/// A box that extends `half_side_metres` geodesically north, south, east and
-/// west of `centre`, so its sides are `2 * half_side_metres` long through the
-/// centre. It contains the circle of that radius around the centre to within a
-/// millimetre. Minimum values are rounded down and maximum values up to 6
-/// decimal places, so the printed box never shrinks.
+/// A box that contains the circle of `half_side_metres` around `centre`.
+///
+/// The north and south edges are `half_side_metres` due north and south of the
+/// centre, which are the circle's exact latitude extremes. The east and west
+/// edges are the circle's exact longitude extremes. Those lie slightly *poleward*
+/// of due east and west because meridians converge: using the due-east point
+/// would make the box a few centimetres too narrow at 5 km and 58° N (and about
+/// 3.9 m at 50 km, which is why the size is capped). Minimum values are rounded
+/// down and maximum values up to 6 decimal places, so the printed box never
+/// shrinks.
 pub fn point_bbox(centre: Point<f64>, half_side_metres: f64) -> Result<Bbox, GeoError> {
     check_point(centre)?;
     if !(half_side_metres.is_finite()
@@ -49,13 +56,20 @@ pub fn point_bbox(centre: Point<f64>, half_side_metres: f64) -> Result<Bbox, Geo
             "half side must be in (0, {MAX_HALF_SIDE_METRES}] metres, got {half_side_metres}"
         )));
     }
-    let at = |bearing| Geodesic.destination(centre, bearing, half_side_metres);
+    let at = |bearing: f64| Geodesic.destination(centre, bearing, half_side_metres);
+    // Scan ±1° (0.05° steps) around due east/west for the longitude extremes.
+    // The extreme is within about 0.1° of due east at UK latitudes and 5 km, and
+    // the circle is flat enough there that the step error is below a millimetre.
+    let scan =
+        |centre_bearing: f64| (-20..=20).map(move |k| at(centre_bearing + f64::from(k) * 0.05));
+    let east = scan(90.0).map(Point::x).fold(f64::NEG_INFINITY, f64::max);
+    let west = scan(270.0).map(Point::x).fold(f64::INFINITY, f64::min);
     let floor6 = |v: f64| (v * 1e6).floor() / 1e6;
     let ceil6 = |v: f64| (v * 1e6).ceil() / 1e6;
     Ok(Bbox {
-        min_lon: floor6(at(270.0).x()).max(-180.0),
+        min_lon: floor6(west).max(-180.0),
         min_lat: floor6(at(180.0).y()).max(-90.0),
-        max_lon: ceil6(at(90.0).x()).min(180.0),
+        max_lon: ceil6(east).min(180.0),
         max_lat: ceil6(at(0.0).y()).min(90.0),
     })
 }
@@ -102,17 +116,40 @@ mod tests {
         ));
     }
 
+    #[test]
+    fn worst_case_box_contains_every_point_of_the_circle() {
+        // 5 km at 60.5° N is where the due-east point is furthest from the
+        // longitude extreme; every circle point must be inside, with at most
+        // 0.1 mm of slack for float noise.
+        let slack = 1e-9;
+        for lat in [49.9, 55.0, 60.5] {
+            let c = Point::new(-3.0, lat);
+            let b = point_bbox(c, MAX_HALF_SIDE_METRES).unwrap();
+            for step in 0..3600 {
+                let p = Geodesic.destination(c, f64::from(step) * 0.1, MAX_HALF_SIDE_METRES);
+                assert!(
+                    p.x() <= b.max_lon + slack && p.x() >= b.min_lon - slack,
+                    "lat {lat} step {step}"
+                );
+                assert!(
+                    p.y() <= b.max_lat + slack && p.y() >= b.min_lat - slack,
+                    "lat {lat} step {step}"
+                );
+            }
+        }
+    }
+
     proptest! {
         #[test]
         fn box_always_contains_the_circle(
             lon in -8.0f64..2.0,
             lat in 49.5f64..60.5,
-            half in 1.0f64..5_000.0,
+            half in 1.0f64..=MAX_HALF_SIDE_METRES,
             bearing in 0.0f64..360.0,
         ) {
             let c = Point::new(lon, lat);
             let b = point_bbox(c, half).unwrap();
-            let p = Geodesic.destination(c, bearing, half * 0.999);
+            let p = Geodesic.destination(c, bearing, half);
             prop_assert!(p.x() >= b.min_lon && p.x() <= b.max_lon);
             prop_assert!(p.y() >= b.min_lat && p.y() <= b.max_lat);
         }
