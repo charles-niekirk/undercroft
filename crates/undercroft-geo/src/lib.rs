@@ -6,6 +6,8 @@
 // Test coordinates are easier to check against maps without digit separators.
 #![cfg_attr(test, allow(clippy::unreadable_literal, clippy::cast_precision_loss))]
 
+pub mod bbox;
+pub mod buffer;
 pub mod convert;
 pub mod error;
 pub mod measure;

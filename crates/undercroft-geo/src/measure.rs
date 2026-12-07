@@ -103,7 +103,7 @@ pub fn nearest_point(point: Point<f64>, geometry: &Geometry<f64>) -> Result<Near
     })
 }
 
-fn check_point(point: Point<f64>) -> Result<(), GeoError> {
+pub(crate) fn check_point(point: Point<f64>) -> Result<(), GeoError> {
     let (lon, lat) = (point.x(), point.y());
     if lon.is_finite()
         && lat.is_finite()
