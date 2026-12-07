@@ -165,31 +165,59 @@ The default licence is the
 
 This is **not** the same thing as live warnings. NaFRA2 (the national flood risk
 assessment) was published 28 Jan 2025, and Flood Map for Planning was rebuilt from it
-on 25 Mar 2025. All of these are OGC API Features collections. Query them with a tiny
-`bbox` around the point:
+on 25 Mar 2025. All of these are OGC API Features collections (GeoServer) on the Defra
+Data Services Platform, under
+`https://environment.data.gov.uk/geoservices/datasets/<dataset id>/ogc/features/v1/collections/<collection>/items`.
 
-- **Flood Zones 2/3:**
-  `https://environment.data.gov.uk/spatialdata/flood-map-for-planning-flood-zones/ogc/features/v1/collections/Flood_Zones_2_3_Rivers_and_Sea/items?bbox=…`
-  - Fields: `flood_zone`, `flood_source`, `origin`. Being in no polygon means Flood
-    Zone 1.
-- **Risk of flooding from rivers and sea (RoFRS):**
-  `https://environment.data.gov.uk/geoservices/datasets/96ab4342-82c1-4095-87f1-0082e8d84ef1/ogc/features/v1/collections/rofrs_4band/items`
-  - `risk_band`: High, Medium, Low or Very low.
-- **Risk of flooding from surface water (RoFSW):**
-  `https://environment.data.gov.uk/geoservices/datasets/b5aaa28d-6eb9-460e-8d6f-43caa71fbe0e/ogc/features/v1/collections/rofsw/items`
-  - Fields: `risk_band` and `confidence`.
+- **Flood Zones 2/3** (dataset `04532375-a198-476e-985e-0579a0a11b47`, collection
+  `Flood_Zones_2_3_Rivers_and_Sea`):
+  - Fields: `flood_zone` (`FZ2` or `FZ3`), `flood_source` (`river`, `sea`, `river and
+    sea`) and `origin` (e.g. `modelled`, `modelled and recorded`, `direct rainfall
+    model`). Being in no polygon means Flood Zone 1.
+  - Flood zones ignore defences. The FZ2 and FZ3 polygons do not nest: a point in
+    Flood Zone 3 need not be inside an FZ2 polygon.
+  - The old alias `https://environment.data.gov.uk/spatialdata/flood-map-for-planning-flood-zones/ogc/features/v1/…`
+    still answers, but its links point at the `geoservices/datasets/…` form above.
+- **Risk of flooding from rivers and sea (RoFRS)** (dataset
+  `96ab4342-82c1-4095-87f1-0082e8d84ef1`, collection `rofrs_4band`):
+  - `risk_band`: `High` (≥ 3.3% a year), `Medium` (1–3.3%), `Low` (0.1–1%) or
+    `Very low` (< 0.1%). `Very low` areas are real polygons (e.g. behind Hull's
+    defences). Bands account for defences.
+- **Risk of flooding from surface water (RoFSW)** (dataset
+  `b5aaa28d-6eb9-460e-8d6f-43caa71fbe0e`, collection `rofsw`):
+  - `risk_band`: only `High`, `Medium` and `Low`. Outside every polygon is what the
+    EA calls very low risk.
+  - `confidence` (and `shape_length`, `shape_area`) are null throughout (checked
+    December 2026).
+- **Querying:**
+  - `bbox=minLon,minLat,maxLon,maxLat` in CRS84; responses are GeoJSON in CRS84
+    (`Content-Crs` says so), stored in EPSG:27700.
+  - **The `bbox` filter matches feature envelopes, not shapes.** Features are large
+    national tiles (MultiPolygons of up to hundreds of parts and ~400 KB each), so a
+    2 m box in Tewkesbury returns Flood Zone 2 and 3 polygons and High, Medium and Low
+    bands at once. Test point-in-polygon on every returned feature.
+  - Paging is `limit` and `startIndex`, with `numberMatched` and a `next` link.
+    A point box matched 0–15 features in every place tried.
+  - Property filters such as `?risk_band=High` are silently ignored, and `/queryables`
+    is not served.
+  - Point queries answer in 0.2–0.5 s with bodies up to about 1 MB.
 - **Also available:**
-  - climate-change variants and depth bands
+  - depth-band variants of both NaFRA2 layers (`rofrs_4band_0_2m_depth` …
+    `_1_2m_depth`, `rofsw_0_2m_depth` …)
+  - Flood Zones plus climate change
   - reservoir flood extents
   - National Coastal Erosion Risk Mapping (NCERM)
   - historic landfill
 - **Caveats:**
-  - The EA says this data is "not suitable for identifying whether an individual
-    property will flood". Show this on every card.
+  - The datasets' descriptions say they are "not suitable for identifying whether an
+    individual property will flood" (RoFSW: "not to be used at property level"; Flood
+    Zones: "not suitable for showing whether an individual property is at risk").
+    Show this on every card.
   - Formats and schemas changed during the NaFRA rollout, so parse defensively.
 - **Rate limit:** none published.
-- **Licence:** OGL. Address-linked layers carry OS terms; we only use the polygon
-  layers.
+- **Licence:** OGL. Each dataset's attribution statement is "© Environment Agency
+  copyright and/or database right 2025. All rights reserved." Address-linked layers
+  carry OS terms; we only use the polygon layers.
 - **Guidance:** https://www.gov.uk/guidance/updates-to-national-flood-and-coastal-erosion-risk-information
 
 ## data.police.uk
