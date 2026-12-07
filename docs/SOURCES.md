@@ -192,6 +192,14 @@ Data Services Platform, under
 - **Querying:**
   - `bbox=minLon,minLat,maxLon,maxLat` in CRS84; responses are GeoJSON in CRS84
     (`Content-Crs` says so), stored in EPSG:27700.
+  - The `crs` and `bbox-crs` parameters are honoured, so we set both to
+    `http://www.opengis.net/def/crs/OGC/1.3/CRS84` explicitly and refuse
+    any other `Content-Crs`. Asking for `EPSG:4326` still returns longitude first
+    (checked December 2026), so axis order cannot be trusted from the CRS name alone.
+  - Every feature carries a GeoJSON `bbox` member (its envelope, in the response
+    CRS). We check that it covers the query point, which catches swapped axes.
+  - Paging must add up: features are deduplicated by `id`, and the distinct count
+    must equal `numberMatched`, which must not change between pages.
   - **The `bbox` filter matches feature envelopes, not shapes.** Features are large
     national tiles (MultiPolygons of up to hundreds of parts and ~400 KB each), so a
     2 m box in Tewkesbury returns Flood Zone 2 and 3 polygons and High, Medium and Low
