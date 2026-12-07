@@ -165,7 +165,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
 
 ## Phase 2 — Zero-auth vertical slice
 
-- [ ] **2.1 Geocode and jurisdiction** — `feat/2.1-postcodes`
+- [x] **2.1 Geocode and jurisdiction** — `feat/2.1-postcodes`
   - Depends on: 1.6
   - Model: **Sonnet 5.5** (a small, simple client)
   - **Source registry (lands first, so 2.2–2.5 can run in parallel):**
