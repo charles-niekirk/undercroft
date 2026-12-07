@@ -8,6 +8,7 @@
 mod card;
 mod postcode;
 mod provenance;
+mod report;
 mod source;
 mod uprn;
 
@@ -17,5 +18,9 @@ pub use card::{
 };
 pub use postcode::{InvalidPostcode, Postcode};
 pub use provenance::{Freshness, MatchType, OGL_V3, Provenance, SourceRef};
+pub use report::{
+    Attribution, Bng, Coordinates, Country, Jurisdiction, Precision, PropertyReport, ReportQuery,
+    Summary, Wgs84,
+};
 pub use source::SourceId;
 pub use uprn::{InvalidUprn, Uprn};
