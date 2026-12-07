@@ -97,8 +97,8 @@ The default licence is the
     unfiltered results.
   - `offset` is not allowed together with location filters, and results are capped
     at 10,000.
-  - `listed-building` (and probably `tree`) entities are **points**, so a point query
-    never matches them. Use a buffer polygon instead.
+  - `listed-building`, `brownfield-land` (and probably `tree`) entities are
+    **points**, so a point query never matches them. Use a buffer polygon instead.
 - **Response fields:** `entity`, `name`, `dataset`, `reference`,
   `organisation-entity`, `geometry` (WKT), `point` (WKT), `entry-date`, `start-date`,
   `end-date`, `documentation-url`, `quality`.
@@ -132,7 +132,40 @@ The default licence is the
 - **Coverage caveat:** England only. Datasets supplied by local planning authorities
   (conservation areas, Article 4, TPOs) are incomplete and depend on the council. An
   empty result must say "none recorded in national open data; verify with <LPA>".
-- **Rate limit:** none published; the docs ask for polite use.
+- **Verified 2026-12-07 (live calls, PR 2.2):**
+  - `listed-building` **and `brownfield-land`** entities have an empty `geometry`
+    (`""`); their location is only in `point`. Every empty field is `""`, not
+    `null`.
+  - `world-heritage-site-buffer-zone` exists (9 entities), alongside
+    `world-heritage-site`.
+  - `limit` is at most **500**; `limit=1000` is a 422. `count` is the total number
+    of matches whatever the `limit`.
+  - An unknown dataset or an unparseable `geometry` is a **422** with a pydantic
+    `detail` body, never an empty result.
+  - Without `dataset=`, a point query returns unrelated datasets too (`border`,
+    `local-resilience-forum-boundary`, `agricultural-land-classification`, …).
+  - `field=` works for dataset-specific fields too (`listed-building-grade`,
+    `site-address`), and trims the response to just those.
+  - The same designation can appear once per publisher: at one New Forest point
+    the same Article 4 directions come from both the district and the national
+    park authority, with different entity numbers.
+  - Responses can be large. One New Forest point returns 1.5 MB (four Article 4
+    boundaries of 370 KB of WKT each); a point in Epping Forest's green belt
+    returns 317 KB. Undercroft measures distances on the full geometry, then keeps
+    only an 8 KB simplified outline per entity in the cache.
+  - Entities carry `end-date`; Undercroft ignores those whose end date has passed.
+  - Each dataset's required attribution is in `/dataset.json` (`attribution-text`):
+    Historic England (conservation areas, listed buildings, scheduled monuments,
+    World Heritage Sites, parks and gardens, Heritage at Risk), Natural England
+    (AONB, SSSI, ancient woodland), OS OpenData (green belt) and Crown copyright
+    (Article 4, TPO zones, brownfield land, listed building outlines). Historic
+    England's asks for the date the data was obtained; each card's `retrieved_at`
+    gives it.
+  - Listed building points sit on the building, so a postcode centroid can land a
+    few metres from one: BA1 1LN's centre is 3 m from the grade II 4 and 5, Terrace
+    Walk, Bath.
+- **Rate limit:** none published; the docs ask for polite use. Undercroft keeps to
+  10 requests a second (burst 30); a report makes three.
 - **Licence:** OGL. Some datasets contain OS data, so attribute OS.
 
 ## Environment Agency — real-time flood monitoring (live warnings)
