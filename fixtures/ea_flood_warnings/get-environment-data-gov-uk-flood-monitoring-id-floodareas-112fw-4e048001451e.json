@@ -1,0 +1,19 @@
+{
+  "key": "GET https://environment.data.gov.uk/flood-monitoring/id/floodAreas/112FWFAVN60B/polygon",
+  "recorded_at": "2026-12-07T21:07:20.269416Z",
+  "request": {
+    "method": "GET",
+    "url": "https://environment.data.gov.uk/flood-monitoring/id/floodAreas/112FWFAVN60B/polygon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "etag": "W/\"6afd7d21-224c0\"",
+      "last-modified": "Wed, 18 Nov 2026 10:25:37 GMT"
+    },
+    "body": {
+      "json": {"features":[{"geometry":{"type":"MultiPolygon","coordinates":[[[[-2.35572,51.38091],[-2.35581,51.38097],[-2.35621,51.38136],[-2.35653,51.38166],[-2.35668,51.38176],[-2.35676,51.38187],[-2.35708,51.38186],[-2.35714,51.38208],[-2.35717,51.38221],[-2.35723,51.38224],[-2.3572,51.38206],[-2.35721,51.38198],[-2.35742,51.38187],[-2.35748,51.38169],[-2.35745,51.38156],[-2.35717,51.38093],[-2.35572,51.38091]]]]},"properties":{"AREA":"Wessex","DESCRIP":"Grosvenor and Kensington Meadows, St Johns Road, Henrietta Park, North Parade Road, the A36 and other riverside roads in Kingsmead","FWS_TACODE":"112FWFAVN60B","LA_NAME":"Bath and North East Somerset","PARENT":"112WAFTLBA","QDIAL":"164214","RIVER_SEA":"Bristol River Avon","TA_NAME":"Bristol Avon at Bath, low lying properties set back from the river"},"type":"Feature"}],"type":"FeatureCollection"}
+    }
+  }
+}
