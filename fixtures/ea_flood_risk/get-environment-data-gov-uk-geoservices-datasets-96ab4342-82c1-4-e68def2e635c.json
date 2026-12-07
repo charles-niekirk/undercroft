@@ -1,0 +1,27 @@
+{
+  "key": "GET https://environment.data.gov.uk/geoservices/datasets/96ab4342-82c1-4095-87f1-0082e8d84ef1/ogc/features/v1/collections/rofrs_4band/items?bbox=-1.920658%2C51.803265%2C-1.920628%2C51.803283&limit=25&startIndex=0",
+  "recorded_at": "2026-12-07T21:06:52.589457Z",
+  "request": {
+    "method": "GET",
+    "url": "https://environment.data.gov.uk/geoservices/datasets/96ab4342-82c1-4095-87f1-0082e8d84ef1/ogc/features/v1/collections/rofrs_4band/items?bbox=-1.920658%2C51.803265%2C-1.920628%2C51.803283&limit=25&startIndex=0",
+    "headers": {
+      "accept": "application/geo+json, application/json;q=0.9"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/geo+json"
+    },
+    "body": {
+      "json": {
+        "crs": null,
+        "features": [],
+        "numberMatched": 0,
+        "numberReturned": 0,
+        "timeStamp": "2026-12-07T21:06:52.577Z",
+        "type": "FeatureCollection"
+      }
+    }
+  }
+}

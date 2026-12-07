@@ -1,0 +1,27 @@
+{
+  "key": "GET https://environment.data.gov.uk/geoservices/datasets/04532375-a198-476e-985e-0579a0a11b47/ogc/features/v1/collections/Flood_Zones_2_3_Rivers_and_Sea/items?bbox=-1.920658%2C51.803265%2C-1.920628%2C51.803283&limit=25&startIndex=0",
+  "recorded_at": "2026-12-07T21:06:52.560314Z",
+  "request": {
+    "method": "GET",
+    "url": "https://environment.data.gov.uk/geoservices/datasets/04532375-a198-476e-985e-0579a0a11b47/ogc/features/v1/collections/Flood_Zones_2_3_Rivers_and_Sea/items?bbox=-1.920658%2C51.803265%2C-1.920628%2C51.803283&limit=25&startIndex=0",
+    "headers": {
+      "accept": "application/geo+json, application/json;q=0.9"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/geo+json"
+    },
+    "body": {
+      "json": {
+        "crs": null,
+        "features": [],
+        "numberMatched": 0,
+        "numberReturned": 0,
+        "timeStamp": "2026-12-07T21:06:52.520Z",
+        "type": "FeatureCollection"
+      }
+    }
+  }
+}
