@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use undercroft_core::{SourceId, UnavailableReason};
 use undercroft_upstream::{
     BreakerPolicy, BreakerState, Instant, RateLimit, RetryPolicy, SourcePolicy, StatusCode,
-    USER_AGENT, UpstreamClient, UpstreamError,
+    USER_AGENT, UpstreamClient, UpstreamConfig, UpstreamError,
 };
 use wiremock::matchers::{header, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -33,7 +33,7 @@ fn retrying(max_retries: u32) -> SourcePolicy {
 }
 
 fn client(policy: SourcePolicy) -> UpstreamClient {
-    UpstreamClient::new(SourceId::PostcodesIo, policy).unwrap()
+    UpstreamClient::new(SourceId::PostcodesIo, policy, &UpstreamConfig::default()).unwrap()
 }
 
 fn in_secs(secs: u64) -> Instant {

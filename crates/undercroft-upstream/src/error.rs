@@ -50,6 +50,29 @@ pub enum UpstreamError {
     #[error("the circuit breaker is open after repeated upstream failures")]
     CircuitOpen,
 
+    /// Replay mode found no fixture for the request. The key is what to record.
+    #[error(
+        "no fixture for `{key}` (expected at {}); record it by running the test \
+         with UNDERCROFT_FIXTURES=record",
+        path.display()
+    )]
+    FixtureMiss {
+        /// The normalised request key: method, redacted URL and body hash.
+        key: String,
+        /// Where the fixture would be.
+        path: std::path::PathBuf,
+    },
+
+    /// A fixture could not be read, written or used.
+    #[error("fixture {} could not be used", path.display())]
+    Fixture {
+        /// The fixture file.
+        path: std::path::PathBuf,
+        /// What went wrong.
+        #[source]
+        error: Box<dyn StdError + Send + Sync>,
+    },
+
     /// The request could not be built, e.g. an invalid URL or header.
     #[error("invalid upstream request")]
     InvalidRequest(#[source] reqwest::Error),
@@ -69,6 +92,8 @@ impl UpstreamError {
             Self::RateLimited { .. } => UnavailableReason::RateLimited,
             Self::Status { .. }
             | Self::CircuitOpen
+            | Self::FixtureMiss { .. }
+            | Self::Fixture { .. }
             | Self::Transport(_)
             | Self::Decode(_)
             | Self::InvalidRequest(_) => UnavailableReason::UpstreamError,

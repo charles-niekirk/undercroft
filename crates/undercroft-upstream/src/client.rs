@@ -14,6 +14,7 @@ use tokio::time::{Instant, sleep, timeout_at};
 use undercroft_core::SourceId;
 
 use crate::breaker::{BreakerState, CircuitBreaker};
+use crate::fixtures::{FixtureMode, FixtureStore, UpstreamConfig};
 use crate::rate::TokenBucket;
 use crate::retry::{self, Failed};
 use crate::{SourcePolicy, UpstreamError};
@@ -42,6 +43,13 @@ struct Inner {
     bucket: Option<TokenBucket>,
     slots: Semaphore,
     breaker: CircuitBreaker,
+    fixtures: Fixtures,
+}
+
+enum Fixtures {
+    Off,
+    Record(FixtureStore),
+    Replay(FixtureStore),
 }
 
 impl fmt::Debug for UpstreamClient {
@@ -63,8 +71,14 @@ pub struct BuildError {
 }
 
 impl UpstreamClient {
-    /// Builds the client for `source`.
-    pub fn new(source: SourceId, policy: SourcePolicy) -> Result<Self, BuildError> {
+    /// Builds the client for `source`. `config` says whether to replay or record
+    /// fixtures; production uses [`UpstreamConfig::from_env`] (which is live
+    /// unless `UNDERCROFT_FIXTURES` says otherwise).
+    pub fn new(
+        source: SourceId,
+        policy: SourcePolicy,
+        config: &UpstreamConfig,
+    ) -> Result<Self, BuildError> {
         install_crypto_provider();
         let http = reqwest::Client::builder()
             .user_agent(USER_AGENT)
@@ -77,6 +91,11 @@ impl UpstreamClient {
                 bucket: policy.rate_limit.as_ref().map(TokenBucket::new),
                 slots: Semaphore::new(policy.max_concurrency.max(1)),
                 breaker: CircuitBreaker::new(policy.breaker),
+                fixtures: match config.fixtures {
+                    FixtureMode::Off => Fixtures::Off,
+                    FixtureMode::Record => Fixtures::Record(FixtureStore::new(config, source)),
+                    FixtureMode::Replay => Fixtures::Replay(FixtureStore::new(config, source)),
+                },
                 policy,
                 http,
             }),
@@ -175,6 +194,17 @@ impl UpstreamClient {
         request: reqwest::Request,
         deadline: Instant,
     ) -> Result<UpstreamResponse, Failed> {
+        let recording = match &self.inner.fixtures {
+            Fixtures::Off => None,
+            Fixtures::Record(store) => Some(store.prepare(&request)),
+            // Replay skips the network and every limit: it is deterministic.
+            Fixtures::Replay(store) => {
+                return store
+                    .replay(&request)
+                    .map_err(Failed::permanent)?
+                    .check_upstream_status();
+            }
+        };
         let permit = self
             .inner
             .breaker
@@ -224,6 +254,9 @@ impl UpstreamClient {
                 return Err(Failed::transient(error));
             }
         };
+        if let Some(recording) = recording {
+            recording.write(&response).map_err(Failed::permanent)?;
+        }
         if response.status.is_server_error() {
             permit.failure();
         } else if response.status != StatusCode::TOO_MANY_REQUESTS {
@@ -315,6 +348,15 @@ pub struct UpstreamResponse {
 }
 
 impl UpstreamResponse {
+    pub(crate) fn new(status: StatusCode, headers: HeaderMap, url: Url, body: Bytes) -> Self {
+        Self {
+            status,
+            headers,
+            url,
+            body,
+        }
+    }
+
     /// The HTTP status.
     pub fn status(&self) -> StatusCode {
         self.status
