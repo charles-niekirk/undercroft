@@ -68,3 +68,36 @@ fn flood_area_geojson_contains_the_abbey() {
     let area = from_geojson(&value).unwrap();
     assert!(contains_point(&area, abbey()));
 }
+
+/// A real planning.data conservation-area boundary: thousands of vertices.
+const REAL_AREA: &str =
+    include_str!("../../../fixtures/geo/planning-data-bath-conservation-area.wkt");
+
+#[test]
+fn real_conservation_area_parses_and_is_valid() {
+    use geo::Validation;
+    let area = parse_wkt(REAL_AREA).unwrap();
+    assert!(matches!(area, Geometry::MultiPolygon(_)));
+    assert!(area.is_valid());
+    assert!(contains_point(&area, abbey()));
+    // Bristol is not in Bath, and is some kilometres away.
+    let bristol = Point::new(-2.5879, 51.4545);
+    assert!(!contains_point(&area, bristol));
+    let d = distance_metres(bristol, &area).unwrap();
+    assert!((5_000.0..25_000.0).contains(&d), "{d}");
+}
+
+#[test]
+fn real_conservation_area_simplifies_to_a_card_sized_outline() {
+    use geo::Validation;
+    let area = parse_wkt(REAL_AREA).unwrap();
+    let full = undercroft_geo::simplify::geojson_size(&area);
+    assert!(full > 50_000, "{full}");
+    let budget = 8_000;
+    let json = to_geojson_within_budget(&area, budget).unwrap();
+    assert!(json.to_string().len() <= budget);
+    let outline = from_geojson(&json).unwrap();
+    assert!(outline.is_valid());
+    // Still a usable picture: the Abbey is inside the simplified outline too.
+    assert!(contains_point(&outline, abbey()));
+}
