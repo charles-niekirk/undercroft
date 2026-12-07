@@ -1,0 +1,37 @@
+{
+  "key": "GET https://api.postcodes.io/postcodes/BT15GS",
+  "recorded_at": "2026-12-07T20:23:13.436145Z",
+  "request": {
+    "method": "GET",
+    "url": "https://api.postcodes.io/postcodes/BT15GS"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "etag": "W/\"6ae-TGNuOIpZFi3vqNRBGObfDRhq8Vc\""
+    },
+    "body": {
+      "json": {
+        "result": {
+          "postcode": "BT1 5GS",
+          "quality": 1,
+          "eastings": 333832,
+          "northings": 374014,
+          "country": "Northern Ireland",
+          "longitude": -5.930077,
+          "latitude": 54.596633,
+          "admin_district": "Belfast",
+          "lsoa21": "Botanic_A",
+          "oa21": "N20001079",
+          "index_of_multiple_deprivation": 163,
+          "codes": {
+            "admin_district": "N09000003",
+            "lsoa21": "N21000251"
+          }
+        },
+        "status": 200
+      }
+    }
+  }
+}

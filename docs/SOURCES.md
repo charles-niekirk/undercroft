@@ -54,6 +54,29 @@ The default licence is the
   rank, even though the dataset itself is current. For Wales, Scotland and NI the same
   field holds each nation's own index, and those can't be compared across nations.
   Use IMD 2025 (see below).
+- **Verified 2026-12-07 (live calls):**
+  - **Northern Ireland:** `eastings` and `northings` for BT postcodes are **Irish
+    Grid** (EPSG:29902), not British National Grid: BT1 5GS (Belfast city centre) gives
+    333832, 374014. Undercroft leaves `Coordinates.bng` empty for Northern Ireland and
+    uses only `latitude` and `longitude` there.
+  - **Channel Islands and Isle of Man:** JE, GY and IM postcodes are found, with
+    `country` of `Channel Islands` or `Isle of Man` and `null` latitude, longitude,
+    eastings and northings. They are not in `Country`, so Undercroft answers them with
+    a 422 "not supported" without calling postcodes.io.
+  - **Terminated postcodes:** a 404 from `/postcodes/{pc}` for a terminated postcode
+    already carries a `terminated` object (`year_terminated`, `month_terminated`).
+    `/terminated_postcodes/{pc}` is asked only when the 404 lacks it (older
+    self-hosted versions). Both 404 with a JSON body and `"status": 404`; any other 404
+    (e.g. a proxy's HTML page) is treated as an upstream failure, not a missing postcode.
+    An unknown postcode is also a 404, as is one that postcodes.io thinks malformed.
+  - **LSOA:** top-level `lsoa21` is the LSOA's *name*; `codes.lsoa21` is the GSS code.
+    For Scotland `codes.lsoa21` is a data zone (`S01…`) and for Northern Ireland a small
+    area (`N21…`); only `E01…` and `W01…` codes are kept as `lsoa21`.
+  - Postcodes are matched ignoring case and spaces.
+- **Attribution** (in the report's `attributions[]`): "Contains OS data © Crown
+  copyright and database right YYYY. Contains Royal Mail data © Royal Mail copyright and
+  database right YYYY. Source: Office for National Statistics licensed under the Open
+  Government Licence v3.0." (YYYY is the year of the lookup.)
 - **Self-hosting:** Docker images `idealpostcodes/postcodes.io` and
   `idealpostcodes/postcodes.io.db` (see https://api.postcodes.io/docs/self-host).
   Supported via `UNDERCROFT_POSTCODES_URL` and the `postcodes` compose profile.

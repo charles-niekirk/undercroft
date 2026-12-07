@@ -95,9 +95,12 @@ The JSON contract follows the handoff's `PropertyReport`, with these additions:
 ### Coordinates
 
 postcodes.io and OS Open UPRN both supply WGS84 and British National Grid
-(EPSG:27700) coordinates, so Undercroft never converts between them in Rust. That
-conversion needs the OSTN15 grid to be accurate. If a conversion is ever needed, it
-is done in PostGIS (`ST_Transform`). Distances are geodesic metres on WGS84.
+(EPSG:27700) coordinates for Great Britain, so Undercroft never converts between them
+in Rust. That conversion needs the OSTN15 grid to be accurate. If a conversion is ever
+needed, it is done in PostGIS (`ST_Transform`). Distances are geodesic metres on WGS84.
+
+For Northern Ireland postcodes.io gives Irish Grid eastings and northings, not BNG, so
+`Coordinates.bng` is left empty there and only WGS84 is used.
 
 ## Severity rules (baseline)
 
