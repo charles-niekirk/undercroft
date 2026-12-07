@@ -1,5 +1,6 @@
 //! The `undercroft` binary: the API server and the bulk dataset loaders.
 
+mod db;
 mod server;
 
 use std::net::SocketAddr;
@@ -23,6 +24,12 @@ enum Command {
         #[arg(long, default_value = "0.0.0.0:8080")]
         listen: SocketAddr,
     },
+    /// Apply pending database migrations.
+    Migrate {
+        /// Postgres connection URL.
+        #[arg(long, env = "UNDERCROFT_DATABASE_URL", hide_env_values = true)]
+        database_url: String,
+    },
     /// Load a bulk open dataset into PostGIS.
     Ingest {
         /// Name of the dataset to load, e.g. `os-open-uprn`.
@@ -36,6 +43,7 @@ async fn main() -> anyhow::Result<()> {
 
     match Cli::parse().command {
         Command::Serve { listen } => server::serve(listen).await,
+        Command::Migrate { database_url } => db::migrate(&database_url).await,
         Command::Ingest { dataset } => {
             bail!("ingest is not implemented yet (dataset `{dataset}`); see roadmap PR 3.1")
         }

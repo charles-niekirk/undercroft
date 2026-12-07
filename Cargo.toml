@@ -15,7 +15,14 @@ publish = false
 [workspace.dependencies]
 anyhow = "1.0.105"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
-clap = { version = "4.6.10", features = ["derive"] }
+clap = { version = "4.6.10", features = ["derive", "env"] }
+sqlx = { version = "0.9.1", default-features = false, features = [
+    "macros",
+    "migrate",
+    "postgres",
+    "runtime-tokio",
+    "tls-rustls-ring-native-roots",
+] }
 tokio = { version = "1.54.1", default-features = false }
 tower = { version = "0.5.3", default-features = false }
 tracing = "0.1.44"

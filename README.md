@@ -10,7 +10,8 @@ trends, energy performance, broadband and price history.
 
 It is API-first. A web app and a mobile app will use it later.
 
-> **Status:** planning. Nothing runs yet. See [docs/ROADMAP.md](docs/ROADMAP.md).
+> **Status:** early development. The server only answers `/healthz` so far. See
+> [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Principles
 
@@ -29,6 +30,62 @@ It is API-first. A web app and a mobile app will use it later.
 ```bash
 curl 'http://localhost:8080/v1/report?postcode=BA1%201LN'
 ```
+
+## Run locally
+
+You need Rust (stable) and Docker with Compose.
+
+1. Start PostGIS and wait for it to report healthy:
+
+   ```bash
+   docker compose up -d --wait
+   ```
+
+2. Point Undercroft at it. Configuration comes from `UNDERCROFT_*` environment
+   variables, all listed in `.env.example`; so far only the database URL is read.
+   `DATABASE_URL` is for database tests (`#[sqlx::test]`). The values match the
+   compose stack and CI.
+
+   ```bash
+   export UNDERCROFT_DATABASE_URL=postgres://undercroft:undercroft@localhost:5432/undercroft
+   export DATABASE_URL=$UNDERCROFT_DATABASE_URL
+   ```
+
+3. Apply the migrations in `migrations/`, then start the API on port 8080:
+
+   ```bash
+   cargo run -p undercroft -- migrate
+   cargo run -p undercroft -- serve
+   curl http://localhost:8080/healthz   # from another terminal: ok
+   ```
+
+To geocode against a self-hosted [postcodes.io](https://postcodes.io/docs/self-host)
+instead of the public one, start the optional `postcodes` profile, then set
+`UNDERCROFT_POSTCODES_URL=http://localhost:8000`. Its database image is a download of
+about 400 MB and restores a dump on first start, which takes a minute or more.
+
+```bash
+docker compose --profile postcodes up -d --wait
+```
+
+To run the container image instead of `cargo run`:
+
+```bash
+docker build -t undercroft .
+docker run --rm -p 8080:8080 undercroft
+```
+
+The image is distroless and runs as a non-root user. It can also apply the migrations
+to the compose database:
+
+```bash
+docker run --rm --network undercroft_default \
+  -e UNDERCROFT_DATABASE_URL=postgres://undercroft:undercroft@postgis:5432/undercroft \
+  undercroft migrate
+```
+
+Stop everything with `docker compose --profile postcodes down`. Add `-v` to delete
+the database volumes as well.
 
 ## Stack
 

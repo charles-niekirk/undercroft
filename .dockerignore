@@ -1,0 +1,16 @@
+# Keep the build context small and free of secrets.
+/target/
+/data/
+.git/
+.github/
+.claude/
+.env
+.env.*
+docs/
+docker-compose.yml
+Dockerfile
+.dockerignore
+
+# The image pins its own Rust version (RUST_VERSION in the Dockerfile). Without
+# this, rustup would download the "stable" channel named here on every build.
+rust-toolchain.toml
