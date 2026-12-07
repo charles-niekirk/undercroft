@@ -1,0 +1,325 @@
+//! The cache with its in-process tier only: freshness, single flight and
+//! stale-if-error.
+
+mod common;
+
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::Duration,
+};
+
+use common::{Boom, Counter, DAY, Payload, assert_fetch_error};
+use time::macros::date;
+use tokio::sync::{Barrier, Notify};
+use undercroft_cache::{Cache, Fetched};
+use undercroft_core::{Freshness, SourceId};
+
+const SOURCE: SourceId = SourceId::PlanningData;
+
+#[tokio::test]
+async fn second_call_is_served_from_cache() {
+    let cache = Cache::builder().build();
+    let fetches = Counter::default();
+    let fetch = {
+        let fetches = fetches.clone();
+        move || {
+            let ok = fetches.ok(1)();
+            async move { ok.await.map(|f| f.with_data_as_of(date!(2026 - 11 - 01))) }
+        }
+    };
+
+    let first = cache.get_or_fetch(SOURCE, "k", DAY, fetch).await.unwrap();
+    let second = cache
+        .get_or_fetch(SOURCE, "k", DAY, fetches.ok(2))
+        .await
+        .unwrap();
+
+    assert_eq!(fetches.get(), 1);
+    assert_eq!(first.freshness, Freshness::Live);
+    assert_eq!(second.freshness, Freshness::Cached);
+    assert_eq!(second.value, Payload { n: 1 });
+    assert_eq!(second.retrieved_at, first.retrieved_at);
+    assert_eq!(second.data_as_of, Some(date!(2026 - 11 - 01)));
+}
+
+#[tokio::test]
+async fn keys_are_scoped_by_source() {
+    let cache = Cache::builder().build();
+    let fetches = Counter::default();
+
+    cache
+        .get_or_fetch(SourceId::PlanningData, "k", DAY, fetches.ok(1))
+        .await
+        .unwrap();
+    let other = cache
+        .get_or_fetch(SourceId::Planit, "k", DAY, fetches.ok(2))
+        .await
+        .unwrap();
+
+    assert_eq!(fetches.get(), 2);
+    assert_eq!(other.value, Payload { n: 2 });
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 8)]
+async fn concurrent_calls_share_one_fetch() {
+    const CALLERS: usize = 64;
+    let cache = Cache::builder().build();
+    let fetches = Counter::default();
+    let barrier = Arc::new(Barrier::new(CALLERS));
+
+    let tasks: Vec<_> = (0..CALLERS)
+        .map(|_| {
+            let (cache, fetches, barrier) = (cache.clone(), fetches.clone(), Arc::clone(&barrier));
+            tokio::spawn(async move {
+                barrier.wait().await;
+                let ok = fetches.ok(7);
+                cache
+                    .get_or_fetch(SOURCE, "k", DAY, move || async move {
+                        // Slow enough that every caller arrives while it runs.
+                        tokio::time::sleep(Duration::from_millis(200)).await;
+                        ok().await
+                    })
+                    .await
+            })
+        })
+        .collect();
+
+    for task in tasks {
+        let cached = task.await.unwrap().unwrap();
+        assert_eq!(cached.value, Payload { n: 7 });
+        assert_eq!(cached.freshness, Freshness::Live);
+    }
+    assert_eq!(fetches.get(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 8)]
+async fn concurrent_callers_share_one_failure() {
+    const CALLERS: usize = 16;
+    let cache = Cache::builder().build();
+    let fetches = Counter::default();
+    let barrier = Arc::new(Barrier::new(CALLERS));
+
+    let tasks: Vec<_> = (0..CALLERS)
+        .map(|_| {
+            let (cache, fetches, barrier) = (cache.clone(), fetches.clone(), Arc::clone(&barrier));
+            tokio::spawn(async move {
+                barrier.wait().await;
+                let fail = fetches.fail();
+                cache
+                    .get_or_fetch(SOURCE, "k", DAY, move || async move {
+                        tokio::time::sleep(Duration::from_millis(200)).await;
+                        fail().await
+                    })
+                    .await
+            })
+        })
+        .collect();
+
+    for task in tasks {
+        assert_fetch_error(&task.await.unwrap());
+    }
+    assert_eq!(fetches.get(), 1);
+
+    // The failure is not cached: the next call fetches again.
+    let next = cache.get_or_fetch(SOURCE, "k", DAY, fetches.ok(1)).await;
+    assert_eq!(next.unwrap().freshness, Freshness::Live);
+    assert_eq!(fetches.get(), 2);
+}
+
+#[tokio::test]
+async fn expired_entry_is_refetched() {
+    let cache = Cache::builder().build();
+    let fetches = Counter::default();
+
+    cache
+        .get_or_fetch(SOURCE, "k", Duration::ZERO, fetches.ok(1))
+        .await
+        .unwrap();
+    let second = cache
+        .get_or_fetch(SOURCE, "k", DAY, fetches.ok(2))
+        .await
+        .unwrap();
+
+    assert_eq!(fetches.get(), 2);
+    assert_eq!(second.freshness, Freshness::Live);
+    assert_eq!(second.value, Payload { n: 2 });
+}
+
+#[tokio::test]
+async fn failed_fetch_serves_expired_entry_as_stale() {
+    let cache = Cache::builder().build();
+    let fetches = Counter::default();
+
+    let first = cache
+        .get_or_fetch(SOURCE, "k", Duration::ZERO, fetches.ok(1))
+        .await
+        .unwrap();
+    let stale = cache
+        .get_or_fetch(SOURCE, "k", DAY, fetches.fail())
+        .await
+        .unwrap();
+
+    assert_eq!(fetches.get(), 2);
+    assert_eq!(stale.freshness, Freshness::Stale);
+    assert_eq!(stale.value, Payload { n: 1 });
+    assert_eq!(stale.retrieved_at, first.retrieved_at);
+}
+
+#[tokio::test]
+async fn failed_fetch_without_cache_is_an_error() {
+    let cache = Cache::builder().build();
+    let fetches = Counter::default();
+
+    let result = cache.get_or_fetch(SOURCE, "k", DAY, fetches.fail()).await;
+
+    assert_fetch_error(&result);
+    let err = result.unwrap_err();
+    assert_eq!(
+        std::error::Error::source(&err).map(ToString::to_string),
+        Some(Boom.to_string()),
+    );
+}
+
+#[tokio::test]
+async fn nothing_is_served_past_the_stale_window() {
+    let cache = Cache::builder().stale_window(Duration::ZERO).build();
+    let fetches = Counter::default();
+
+    cache
+        .get_or_fetch(SOURCE, "k", Duration::ZERO, fetches.ok(1))
+        .await
+        .unwrap();
+    let result = cache.get_or_fetch(SOURCE, "k", DAY, fetches.fail()).await;
+
+    assert_fetch_error(&result);
+}
+
+#[tokio::test]
+async fn ttl_is_clamped_to_the_source_ceiling() {
+    let cache = Cache::builder()
+        .max_ttl(SOURCE, Duration::ZERO)
+        .stale_window(DAY)
+        .build();
+    let fetches = Counter::default();
+
+    // A one-day TTL is clamped to zero, and the ceiling also closes the stale
+    // window, so the entry is neither reused nor served stale.
+    cache
+        .get_or_fetch(SOURCE, "k", DAY, fetches.ok(1))
+        .await
+        .unwrap();
+    let result = cache.get_or_fetch(SOURCE, "k", DAY, fetches.fail()).await;
+
+    assert_eq!(fetches.get(), 2);
+    assert_fetch_error(&result);
+}
+
+#[tokio::test]
+async fn ofcom_ttl_is_capped_at_30_days() {
+    let cache = Cache::builder().build();
+
+    assert_eq!(cache.ttl_for(SourceId::OfcomBroadband, 365 * DAY), 30 * DAY);
+    assert_eq!(cache.ttl_for(SourceId::OfcomBroadband, DAY), DAY);
+    assert_eq!(cache.ttl_for(SourceId::PlanningData, 365 * DAY), 365 * DAY);
+}
+
+#[tokio::test]
+async fn payload_type_mismatch_is_refetched() {
+    let cache = Cache::builder().build();
+    let fetches = Counter::default();
+
+    cache
+        .get_or_fetch(SOURCE, "k", DAY, fetches.ok(1))
+        .await
+        .unwrap();
+    let other = cache
+        .get_or_fetch(SOURCE, "k", DAY, || async {
+            Ok::<_, Boom>(Fetched::new(String::from("text")))
+        })
+        .await
+        .unwrap();
+
+    assert_eq!(other.value, "text");
+    assert_eq!(other.freshness, Freshness::Live);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn cancelling_the_first_caller_does_not_strand_the_others() {
+    let cache = Cache::builder().build();
+    let fetches = Counter::default();
+    let release = Arc::new(Notify::new());
+
+    let call = |cache: Cache| {
+        let (ok, release) = (fetches.ok(3), Arc::clone(&release));
+        tokio::spawn(async move {
+            cache
+                .get_or_fetch(SOURCE, "k", DAY, move || async move {
+                    release.notified().await;
+                    ok().await
+                })
+                .await
+        })
+    };
+    let leader = call(cache.clone());
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let follower = call(cache.clone());
+    tokio::time::sleep(Duration::from_millis(50)).await;
+
+    leader.abort();
+    assert!(leader.await.unwrap_err().is_cancelled());
+    release.notify_one();
+
+    let cached = follower.await.unwrap().unwrap();
+    assert_eq!(cached.value, Payload { n: 3 });
+    assert_eq!(fetches.get(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn abandoned_fetch_is_cancelled_and_retried() {
+    struct SetOnDrop(Arc<AtomicBool>);
+    impl Drop for SetOnDrop {
+        fn drop(&mut self) {
+            self.0.store(true, Ordering::SeqCst);
+        }
+    }
+
+    let cache = Cache::builder().build();
+    let dropped = Arc::new(AtomicBool::new(false));
+
+    let guard = SetOnDrop(Arc::clone(&dropped));
+    let stuck = tokio::spawn({
+        let cache = cache.clone();
+        async move {
+            cache
+                .get_or_fetch(SOURCE, "k", DAY, move || async move {
+                    let _guard = guard;
+                    std::future::pending::<Result<Fetched<Payload>, Boom>>().await
+                })
+                .await
+        }
+    });
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    stuck.abort();
+    assert!(stuck.await.unwrap_err().is_cancelled());
+    assert!(dropped.load(Ordering::SeqCst), "fetch was not cancelled");
+
+    let fetches = Counter::default();
+    let retried = cache
+        .get_or_fetch(SOURCE, "k", DAY, fetches.ok(4))
+        .await
+        .unwrap();
+    assert_eq!(retried.value, Payload { n: 4 });
+    assert_eq!(fetches.get(), 1);
+}
+
+#[test]
+fn get_or_fetch_is_send() {
+    fn assert_send<T: Send>(_: &T) {}
+
+    let cache = Cache::builder().build();
+    let future = cache.get_or_fetch(SOURCE, "k", DAY, Counter::default().ok(1));
+    assert_send(&future);
+}
