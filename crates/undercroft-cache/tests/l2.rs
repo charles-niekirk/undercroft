@@ -362,3 +362,24 @@ async fn hung_l2_degrades_to_l1_within_the_timeout() {
     // One timed-out read and one timed-out write, not a 30 s acquire wait.
     assert!(elapsed < Duration::from_secs(2), "took {elapsed:?}");
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn purge_queries_are_indexed(pool: PgPool) {
+    let indexes: Vec<String> = sqlx::query_scalar(
+        "SELECT indexdef FROM pg_indexes WHERE tablename = 'cache_entries' ORDER BY indexname",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+
+    assert!(
+        indexes.iter().any(|def| def.ends_with("(stale_until)")),
+        "{indexes:?}"
+    );
+    assert!(
+        indexes
+            .iter()
+            .any(|def| def.ends_with("(source, fetched_at)")),
+        "{indexes:?}"
+    );
+}

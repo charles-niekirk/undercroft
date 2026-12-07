@@ -17,5 +17,7 @@ CREATE TABLE cache_entries (
     CHECK (fetched_at <= expires_at AND expires_at <= stale_until)
 );
 
--- For the purge job.
+-- For the purge job: rows past their stale window, and rows older than
+-- their source's TTL ceiling.
 CREATE INDEX cache_entries_stale_until_idx ON cache_entries (stale_until);
+CREATE INDEX cache_entries_source_fetched_at_idx ON cache_entries (source, fetched_at);
