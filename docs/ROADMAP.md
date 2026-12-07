@@ -27,7 +27,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
     and `.gitignore`.
   - `CLAUDE.md`, `docs/ROADMAP.md` (this file), `docs/ARCHITECTURE.md` and
     `docs/SOURCES.md`.
-- [ ] **0.2 Workspace skeleton** — `chore/0.2-workspace`
+- [x] **0.2 Workspace skeleton** — `chore/0.2-workspace`
   - Depends on: 0.1
   - Workspace `Cargo.toml` (edition 2024, resolver 3) with shared `[workspace.lints]`
     (`unsafe_code = "forbid"`, clippy pedantic where sensible) and

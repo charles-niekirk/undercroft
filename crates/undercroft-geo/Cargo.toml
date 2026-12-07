@@ -1,0 +1,14 @@
+[package]
+name = "undercroft-geo"
+description = "Undercroft geometry helpers: WKT and GeoJSON, containment, distances and buffers."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

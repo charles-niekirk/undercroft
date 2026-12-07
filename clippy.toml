@@ -1,0 +1,13 @@
+# Clippy configuration: https://doc.rust-lang.org/clippy/lint_configuration.html
+
+# Proper nouns that `clippy::doc_markdown` would otherwise want in backticks.
+# ".." keeps clippy's default list.
+doc-valid-idents = [
+    "..",
+    "GeoJSON",
+    "OpenAPI",
+    "PostGIS",
+    "PostgreSQL",
+    "UPRN",
+    "UPRNs",
+]

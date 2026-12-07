@@ -1,0 +1,53 @@
+# cargo-deny configuration: https://embarkstudios.github.io/cargo-deny/
+# Run with `cargo deny --locked check`.
+
+[graph]
+all-features = true
+
+[advisories]
+version = 2
+# Fail on any RustSec vulnerability or unsound advisory, and on yanked crates.
+# Add justified exceptions to `ignore` as { id, reason }.
+yanked = "deny"
+# Flag unmaintained crates only when we depend on them directly.
+unmaintained = "workspace"
+ignore = []
+
+[licenses]
+version = 2
+# Licences compatible with distributing Undercroft as MIT OR Apache-2.0.
+allow = [
+    "MIT",
+    "MIT-0",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "0BSD",
+    "BSL-1.0",
+    "CC0-1.0",
+    "Unicode-3.0",
+    "MPL-2.0",
+]
+confidence-threshold = 0.9
+# Don't fail just because an allowed licence isn't used yet.
+unused-allowed-license = "allow"
+# Per-crate exceptions for licences we accept only where they are needed.
+exceptions = []
+
+[licenses.private]
+# Workspace crates are `publish = false`; don't require them to be licence-checked
+# as third-party crates.
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+# Path dependencies between workspace crates carry no version.
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

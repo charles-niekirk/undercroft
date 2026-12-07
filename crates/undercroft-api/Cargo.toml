@@ -1,0 +1,14 @@
+[package]
+name = "undercroft-api"
+description = "Undercroft HTTP API: router, handlers, errors and OpenAPI."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true
