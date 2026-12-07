@@ -165,9 +165,12 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
 
 ## Phase 2 — Zero-auth vertical slice
 
-- [ ] **2.1 Geocode and jurisdiction** ∥ — `feat/2.1-postcodes`
+- [ ] **2.1 Geocode and jurisdiction** — `feat/2.1-postcodes`
   - Depends on: 1.6
   - Model: **Sonnet 5.5** (a small, simple client)
+  - **Source registry (lands first, so 2.2–2.5 can run in parallel):**
+    `undercroft_sources::register(builder: EngineBuilder, …) -> EngineBuilder` adds
+    every source module to the engine's builder. Each later source PR adds one line.
   - postcodes.io client:
     - `GET /postcodes/{pc}`, then `/terminated_postcodes/{pc}` on a 404 so the user
       gets a clear message.
@@ -180,8 +183,13 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
     SOURCES.md).
   - Errors: an invalid postcode gives 422 problem+json; an unknown or terminated one
     gives 404.
+  - Edge cases (found in 1.1 review):
+    - Check a live `BT` response. If postcodes.io gives Northern Ireland
+      eastings/northings in Irish Grid rather than BNG, leave `Coordinates.bng` empty.
+    - Channel Islands and Isle of Man postcodes (GY, JE, IM) aren't in `Country`.
+      Answer them with a clear 422 "not supported".
 - [ ] **2.2 Planning constraints** ∥ — `feat/2.2-planning-constraints`
-  - Depends on: 1.6, 1.4
+  - Depends on: 2.1, 1.6, 1.4
   - Model: **Opus 5.5** (two query shapes, buffer geometry, the richest classifier)
   - Two planning.data.gov.uk queries, run in parallel and both England-only:
     - **Containment:** one point query (`latitude`, `longitude`, repeated `dataset=`)
@@ -201,7 +209,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
     - CLEAR, with the caveat, when nothing matches.
   - Simplified GeoJSON on each card. 7-day TTL.
 - [ ] **2.3 Live flood warnings** ∥ — `feat/2.3-flood-live`
-  - Depends on: 1.6, 1.4
+  - Depends on: 2.1, 1.6, 1.4
   - Model: **Sonnet 5.5** (simple endpoints plus a containment check)
   - EA flood-monitoring, England only:
     - `/id/floods?lat&long&dist=5`, with a 15-minute TTL.
@@ -213,7 +221,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
     - inside a warning area with nothing active → INFO ("in a flood warning area")
   - Carries the beta-service disclaimer.
 - [ ] **2.4 Long-term flood risk** ∥ — `feat/2.4-flood-risk`
-  - Depends on: 1.6, 1.4
+  - Depends on: 2.1, 1.6, 1.4
   - Model: **Opus 5.5** (OGC API Features querying with schema drift)
   - EA OGC API Features point-bbox queries, England only:
     - Flood Map for Planning Flood Zones 2 and 3 (`flood_zone`, `flood_source`)
@@ -228,7 +236,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
   - 30-day TTL. Tolerate schema drift: unknown fields are ignored, and a missing key
     field becomes `UPSTREAM_ERROR`, not a panic.
 - [ ] **2.5 Crime** ∥ — `feat/2.5-crime`
-  - Depends on: 1.6, 1.4
+  - Depends on: 2.1, 1.6, 1.4
   - Model: **Sonnet 5.5** (monthly fan-out on existing rate limit and cache)
   - data.police.uk, covering England, Wales and NI (Scotland is `OUT_OF_JURISDICTION`):
     - `crimes-street-dates` (24 h TTL) gives the latest month.
@@ -249,6 +257,12 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
   - `GET /v1/sources` lists each source's id, name, coverage, TTL, licence,
     attribution and circuit state.
   - OpenAPI documented. An end-to-end handler test with all sources on wiremock.
+  - Known gaps from the 1.3 and 1.6 reviews, to fix here:
+    - A coalesced cache flight uses its first caller's deadline, so a report with
+      more time left can get `TIMEOUT` from a flight started by one with less.
+      Give the flight the latest deadline of its waiters, or detach it from caller
+      deadlines.
+    - Wire `Cache`, the purge job and `UpstreamConfig::from_env` into `serve`.
 - [ ] **2.7 Contract tests and live smoke** — `test/2.7-contract-suite`
   - Depends on: 2.6
   - Model: **Opus 5.5** (fixture recording design and the contract scenarios)
