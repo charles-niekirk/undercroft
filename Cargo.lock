@@ -3033,13 +3033,11 @@ name = "undercroft"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "axum",
  "clap",
  "sqlx",
  "tokio",
- "tower",
  "tracing",
- "tracing-subscriber",
+ "undercroft-api",
 ]
 
 [[package]]
