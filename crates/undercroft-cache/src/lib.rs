@@ -4,6 +4,9 @@
 //! decoded upstream payload as JSON, not the cards built from it, so classifier
 //! changes take effect without refetching.
 //!
+//! - **L1** is in-process (`moka`), bounded in size.
+//! - **L2** is the Postgres `cache_entries` table, shared across instances and
+//!   kept across restarts. Optional; L2 failures degrade to L1 alone.
 //! - **TTL ceilings.** A source's terms may cap how long its data is kept
 //!   ([`DEFAULT_MAX_TTLS`]). The ceiling is hard: a longer TTL is clamped, and
 //!   an entry is never served, fresh or stale, past it.
@@ -14,6 +17,7 @@
 //! [`Freshness::Stale`]: undercroft_core::Freshness::Stale
 
 mod cache;
+mod l2;
 mod policy;
 
 pub use cache::{Cache, CacheBuilder, CacheError, Cached, DEFAULT_L1_CAPACITY, Fetched};

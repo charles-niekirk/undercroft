@@ -1,0 +1,240 @@
+//! The cache with its Postgres tier, against PostGIS (`DATABASE_URL`).
+
+mod common;
+
+use std::{sync::Arc, time::Duration};
+
+use common::{Counter, DAY, Payload, assert_fetch_error};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use time::{Date, OffsetDateTime, macros::date};
+use tokio::sync::Barrier;
+use undercroft_cache::{Cache, Fetched};
+use undercroft_core::{Freshness, SourceId};
+
+const SOURCE: SourceId = SourceId::PlanningData;
+
+fn cache(pool: &PgPool) -> Cache {
+    Cache::builder().postgres(pool.clone()).build()
+}
+
+type Row = (
+    Value,
+    OffsetDateTime,
+    OffsetDateTime,
+    OffsetDateTime,
+    Option<Date>,
+);
+
+async fn row(pool: &PgPool, source: SourceId, key: &str) -> Option<Row> {
+    sqlx::query_as(
+        "SELECT payload, fetched_at, expires_at, stale_until, data_as_of
+         FROM cache_entries WHERE source = $1 AND key = $2",
+    )
+    .bind(source.as_str())
+    .bind(key)
+    .fetch_optional(pool)
+    .await
+    .unwrap()
+}
+
+async fn insert(
+    pool: &PgPool,
+    source: SourceId,
+    key: &str,
+    payload: Value,
+    fetched_at: OffsetDateTime,
+    expires_at: OffsetDateTime,
+    stale_until: OffsetDateTime,
+) {
+    sqlx::query(
+        "INSERT INTO cache_entries (source, key, payload, fetched_at, expires_at, stale_until)
+         VALUES ($1, $2, $3, $4, $5, $6)",
+    )
+    .bind(source.as_str())
+    .bind(key)
+    .bind(payload)
+    .bind(fetched_at)
+    .bind(expires_at)
+    .bind(stale_until)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn fetch_is_written_to_l2(pool: PgPool) {
+    let cache = cache(&pool);
+
+    let live = cache
+        .get_or_fetch(SOURCE, "k", DAY, || async {
+            Ok::<_, common::Boom>(
+                Fetched::new(Payload { n: 1 }).with_data_as_of(date!(2026 - 11 - 01)),
+            )
+        })
+        .await
+        .unwrap();
+
+    let (payload, fetched_at, expires_at, stale_until, data_as_of) =
+        row(&pool, SOURCE, "k").await.unwrap();
+    assert_eq!(payload, json!({ "n": 1 }));
+    assert_eq!(fetched_at, live.retrieved_at);
+    assert_eq!(expires_at - fetched_at, time::Duration::days(1));
+    assert_eq!(stale_until - expires_at, time::Duration::days(7));
+    assert_eq!(data_as_of, Some(date!(2026 - 11 - 01)));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn another_instance_is_served_from_l2(pool: PgPool) {
+    let fetches = Counter::default();
+
+    let live = cache(&pool)
+        .get_or_fetch(SOURCE, "k", DAY, fetches.ok(1))
+        .await
+        .unwrap();
+    let cached = cache(&pool)
+        .get_or_fetch(SOURCE, "k", DAY, fetches.ok(2))
+        .await
+        .unwrap();
+
+    assert_eq!(fetches.get(), 1);
+    assert_eq!(cached.freshness, Freshness::Cached);
+    assert_eq!(cached.value, Payload { n: 1 });
+    assert_eq!(cached.retrieved_at, live.retrieved_at);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn failed_fetch_serves_expired_l2_entry_as_stale(pool: PgPool) {
+    let fetches = Counter::default();
+
+    let live = cache(&pool)
+        .get_or_fetch(SOURCE, "k", Duration::ZERO, fetches.ok(1))
+        .await
+        .unwrap();
+    // A fresh instance has nothing in L1, so the stale entry comes from L2.
+    let stale = cache(&pool)
+        .get_or_fetch(SOURCE, "k", DAY, fetches.fail())
+        .await
+        .unwrap();
+
+    assert_eq!(fetches.get(), 2);
+    assert_eq!(stale.freshness, Freshness::Stale);
+    assert_eq!(stale.value, Payload { n: 1 });
+    assert_eq!(stale.retrieved_at, live.retrieved_at);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn refetch_replaces_the_l2_entry(pool: PgPool) {
+    let fetches = Counter::default();
+
+    cache(&pool)
+        .get_or_fetch(SOURCE, "k", Duration::ZERO, fetches.ok(1))
+        .await
+        .unwrap();
+    cache(&pool)
+        .get_or_fetch(SOURCE, "k", DAY, fetches.ok(2))
+        .await
+        .unwrap();
+
+    let (payload, ..) = row(&pool, SOURCE, "k").await.unwrap();
+    assert_eq!(payload, json!({ "n": 2 }));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn ofcom_rows_never_outlive_30_days(pool: PgPool) {
+    cache(&pool)
+        .get_or_fetch(
+            SourceId::OfcomBroadband,
+            "BA11LN",
+            365 * DAY,
+            Counter::default().ok(1),
+        )
+        .await
+        .unwrap();
+
+    let (_, fetched_at, expires_at, stale_until, _) =
+        row(&pool, SourceId::OfcomBroadband, "BA11LN")
+            .await
+            .unwrap();
+    assert_eq!(expires_at - fetched_at, time::Duration::days(30));
+    assert_eq!(stale_until, expires_at);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn ceiling_applies_to_rows_written_before_it(pool: PgPool) {
+    // As if written before the ceiling existed: fetched 31 days ago and
+    // nominally fresh for another year.
+    let now = OffsetDateTime::now_utc();
+    insert(
+        &pool,
+        SourceId::OfcomBroadband,
+        "BA11LN",
+        json!({ "n": 1 }),
+        now - time::Duration::days(31),
+        now + time::Duration::days(365),
+        now + time::Duration::days(365),
+    )
+    .await;
+    let fetches = Counter::default();
+
+    let result = cache(&pool)
+        .get_or_fetch(SourceId::OfcomBroadband, "BA11LN", DAY, fetches.fail())
+        .await;
+    assert_fetch_error(&result);
+
+    let live = cache(&pool)
+        .get_or_fetch(SourceId::OfcomBroadband, "BA11LN", DAY, fetches.ok(2))
+        .await
+        .unwrap();
+    assert_eq!(live.freshness, Freshness::Live);
+    assert_eq!(live.value, Payload { n: 2 });
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn concurrent_calls_share_one_fetch_and_one_l2_lookup(pool: PgPool) {
+    const CALLERS: usize = 32;
+    let cache = cache(&pool);
+    let fetches = Counter::default();
+    let barrier = Arc::new(Barrier::new(CALLERS));
+
+    let tasks: Vec<_> = (0..CALLERS)
+        .map(|_| {
+            let (cache, fetches, barrier) = (cache.clone(), fetches.clone(), Arc::clone(&barrier));
+            tokio::spawn(async move {
+                barrier.wait().await;
+                let ok = fetches.ok(5);
+                cache
+                    .get_or_fetch(SOURCE, "k", DAY, move || async move {
+                        tokio::time::sleep(Duration::from_millis(200)).await;
+                        ok().await
+                    })
+                    .await
+            })
+        })
+        .collect();
+
+    for task in tasks {
+        assert_eq!(task.await.unwrap().unwrap().value, Payload { n: 5 });
+    }
+    assert_eq!(fetches.get(), 1);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn l2_failure_falls_back_to_l1(pool: PgPool) {
+    let cache = cache(&pool);
+    pool.close().await;
+    let fetches = Counter::default();
+
+    let live = cache
+        .get_or_fetch(SOURCE, "k", DAY, fetches.ok(1))
+        .await
+        .unwrap();
+    let cached = cache
+        .get_or_fetch(SOURCE, "k", DAY, fetches.ok(2))
+        .await
+        .unwrap();
+
+    assert_eq!(live.freshness, Freshness::Live);
+    assert_eq!(cached.freshness, Freshness::Cached);
+    assert_eq!(fetches.get(), 1);
+}

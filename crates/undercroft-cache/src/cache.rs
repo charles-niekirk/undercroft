@@ -15,10 +15,14 @@ use std::{
 
 use futures_util::future::{BoxFuture, FutureExt, Shared, WeakShared};
 use serde::{Serialize, de::DeserializeOwned};
+use sqlx::PgPool;
 use time::{Date, OffsetDateTime};
 use undercroft_core::{Freshness, SourceId};
 
-use crate::policy::{Age, Policy, Timing};
+use crate::{
+    l2,
+    policy::{Age, Policy, Timing},
+};
 
 /// The default number of entries the in-process L1 holds.
 pub const DEFAULT_L1_CAPACITY: u64 = 10_000;
@@ -231,6 +235,7 @@ impl<E> Drop for Waiter<'_, E> {
 
 pub(crate) struct Inner {
     l1: moka::future::Cache<Key, Arc<Entry>>,
+    l2: Option<PgPool>,
     policy: Policy,
     inflight: Mutex<HashMap<Key, Box<dyn Slot>>>,
     next_flight: AtomicU64,
@@ -247,11 +252,46 @@ impl Inner {
     ) -> Result<Entry, CacheError<E>> {
         let payload = serde_json::to_value(&fetched.value)
             .map_err(|err| CacheError::Payload(Arc::new(err)))?;
+        // Postgres keeps microseconds; truncate so L1 and L2 agree.
+        let now = OffsetDateTime::now_utc();
+        let fetched_at = now
+            .replace_nanosecond(now.nanosecond() / 1_000 * 1_000)
+            .expect("truncating keeps the nanosecond in range");
         Ok(Entry {
             payload,
-            timing: self.policy.timing(source, OffsetDateTime::now_utc(), ttl),
+            timing: self.policy.timing(source, fetched_at, ttl),
             data_as_of: fetched.data_as_of,
         })
+    }
+
+    /// The L2 entry for `key`, with the current ceiling applied, if it can
+    /// still be served. An L2 failure is logged and treated as a miss.
+    async fn l2_get(&self, key: &Key) -> Option<Arc<Entry>> {
+        let pool = self.l2.as_ref()?;
+        let now = OffsetDateTime::now_utc();
+        match l2::get(pool, key, now).await {
+            Ok(entry) => entry
+                .map(|mut entry| {
+                    entry.timing = self.policy.clamp(key.source, entry.timing);
+                    entry
+                })
+                .filter(|entry| entry.timing.age(now) != Age::Dead)
+                .map(Arc::new),
+            Err(err) => {
+                tracing::warn!(source = %key.source, key = %key.key, error = %err, "L2 cache read failed");
+                None
+            }
+        }
+    }
+
+    /// Writes `entry` to L2. A failure is logged: the entry is still served
+    /// and kept in L1.
+    async fn l2_put(&self, key: &Key, entry: &Entry) {
+        if let Some(pool) = &self.l2
+            && let Err(err) = l2::put(pool, key, entry).await
+        {
+            tracing::warn!(source = %key.source, key = %key.key, error = %err, "L2 cache write failed");
+        }
     }
 
     fn lock_inflight(&self) -> std::sync::MutexGuard<'_, HashMap<Key, Box<dyn Slot>>> {
@@ -271,6 +311,7 @@ impl fmt::Debug for Cache {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Cache")
             .field("l1_entries", &self.inner.l1.entry_count())
+            .field("l2", &self.inner.l2.is_some())
             .field("policy", &self.inner.policy)
             .finish_non_exhaustive()
     }
@@ -281,6 +322,7 @@ impl fmt::Debug for Cache {
 pub struct CacheBuilder {
     l1_capacity: Option<u64>,
     policy: Policy,
+    l2: Option<PgPool>,
 }
 
 impl CacheBuilder {
@@ -308,6 +350,14 @@ impl CacheBuilder {
         self
     }
 
+    /// Adds the shared Postgres L2 (`cache_entries`). Without it the cache is
+    /// in-process only.
+    #[must_use]
+    pub fn postgres(mut self, pool: PgPool) -> Self {
+        self.l2 = Some(pool);
+        self
+    }
+
     pub fn build(self) -> Cache {
         let l1 = moka::future::Cache::builder()
             .max_capacity(self.l1_capacity.unwrap_or(DEFAULT_L1_CAPACITY))
@@ -316,6 +366,7 @@ impl CacheBuilder {
         Cache {
             inner: Arc::new(Inner {
                 l1,
+                l2: self.l2,
                 policy: self.policy,
                 inflight: Mutex::default(),
                 next_flight: AtomicU64::new(0),
@@ -338,16 +389,18 @@ impl Cache {
     /// Returns the payload cached for `(source, key)`, or fetches, caches and
     /// returns it.
     ///
-    /// - A fresh entry is served without fetching ([`Freshness::Cached`]).
-    /// - Otherwise `fetch` runs, and its result is cached for `ttl`, clamped
-    ///   to the source's ceiling ([`Freshness::Live`]).
+    /// - A fresh entry, from L1 or else L2, is served without fetching
+    ///   ([`Freshness::Cached`]).
+    /// - Otherwise `fetch` runs, and its result is cached in both tiers for
+    ///   `ttl`, clamped to the source's ceiling ([`Freshness::Live`]).
     /// - Concurrent calls for the same key share one fetch. It is cancelled
     ///   only once every caller waiting on it has gone.
     /// - If the fetch fails, an expired entry still within its stale window is
     ///   served instead ([`Freshness::Stale`]); failing that, the error is
     ///   returned.
     ///
-    /// A key must always hold the same payload type `T`.
+    /// An L2 failure never fails the call: it is logged, and the cache carries
+    /// on with L1 alone. A key must always hold the same payload type `T`.
     pub async fn get_or_fetch<T, E, F, Fut>(
         &self,
         source: SourceId,
@@ -450,6 +503,18 @@ where
         });
     }
 
+    let l2 = inner.l2_get(&key).await;
+    if let Some(entry) = &l2
+        && entry.timing.age(OffsetDateTime::now_utc()) == Age::Fresh
+        && entry.decodes::<T>()
+    {
+        inner.l1.insert(key, Arc::clone(entry)).await;
+        return Ok(Hit {
+            entry: Arc::clone(entry),
+            freshness: Freshness::Cached,
+        });
+    }
+
     // Bound outside the `match`, so the scrutinee does not live across the
     // awaits below (`T` need not be `Send`).
     let fetched = fetch()
@@ -458,6 +523,7 @@ where
     match fetched {
         Ok(entry) => {
             let entry = Arc::new(entry?);
+            inner.l2_put(&key, &entry).await;
             inner.l1.insert(key, Arc::clone(&entry)).await;
             Ok(Hit {
                 entry,
@@ -468,6 +534,7 @@ where
             let now = OffsetDateTime::now_utc();
             let stale = l1
                 .into_iter()
+                .chain(l2)
                 .filter(|entry| entry.timing.age(now) != Age::Dead && entry.decodes::<T>())
                 .max_by_key(|entry| entry.timing.fetched_at);
             match stale {
