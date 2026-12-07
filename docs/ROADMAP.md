@@ -107,7 +107,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
     - Auth headers are redacted before writing.
   - Tests use wiremock: timeouts, retry budget, 429 handling, breaker transitions,
     replay hits and misses.
-- [ ] **1.3 Tiered cache** ∥ — `feat/1.3-cache`
+- [x] **1.3 Tiered cache** ∥ — `feat/1.3-cache`
   - Depends on: 1.1, 0.4
   - Model: **Opus 5.5** (coalescing and stale-if-error are subtle to get right)
   - L1 is `moka` (size-bounded, TTL).
