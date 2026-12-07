@@ -1,0 +1,178 @@
+# Architecture
+
+## Goals
+
+Undercroft answers one question: *what are the catches with this property that the
+listing doesn't tell me?* It answers with auditable **Catch Cards** built only from
+open UK data.
+
+It is a thin **backend-for-frontend (BFF)**. Web and mobile clients only ever talk to
+it. It never lets clients call government APIs directly, because it has to:
+
+- protect API keys and honour each source's rate limits and caching terms
+- normalise mixed formats: JSON, SPARQL results, WKT, OGC API Features GeoJSON and
+  ArcGIS JSON
+- cache in tiers, so repeated lookups don't hammer public services
+- survive partial upstream failure
+
+## Request pipeline
+
+```
+GET /v1/report?postcode=BA1 1LN[&uprn=…]
+        │
+        ▼
+ 1. Geocode ─────── postcodes.io → WGS84 + BNG coords, country, admin district, LSOA21
+        │            (or, with ?uprn=, OS Open UPRN → building-level coords)
+        ▼
+ 2. Jurisdiction ── country → capability map: which sources apply here
+        │            (England, Wales, Scotland, Northern Ireland)
+        ▼
+ 3. Fan-out ─────── every applicable Source runs concurrently on a JoinSet
+        │            each one: cache lookup → upstream (timeout, rate limit, breaker)
+        │                     → classify() → Vec<CatchCard>
+        │            inapplicable sources → UNAVAILABLE / OUT_OF_JURISDICTION
+        │            overall deadline (default 6 s): late sources → UNAVAILABLE / TIMEOUT
+        ▼
+ 4. Assemble ────── order cards, count the summary, collect attributions,
+                     cache the report (TTL = shortest TTL among the sources used)
+```
+
+Stage 1 is the only blocking dependency. If geocoding fails, the request fails with a
+problem+json error: 422 for an invalid postcode, 404 for an unknown or terminated one,
+502/504 if postcodes.io itself is down. Every later failure is per-source and shows up
+as a card.
+
+## Crates
+
+See the crate map in [CLAUDE.md](../CLAUDE.md#crate-map). The key design choices:
+
+- **`undercroft-core` has no I/O.** It owns the public contract (serde + `utoipa`), so
+  generated client SDKs and snapshot tests lock the API shape.
+- **One module per source**, each owning its client, raw model and classifier. Source
+  PRs can then run in parallel with very little overlap. Classifiers are pure
+  functions, tested exhaustively without HTTP.
+- **`undercroft-upstream` is the only HTTP egress.** It applies the User-Agent,
+  timeouts, the retry budget, token buckets, the circuit breaker and fixture
+  record/replay in one place.
+- **`undercroft-cache`** keeps decoded upstream payloads, not cards, so classifier
+  changes take effect without refetching.
+  - **L1:** `moka`, in-process.
+  - **L2:** Postgres `cache_entries`, shared across instances, which survives
+    restarts.
+  - **Stale-if-error:** an expired entry is still served, flagged
+    `provenance.stale = true`, when the upstream fetch fails.
+- **`undercroft-ingest`** loads bulk open datasets into PostGIS. These are datasets
+  that are too large or too slow to query live, or that are only published as bulk
+  files.
+  - **Loaded:** OS Open UPRN, ONSUD, IMD 2025 / WIMD 2025, police archives and radon.
+  - **How:** each load goes into a staging table, gets its indexes, and is swapped in
+    with an atomic rename. The `datasets` table records each load's version and
+    licence.
+
+## Domain model
+
+The JSON contract follows the handoff's `PropertyReport`, with these additions:
+
+| Addition | Why |
+| --- | --- |
+| `Severity::INFO` | Context that isn't a risk: price history, deprivation, crime before baselines exist. |
+| `unavailable_reason`: `UPSTREAM_ERROR`, `TIMEOUT`, `RATE_LIMITED`, `OUT_OF_JURISDICTION`, `NOT_CONFIGURED`, `NO_PROPERTY_MATCH` | "Scotland isn't covered" and "the police API is down" mean different things to a buyer. |
+| `provenance.stale` | The card came from cache after an upstream failure. |
+| `provenance.data_as_of` | The data's own date (crime month, dataset release), as distinct from `retrieved_at`. |
+| `provenance.licence`, `provenance.source_url` | Every card can be checked and cited. |
+| `match_type: AREA_STATISTIC` | For LSOA-level statistics such as IMD and crime baselines. |
+| Top-level `attributions[]` | Required attribution strings (OGL, Ofcom, OS, Royal Mail), de-duplicated across cards. |
+| `Category`: `GROUND`, `ENVIRONMENT`, `PRICE_HISTORY` | Coal mining, radon, landfill and noise, plus price history. |
+
+### Precision
+
+- `BUILDING_UPRN`: coordinates come from OS Open UPRN for a chosen UPRN, in Great
+  Britain only.
+- `POSTCODE_CENTROID_ONLY`: coordinates come from postcodes.io. Every card's summary
+  wording must stay true when the point is only a postcode centroid. For example,
+  write "this postcode's centre is inside…", not "your home is inside…".
+
+### Coordinates
+
+postcodes.io and OS Open UPRN both supply WGS84 and British National Grid
+(EPSG:27700) coordinates, so Undercroft never converts between them in Rust. That
+conversion needs the OSTN15 grid to be accurate. If a conversion is ever needed, it
+is done in PostGIS (`ST_Transform`). Distances are geodesic metres on WGS84.
+
+## Severity rules (baseline)
+
+Each source PR implements and unit-tests its own rules. The roadmap entries give
+exact thresholds; the summary is:
+
+- **RED**
+  - Flood: Flood Zone 3, a NaFRA2 High risk band (rivers and sea or surface water),
+    or an active flood warning (severity 1–2).
+  - Planning: the property is listed, or it is inside an Article 4 direction area.
+  - Energy: uninsulated solid walls with EPC E/F/G.
+  - Broadband: no superfast broadband.
+- **AMBER**
+  - Planning: conservation area, green belt, world heritage site, TPO zone, a listed
+    building within 30 m, or brownfield land within 250 m.
+  - Flood: Flood Zone 2, a NaFRA2 Medium band, or an active flood alert.
+  - Energy: EPC D, or a certificate older than 10 years.
+  - Nearby development: a major application within 250 m.
+  - Crime: in the top national decile for its LSOA, or rising (from 4.3).
+  - Other: leasehold, a quick resale at an uplift, coal high-risk area, radon ≥ 10%,
+    landfill nearby, noise ≥ 65 dB.
+- **INFO:** context with no adverse threshold.
+- **CLEAR:** the source answered and nothing adverse matched. It always carries the
+  open-data caveat.
+- **UNAVAILABLE:** always with an `unavailable_reason`.
+
+## Jurisdictions
+
+| Source | England | Wales | Scotland | NI |
+| --- | --- | --- | --- | --- |
+| postcodes.io | ✓ | ✓ | ✓ | ✓ |
+| planning.data.gov.uk | ✓ | ✗ | ✗ | ✗ |
+| EA flood (live, zones, NaFRA2) | ✓ | ✗ (NRW, 4.6) | ✗ (SEPA, 4.6) | ✗ |
+| data.police.uk | ✓ | ✓ | ✗ | ✓ |
+| EPC | ✓ | ✓ | ✗ (separate register; never scraped) | ✗ |
+| OS Open UPRN / ONSUD | ✓ | ✓ | ✓ | ✗ (GB only) |
+| Ofcom broadband | ✓ | ✓ | ✓ | ✓ |
+| HMLR Price Paid | ✓ | ✓ | ✗ | ✗ |
+| PlanIt | ✓ | ✓ | ✓ | partial |
+| IMD | 2025 | WIMD 2025 | (SIMD, later) | (NIMDM, later) |
+
+When a source doesn't cover the country, the report shows an `UNAVAILABLE` /
+`OUT_OF_JURISDICTION` card. The `jurisdiction.banner_message` explains coverage for
+Wales, Scotland and NI.
+
+## Resilience
+
+- Each source has its own connect and overall timeouts (typically 3–5 s). The report
+  as a whole has a deadline (default 6 s). Retries only happen when there is time
+  left in the budget.
+- A circuit breaker per source (closed → open → half-open) stops the service from
+  pounding a failing upstream. While it is open, the source serves stale cache if it
+  has any, and otherwise returns `UNAVAILABLE` / `UPSTREAM_ERROR` straight away.
+- Token buckets per source stay below published limits, e.g. police at 10/s against a
+  limit of 15/s, and Ofcom at 100/min.
+- Request coalescing means concurrent reports for the same postcode share one upstream
+  fetch.
+
+## Testing
+
+- **Unit:** classifiers, geo and domain parsing, with no I/O.
+- **HTTP:** `wiremock`, plus recorded fixtures replayed through `undercroft-upstream`.
+- **Database:** `#[sqlx::test]` against PostGIS.
+- **Contract:** the five handoff scenarios as replayed fixtures, with insta snapshots
+  of the full report (2.7 and 3.3).
+- **Live smoke:** a nightly workflow against real APIs that only checks schemas, and
+  opens an issue on drift. It never runs on PRs.
+
+## Out of scope (no open data)
+
+There is no open property-level data for these, so they are documented as gaps:
+
+- Council tax band (VOA, no API)
+- Cladding and building safety
+- Japanese knotweed
+- Contaminated land registers (council-held only)
+- Lease length and ground rent
+- Subsidence (BGS GeoSure is paid)

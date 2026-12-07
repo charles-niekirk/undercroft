@@ -1,0 +1,22 @@
+# Rust
+/target/
+**/*.rs.bk
+*.pdb
+
+# Local config and secrets
+.env
+.env.*
+!.env.example
+*.local.toml
+
+# Bulk datasets downloaded by `undercroft ingest` (never commit these)
+/data/
+
+# Editors / OS
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Claude Code local settings
+.claude/settings.local.json

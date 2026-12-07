@@ -1,0 +1,363 @@
+# Data sources
+
+Every upstream source Undercroft uses or plans to use. Each entry covers the endpoint,
+auth, rate limits, cache TTL, licence and known caveats.
+
+**Verified 2026-12-07** against official docs and live calls. If you find the live
+behaviour differs from what's written here, fix this file in your PR and mention it
+under "Upstream notes" in the PR body.
+
+---
+
+## Summary
+
+| Source | Used for | Auth | Coverage | Limit | TTL | Roadmap |
+| --- | --- | --- | --- | --- | --- | --- |
+| postcodes.io | Geocode, country, LSOA21 | None | UK | None published (self-hostable) | 30 d | 2.1 |
+| planning.data.gov.uk | Planning constraints | None | England | "Polite" | 7 d | 2.2 |
+| EA flood-monitoring | Live warnings and alerts | None | England | None published | 15 min (floods), 7 d (areas) | 2.3 |
+| EA Flood Map for Planning (OGC API) | Flood Zones 2/3 | None | England | None published | 30 d | 2.4 |
+| EA NaFRA2 RoFRS / RoFSW (OGC API) | Long-term flood risk | None | England | None published | 30 d | 2.4 |
+| data.police.uk API | Street-level crime | None | E, W, NI (not Scotland) | 15 req/s, burst 30 | 30 d per month | 2.5 |
+| OS Open UPRN (bulk) | UPRN → coordinates | None | GB | n/a | Every 6 weeks | 3.1 |
+| ONSUD (bulk) | UPRN → postcode, LSOA | None | GB | n/a | Every 6 weeks | 3.1 |
+| EPC API | Address list, energy and fabric | Bearer token (GOV.UK One Login) | E & W | 6,000 / 5 min | 30 d | 3.2 |
+| Ofcom broadband | Coverage per UPRN | Subscription key (approval) | UK | 100/min, 50k/month (basic) | ≤ 30 d (terms) | 3.5 |
+| HMLR Price Paid (SPARQL) | Sales history, tenure | None | E & W | "Polite" | 7 d | 3.6 |
+| PlanIt | Nearby planning applications | None | UK councils | 429 + Retry-After | 24 h | 4.1 |
+| London Planning Datahub | Nearby applications (London) | None | London | Unknown | 24 h | 4.1 |
+| Coal Authority (ArcGIS) | Mining high-risk areas | None | Coalfields | Unknown | 30 d | 4.2 |
+| BGS/UKHSA radon atlas (bulk) | Radon potential | None | GB | n/a | Yearly | 4.2 |
+| IMD 2025 / WIMD 2025 (bulk) | Deprivation | None | E / W | n/a | Yearly | 4.3 |
+| data.police.uk archives (bulk) | LSOA crime baselines | None | E, W, NI | n/a | Monthly | 4.3 |
+| EA landfill / reservoirs / NCERM (OGC API) | Environmental extras | None | England | None published | 30 d | 4.4 |
+| Defra strategic noise maps | Road and rail noise | None | England | Unknown | 90 d | 4.5 |
+| NRW / SEPA flood maps | Devolved flood | None | Wales / Scotland | Unknown | 30 d | 4.6 |
+
+The default licence is the
+[Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/)
+(OGL). Exceptions and extra terms are listed under each source.
+
+---
+
+## postcodes.io
+
+- **Endpoint:** `GET https://api.postcodes.io/postcodes/{postcode}`.
+  `GET /terminated_postcodes/{postcode}` tells a terminated postcode apart from one
+  that never existed.
+- **Fields used:**
+  - `latitude`, `longitude`, `eastings`, `northings`
+  - `country`, `admin_district`
+  - `lsoa21` and `codes.lsoa21` (GSS code, e.g. `E01014371`)
+  - `msoa21`, `oa21`
+- **⚠ Do not use `index_of_multiple_deprivation`.** For England it is the **IMD 2019**
+  rank, even though the dataset itself is current. For Wales, Scotland and NI the same
+  field holds each nation's own index, and those can't be compared across nations.
+  Use IMD 2025 (see below).
+- **Self-hosting:** Docker images `idealpostcodes/postcodes.io` and
+  `idealpostcodes/postcodes.io.db` (see https://api.postcodes.io/docs/self-host).
+  Supported via `UNDERCROFT_POSTCODES_URL` and the `postcodes` compose profile.
+- **Licence:** OGL; contains OS and Royal Mail data (the ONS Postcode Directory).
+
+## planning.data.gov.uk
+
+- **Endpoint:** `GET https://www.planning.data.gov.uk/entity.json`. There is also
+  `entity.geojson`, which returns a FeatureCollection.
+- **Filters:**
+  - `latitude` + `longitude` → entities whose geometry contains the point
+  - `geometry=<WKT>` with `geometry_relation=intersects|within|…` → used for buffer
+    and proximity queries
+  - repeated `dataset=` values, and `limit`
+  - `field=` to trim the response
+- **Gotchas:**
+  - `point=` is **not** a filter. It is only a response field; passing it returns
+    unfiltered results.
+  - `offset` is not allowed together with location filters, and results are capped
+    at 10,000.
+  - `listed-building` (and probably `tree`) entities are **points**, so a point query
+    never matches them. Use a buffer polygon instead.
+- **Response fields:** `entity`, `name`, `dataset`, `reference`,
+  `organisation-entity`, `geometry` (WKT), `point` (WKT), `entry-date`, `start-date`,
+  `end-date`, `documentation-url`, `quality`.
+- **Datasets and entity counts:**
+
+  | Dataset | Count | Note |
+  | --- | --- | --- |
+  | conservation-area | 10,710 | |
+  | listed-building | 382,395 | points |
+  | listed-building-outline | 135,179 | alpha |
+  | green-belt | 181 | |
+  | article-4-direction-area | 7,639 | 121 providers |
+  | tree-preservation-zone | 105,219 | |
+  | tree | 275,332 | |
+  | brownfield-land | 40,269 | |
+  | scheduled-monument | 20,163 | |
+  | world-heritage-site | 40 | |
+  | park-and-garden | 1,723 | |
+  | area-of-outstanding-natural-beauty | 34 | |
+  | site-of-special-scientific-interest | 4,128 | |
+  | ancient-woodland | 44,375 | |
+  | heritage-at-risk | 5,490 | |
+
+  Also worth noting: `title-boundary` (HMLR INSPIRE polygons),
+  `agricultural-land-classification` and `infrastructure-project`.
+- **Don't use:**
+  - `flood-risk-zone`: entries are dated 2023-08, before the NaFRA2 rebuild. Use the
+    EA endpoint below.
+  - `planning-application`: still 0 entities and alpha. Use PlanIt or the London
+    Datahub instead.
+- **Coverage caveat:** England only. Datasets supplied by local planning authorities
+  (conservation areas, Article 4, TPOs) are incomplete and depend on the council. An
+  empty result must say "none recorded in national open data; verify with <LPA>".
+- **Rate limit:** none published; the docs ask for polite use.
+- **Licence:** OGL. Some datasets contain OS data, so attribute OS.
+
+## Environment Agency — real-time flood monitoring (live warnings)
+
+- **Endpoints:**
+  - `GET https://environment.data.gov.uk/flood-monitoring/id/floods?lat=&long=&dist=`
+    returns active warnings and alerts.
+  - `GET …/id/floodAreas?lat=&long=&dist=` returns the warning and alert areas
+    nearby. `dist` is in km. Each area links a `polygon` (GeoJSON) for the
+    containment check.
+- **Severity levels:**
+
+  | Level | Meaning |
+  | --- | --- |
+  | 1 | Severe Flood Warning (danger to life) |
+  | 2 | Flood Warning |
+  | 3 | Flood Alert |
+  | 4 | Warning no longer in force |
+
+- **Update cadence:** about every 15 minutes; the service itself caches for 300 s.
+- **Caveats:**
+  - A beta or trial service with no SLA, and not for safety-critical use.
+  - England only.
+  - The `dist` filter may be approximated by a bounding box.
+  - Being inside a warning area does not mean the property floods.
+- **Licence:** OGL, with the EA attribution sentence required.
+- **Docs:** https://environment.data.gov.uk/flood-monitoring/doc/reference
+
+## Environment Agency — Flood Map for Planning and NaFRA2 (long-term risk)
+
+This is **not** the same thing as live warnings. NaFRA2 (the national flood risk
+assessment) was published 28 Jan 2025, and Flood Map for Planning was rebuilt from it
+on 25 Mar 2025. All of these are OGC API Features collections. Query them with a tiny
+`bbox` around the point:
+
+- **Flood Zones 2/3:**
+  `https://environment.data.gov.uk/spatialdata/flood-map-for-planning-flood-zones/ogc/features/v1/collections/Flood_Zones_2_3_Rivers_and_Sea/items?bbox=…`
+  - Fields: `flood_zone`, `flood_source`, `origin`. Being in no polygon means Flood
+    Zone 1.
+- **Risk of flooding from rivers and sea (RoFRS):**
+  `https://environment.data.gov.uk/geoservices/datasets/96ab4342-82c1-4095-87f1-0082e8d84ef1/ogc/features/v1/collections/rofrs_4band/items`
+  - `risk_band`: High, Medium, Low or Very low.
+- **Risk of flooding from surface water (RoFSW):**
+  `https://environment.data.gov.uk/geoservices/datasets/b5aaa28d-6eb9-460e-8d6f-43caa71fbe0e/ogc/features/v1/collections/rofsw/items`
+  - Fields: `risk_band` and `confidence`.
+- **Also available:**
+  - climate-change variants and depth bands
+  - reservoir flood extents
+  - National Coastal Erosion Risk Mapping (NCERM)
+  - historic landfill
+- **Caveats:**
+  - The EA says this data is "not suitable for identifying whether an individual
+    property will flood". Show this on every card.
+  - Formats and schemas changed during the NaFRA rollout, so parse defensively.
+- **Rate limit:** none published.
+- **Licence:** OGL. Address-linked layers carry OS terms; we only use the polygon
+  layers.
+- **Guidance:** https://www.gov.uk/guidance/updates-to-national-flood-and-coastal-erosion-risk-information
+
+## data.police.uk
+
+- **Endpoints:**
+  - `GET https://data.police.uk/api/crimes-street-dates` lists the months available.
+  - `GET /api/crimes-street/all-crime?lat=&lng=&date=YYYY-MM` returns crimes within a
+    **1-mile radius**.
+- **History:** 36 months; currently **2023-10 to 2026-09**, about a 2–3 month lag.
+  Leaving out `date` returns only the **latest** month, so 12 months means 12 calls.
+- **Polygon queries:** `poly=` via POST is possible, but returns 503 if the area holds
+  more than 10,000 crimes, and GET URLs fail beyond 4,094 characters.
+- **Rate limit:** 15 req/s with a burst of 30, enforced with HTTP 429. We use 10/s.
+- **Coverage:** England, Wales and Northern Ireland (PSNI). **Police Scotland is
+  absent**; an Edinburgh query returns `[]`. Treat Scotland as `OUT_OF_JURISDICTION`,
+  never as zero crime.
+- **Bulk:** monthly archives at https://data.police.uk/data/archive/. The CSVs carry
+  **2021 LSOA codes**, which make the LSOA baselines (4.3) possible.
+- **Licence:** OGL.
+
+## OS Open UPRN and ONSUD (bulk)
+
+- **OS Open UPRN**
+  - Fields: `UPRN`, `X_COORDINATE`, `Y_COORDINATE`, `LATITUDE`, `LONGITUDE`, with no
+    address text.
+  - Great Britain only, refreshed every ~6 weeks (current release 2026-10).
+  - About 620 MB zipped CSV and about 41M rows.
+  - Licence: OS OpenData (OGL). Attribute "Contains OS data © Crown copyright and
+    database right".
+- **ONSUD (ONS UPRN Directory)**
+  - Links each UPRN to its postcode and statistical geographies (LSOA21 etc.).
+  - Open, refreshed every ~6 weeks; postcodes can lag.
+  - This is the free way to list UPRNs for a postcode.
+- **No free source returns full address text for every UPRN.** OS Places and OS GB
+  Address are premium. Addresses for the picker come from EPC, which covers only
+  properties that have a certificate.
+
+## EPC (Get energy performance of buildings data)
+
+- **Service change:** the old `epc.opendatacommunities.org` now 301-redirects to the
+  new service, including its API paths.
+- **API:** `https://api.get-energy-performance-data.communities.gov.uk`, GET only.
+  - Header: `Authorization: Bearer <token>`. The token comes from your account page
+    after signing in with GOV.UK One Login. An unauthenticated call returns 403.
+  - `GET /api/domestic/search`:
+    - Parameters: `postcode`, `uprn` (12-digit, zero-padded), `address`,
+      `council[]`, `constituency[]`, `efficiency_rating[]`, `date_start`, `date_end`,
+      `current_page`, page size 1–5000.
+    - Returns a **summary** only: `certificateNumber`, address lines, `postcode`,
+      `currentEnergyEfficiencyBand`, `registrationDate`, `uprn`, `schemaType`.
+    - **No coordinates.**
+  - `GET /api/certificate?certificate_number=` returns the full certificate (fabric,
+    heating, floor area and so on).
+  - Also `/non-domestic`, `/display`, delta feeds, and bulk full-load files.
+- **Rate limit:** 6,000 requests per 5 minutes per IP and token; 429 when exceeded.
+- **Data gotchas:**
+  - **`LMK_KEY` was replaced by `certificateNumber` in March 2026**, and old keys
+    can't be mapped to the new ones.
+  - Many **UPRNs are address-matched**, not entered by the assessor (see
+    `UPRN_SOURCE`). They can change and must not be treated as definitive. Mark them
+    lower confidence.
+  - Certificates are valid for 10 years. Older ones may not reflect the property now.
+  - **EPC reform:** four new headline metrics (energy cost, fabric, heating system,
+    smart readiness), with the old band kept for comparison. Launch was pushed back
+    to **the second half of 2027**. Design the model so these can be added.
+- **Policy context:**
+  - The private rented sector minimum **EPC C** was confirmed in Jan 2026 for **all
+    tenancies from 1 Oct 2030**, with a £10k cost cap.
+  - A C on the old rating, lodged before 1 Oct 2029, counts until that certificate
+    expires.
+  - The rule is still subject to parliamentary approval, so word it that way.
+- **Licence:**
+  - OGL for everything **except address and postcode fields**. Those come under an
+    OS/Royal Mail notice that allows **energy-efficiency-related purposes only**;
+    other uses need an OS licence.
+  - The data counts as **personal data under UK GDPR**, which makes us a data
+    controller. Keep retention to the cache TTL.
+  - Details: https://get-energy-performance-data.communities.gov.uk/guidance/licensing-restrictions
+- **Coverage:** England and Wales. **Scotland has its own register, whose terms forbid
+  automated scraping. Never scrape it.** NI has its own register too and is not
+  supported.
+- **Docs:** https://get-energy-performance-data.communities.gov.uk/api-technical-documentation
+
+## Ofcom Connected Nations — broadband
+
+- **Endpoint:** `GET https://api-proxy.ofcom.org.uk/broadband/coverage/{PostCode}`.
+  - Header: `Ocp-Apim-Subscription-Key`.
+  - This is the **only** broadband operation; there is no separate performance
+    endpoint.
+- **Response:** you query by postcode, and it returns **one row per UPRN** with the
+  UPRN, a short address, and the maximum predicted download and upload speeds for
+  basic, superfast and ultrafast.
+- **Tiers** (both need Ofcom approval):
+
+  | Tier | Rate | Monthly quota |
+  | --- | --- | --- |
+  | Basic | 100 calls/min | 50,000 |
+  | Premium | 500 calls/min | 150,000 |
+
+- **Terms** (2025 terms of use):
+  - Free, and commercial use is allowed.
+  - You **must** display "powered by Ofcom API" and the prescribed disclaimer.
+  - You must not alter Ofcom's descriptors or colours.
+  - You **must not cache or store data to build your own dataset**, and any cache is
+    limited to **one month**.
+- **Mobile:** the legacy mobile API was decommissioned on **30 Nov 2026**, and
+  `api-proxy.ofcom.org.uk/mobile/...` now returns 404. Its replacements, a 2G API and
+  a 4G/5G "Mobile Checker UPRN Coverage" API, are on a new portal
+  (https://apim-cnapi-shared-prod.developer.azure-api.net/). Not on the roadmap yet.
+- **Alternative:** bulk Connected Nations CSVs at postcode or output-area level.
+
+## HM Land Registry — Price Paid Data
+
+- **SPARQL:** `https://landregistry.data.gov.uk/landregistry/query`. It is live; the
+  latest sale seen for BA1 1LN was 2026-08-26.
+- **Linked Data API:**
+  `https://landregistry.data.gov.uk/data/ppi/transaction-record.json?propertyAddress.postcode=…`
+- **Fields:** price, date, property type, new build, **duration (freehold or
+  leasehold)**, PAON, SAON, street, and category A/B.
+- **UPRN:** since 28 Aug 2026, HMLR publishes monthly UPRN lookup tables keyed on
+  transaction ID (plus INSPIRE IDs for freeholds). They are **not retrospective** and
+  not every sale has one, so match on PAON/SAON for history.
+- **Coverage:** England and Wales. Published on the 20th working day of each month.
+- **Licence:** OGL. Address fields derive from Royal Mail PAF via OS AddressBase;
+  personal and non-commercial use and displaying price information are allowed, and
+  other uses need Royal Mail's permission. Flag this before any commercial deployment.
+
+## PlanIt (nearby planning applications)
+
+- **Endpoint:** `GET https://www.planit.org.uk/api/applics/json`
+  - Parameters: `lat`, `lng`, `krad` (km), `recent` (days), `pg_sz`, `pcode`,
+    `select`, `compress`.
+  - Limits: at most 5,000 records or 1,000 kB per request.
+  - Records include `uprn`, `location` and `distance`.
+- **Rate limit:** enforced with 429 + `Retry-After`; no numbers published.
+- **⚠ Terms:** no published licence or commercial-use terms. It is a one-person,
+  donation-funded service, and the planning documents it links are copyright. **Ask
+  the operator before using it in production.** Behind
+  `UNDERCROFT_ENABLE_PLANIT`.
+
+## Planning London Datahub
+
+- **Endpoint:** `planningdata.london.gov.uk/api-guest/applications/_search`, an open
+  Elasticsearch endpoint that accepts GET or POST.
+  - The geo field is `centroid` (use `geo_distance`). There is no `location` field,
+    and `_mapping` is blocked.
+  - Syncs daily from the London boroughs.
+- **⚠ Terms:** the endpoint appears in the GLA's own technical PDF, but no licence is
+  published. Behind `UNDERCROFT_ENABLE_LONDON_DATAHUB`.
+
+## Deprivation (bulk)
+
+- **England: English Indices of Deprivation 2025.**
+  - Published 30 Oct 2025 and **corrected 17 Nov 2025**, so use the "v2" files.
+  - Covers 33,755 LSOAs on 2021 boundaries. File 7 has every rank and score.
+  - https://www.gov.uk/government/statistics/english-indices-of-deprivation-2025
+- **Wales:** WIMD 2025, released 27 Nov 2025.
+- **Scotland:** SIMD 2020v2 is current; SIMD 2026 was planned but had not been seen
+  as of 2026-12-07.
+- **Northern Ireland:** NIMDM 2017.
+- **Never compare ranks across nations.**
+- **Licence:** OGL.
+
+## Later-phase hazards (verify licence in the PR that adds them)
+
+- **Coal Authority:**
+  - Layers: Development High Risk Area and coal mining reporting area.
+  - Access: ArcGIS / WMS, also at map.bgs.ac.uk.
+  - Licence: OGL according to Coal Authority guidance, but **check each layer**.
+- **Radon:** the BGS/UKHSA indicative atlas, a 1 km grid. Free download and WMS under
+  OGL, though one BGS page mentions a premium tier, so confirm.
+- **Defra Round 4 strategic noise maps:** road and rail Lden/Lnight, as WMS/WCS,
+  under OGL.
+- **EA:** historic landfill, reservoir flood extents and NCERM, all via the EA data
+  services platform, under OGL.
+- **Wales (NRW / DataMapWales):** Flood Map for Planning and Flood Risk Assessment
+  Wales, as WMS/WFS, under OGL. Note that bringing the new TAN 15 Flood Map for
+  Planning into force has been suspended pending consultation.
+- **Scotland (SEPA):** flood maps under OGL v3, commercial use allowed.
+  `https://map.sepa.org.uk/server/rest/services/Open/Flood_Maps/MapServer`.
+- **Northern Ireland (DfI Flood Maps NI):** **not** open for reuse; licensed through
+  Land & Property Services at cost. Stays `OUT_OF_JURISDICTION`.
+
+## Not available as open data
+
+These are deliberately out of scope:
+
+- **Council tax band:** VOA has no public API.
+- **Cladding and building safety:** no open data at property level.
+- **Contaminated land:** council registers only, with no national dataset.
+- **Lease length and ground rent:** not in Price Paid Data.
+- **Subsidence:** BGS GeoSure at property level is paid; only a 5 km hex version is
+  open.
+- **Japanese knotweed:** no authoritative open data.
