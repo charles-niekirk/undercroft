@@ -1,3 +1,29 @@
-//! Undercroft shared HTTP client for upstream data sources.
+//! Undercroft's one HTTP egress to upstream data sources.
 //!
-//! Empty for now; filled in by later roadmap PRs (see `docs/ROADMAP.md`).
+//! Every source module sends its requests through an [`UpstreamClient`], so the
+//! User-Agent, timeouts, deadlines, retries, rate limits, the circuit breaker
+//! and fixture record/replay live in one place.
+//!
+//! Callers pass an absolute deadline ([`Instant`]) to every request. Nothing the
+//! client does, whether an attempt, a retry or a wait, runs past it.
+//!
+//! Tests never reach real upstreams: they run with `UNDERCROFT_FIXTURES=replay`,
+//! which answers from JSON fixtures under `fixtures/<source>/`, or point the
+//! client at a local wiremock server.
+
+mod breaker;
+mod client;
+mod deadline;
+mod error;
+mod fixtures;
+mod policy;
+mod rate;
+mod retry;
+
+pub use breaker::BreakerState;
+pub use client::{BuildError, USER_AGENT, UpstreamClient, UpstreamRequest, UpstreamResponse};
+pub use error::UpstreamError;
+pub use fixtures::{FIXTURES_ENV, FixtureMode, InvalidFixtureMode, REDACTED, UpstreamConfig};
+pub use policy::{BreakerPolicy, RateLimit, RetryPolicy, SourcePolicy};
+pub use reqwest::{Method, StatusCode, Url, header};
+pub use tokio::time::Instant;

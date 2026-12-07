@@ -35,7 +35,11 @@ confidence-threshold = 0.9
 # Don't fail just because an allowed licence isn't used yet.
 unused-allowed-license = "allow"
 # Per-crate exceptions for licences we accept only where they are needed.
-exceptions = []
+exceptions = [
+    # Mozilla's CA root certificates, as data. Pulled in by reqwest through
+    # rustls-platform-verifier (undercroft-upstream).
+    { allow = ["CDLA-Permissive-2.0"], crate = "webpki-root-certs" },
+]
 
 [licenses.private]
 # Workspace crates are `publish = false`; don't require them to be licence-checked
