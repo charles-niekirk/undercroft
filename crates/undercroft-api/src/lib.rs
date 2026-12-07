@@ -1,3 +1,7 @@
 //! Undercroft HTTP API: router, handlers, errors and OpenAPI.
-//!
-//! Empty for now; filled in by later roadmap PRs (see `docs/ROADMAP.md`).
+
+mod config;
+mod telemetry;
+
+pub use config::{Config, ConfigError, CorsOrigins, LogFormat};
+pub use telemetry::init_tracing;
