@@ -5,7 +5,6 @@ use std::{
     collections::HashMap,
     error::Error,
     fmt,
-    marker::PhantomData,
     panic::AssertUnwindSafe,
     sync::{
         Arc, Mutex, PoisonError,
@@ -80,9 +79,6 @@ pub enum CacheError<E> {
     /// The upstream fetch panicked, with this message, and there was no stale
     /// entry to serve instead.
     Panicked(Arc<str>),
-    /// The payload could not be converted to or from JSON. A key must always
-    /// hold the same payload type.
-    Payload(Arc<serde_json::Error>),
 }
 
 impl<E> Clone for CacheError<E> {
@@ -90,7 +86,6 @@ impl<E> Clone for CacheError<E> {
         match self {
             Self::Fetch(err) => Self::Fetch(Arc::clone(err)),
             Self::Panicked(message) => Self::Panicked(Arc::clone(message)),
-            Self::Payload(err) => Self::Payload(Arc::clone(err)),
         }
     }
 }
@@ -100,7 +95,6 @@ impl<E: fmt::Debug> fmt::Debug for CacheError<E> {
         match self {
             Self::Fetch(err) => f.debug_tuple("Fetch").field(err).finish(),
             Self::Panicked(message) => f.debug_tuple("Panicked").field(message).finish(),
-            Self::Payload(err) => f.debug_tuple("Payload").field(err).finish(),
         }
     }
 }
@@ -113,7 +107,6 @@ impl<E> fmt::Display for CacheError<E> {
                 f,
                 "upstream fetch panicked ({message}) and no stale entry was cached"
             ),
-            Self::Payload(_) => f.write_str("cached payload could not be converted"),
         }
     }
 }
@@ -123,7 +116,6 @@ impl<E: Error + 'static> Error for CacheError<E> {
         match self {
             Self::Fetch(err) => Some(&**err),
             Self::Panicked(_) => None,
-            Self::Payload(err) => Some(&**err),
         }
     }
 }
@@ -137,20 +129,12 @@ pub(crate) struct Entry {
 }
 
 impl Entry {
-    fn decode<T: DeserializeOwned>(&self) -> Result<T, serde_json::Error> {
-        T::deserialize(&self.payload)
-    }
-
-    fn decodes<T: DeserializeOwned>(&self) -> bool {
-        self.decode::<T>().is_ok()
-    }
-
-    fn serve<T: DeserializeOwned>(
-        &self,
-        freshness: Freshness,
-    ) -> Result<Cached<T>, serde_json::Error> {
-        Ok(Cached {
-            value: self.decode()?,
+    /// The entry decoded as `T`, or `None` if it does not decode (the payload
+    /// type changed since it was written).
+    fn hit<T: DeserializeOwned>(&self, freshness: Freshness) -> Option<Hit<T>> {
+        let value = T::deserialize(&self.payload).ok()?;
+        Some(Hit {
+            value: Arc::new(value),
             freshness,
             retrieved_at: self.timing.fetched_at,
             data_as_of: self.data_as_of,
@@ -185,14 +169,39 @@ impl moka::Expiry<Key, Arc<Entry>> for UntilStale {
     }
 }
 
-/// What a flight resolves to: the entry to serve, and how fresh it is.
-#[derive(Clone)]
-struct Hit {
-    entry: Arc<Entry>,
+/// What a flight resolves to, shared by every caller waiting on it. Live
+/// values are handed over as fetched, never round-tripped through JSON.
+struct Hit<T> {
+    value: Arc<T>,
     freshness: Freshness,
+    retrieved_at: OffsetDateTime,
+    data_as_of: Option<Date>,
 }
 
-type Flight<E> = Shared<BoxFuture<'static, Result<Hit, CacheError<E>>>>;
+impl<T> Clone for Hit<T> {
+    fn clone(&self) -> Self {
+        Self {
+            value: Arc::clone(&self.value),
+            freshness: self.freshness,
+            retrieved_at: self.retrieved_at,
+            data_as_of: self.data_as_of,
+        }
+    }
+}
+
+impl<T: Clone> Hit<T> {
+    fn into_cached(self) -> Cached<T> {
+        Cached {
+            value: Arc::unwrap_or_clone(self.value),
+            freshness: self.freshness,
+            retrieved_at: self.retrieved_at,
+            data_as_of: self.data_as_of,
+        }
+    }
+}
+
+type FlightFuture<T, E> = BoxFuture<'static, Result<Hit<T>, CacheError<E>>>;
+type Flight<T, E> = Shared<FlightFuture<T, E>>;
 
 /// An in-flight fetch, as the in-flight map holds it: weakly, so the fetch is
 /// dropped (cancelled) once every caller waiting on it has gone.
@@ -204,11 +213,10 @@ trait Slot: Send + Sync {
 
 struct TypedSlot<T, E> {
     id: u64,
-    flight: WeakShared<BoxFuture<'static, Result<Hit, CacheError<E>>>>,
-    payload: PhantomData<fn() -> T>,
+    flight: WeakShared<FlightFuture<T, E>>,
 }
 
-impl<T: 'static, E: Send + Sync + 'static> Slot for TypedSlot<T, E> {
+impl<T: Send + Sync + 'static, E: Send + Sync + 'static> Slot for TypedSlot<T, E> {
     fn id(&self) -> u64 {
         self.id
     }
@@ -224,14 +232,14 @@ impl<T: 'static, E: Send + Sync + 'static> Slot for TypedSlot<T, E> {
 
 /// A caller's handle on a flight. On drop it releases its share of the flight,
 /// then removes the flight from the map if no caller is left on it.
-struct Waiter<'a, E> {
+struct Waiter<'a, T, E> {
     inner: &'a Inner,
     key: Key,
     id: u64,
-    flight: Option<Flight<E>>,
+    flight: Option<Flight<T, E>>,
 }
 
-impl<E> Drop for Waiter<'_, E> {
+impl<T, E> Drop for Waiter<'_, T, E> {
     fn drop(&mut self) {
         drop(self.flight.take());
         let mut inflight = self.inner.lock_inflight();
@@ -253,25 +261,32 @@ pub(crate) struct Inner {
 }
 
 impl Inner {
-    /// Builds the entry for a successful fetch. Only the JSON is kept, so `T`
-    /// need not be `Send`.
-    fn entry<T: Serialize, E>(
+    /// The entry to cache for a value fetched at `fetched_at`, or `None` if
+    /// the value would not survive the trip through JSON (e.g. a NaN becomes
+    /// `null`). Such a value is still served, just not cached.
+    fn entry<T: Serialize + DeserializeOwned>(
         &self,
-        source: SourceId,
+        key: &Key,
         ttl: Duration,
-        fetched: &Fetched<T>,
-    ) -> Result<Entry, CacheError<E>> {
-        let payload = serde_json::to_value(&fetched.value)
-            .map_err(|err| CacheError::Payload(Arc::new(err)))?;
-        // Postgres keeps microseconds; truncate so L1 and L2 agree.
-        let now = OffsetDateTime::now_utc();
-        let fetched_at = now
-            .replace_nanosecond(now.nanosecond() / 1_000 * 1_000)
-            .expect("truncating keeps the nanosecond in range");
-        Ok(Entry {
+        value: &T,
+        fetched_at: OffsetDateTime,
+        data_as_of: Option<Date>,
+    ) -> Option<Entry> {
+        let payload = match serde_json::to_value(value) {
+            Ok(payload) => payload,
+            Err(err) => {
+                tracing::warn!(source = %key.source, key = %key.key, error = %err, "payload is not serialisable; not caching it");
+                return None;
+            }
+        };
+        if let Err(err) = T::deserialize(&payload) {
+            tracing::warn!(source = %key.source, key = %key.key, error = %err, "payload does not round-trip through JSON; not caching it");
+            return None;
+        }
+        Some(Entry {
             payload,
-            timing: self.policy.timing(source, fetched_at, ttl),
-            data_as_of: fetched.data_as_of,
+            timing: self.policy.timing(key.source, fetched_at, ttl),
+            data_as_of,
         })
     }
 
@@ -446,7 +461,12 @@ impl Cache {
     ///   returned.
     ///
     /// An L2 failure never fails the call: it is logged, and the cache carries
-    /// on with L1 alone. A key must always hold the same payload type `T`.
+    /// on with L1 alone.
+    ///
+    /// A key must always hold the same payload type `T`; an entry that no
+    /// longer decodes as `T` is treated as a miss. Live values are returned as
+    /// fetched; one that would not survive the trip through JSON is served but
+    /// not cached.
     pub async fn get_or_fetch<T, E, F, Fut>(
         &self,
         source: SourceId,
@@ -455,7 +475,7 @@ impl Cache {
         fetch: F,
     ) -> Result<Cached<T>, CacheError<E>>
     where
-        T: Serialize + DeserializeOwned + 'static,
+        T: Serialize + DeserializeOwned + Clone + Send + Sync + 'static,
         E: Send + Sync + 'static,
         F: FnOnce() -> Fut + Send + 'static,
         Fut: Future<Output = Result<Fetched<T>, E>> + Send + 'static,
@@ -467,9 +487,9 @@ impl Cache {
 
         if let Some(entry) = self.inner.l1.get(&key).await
             && entry.timing.age(OffsetDateTime::now_utc()) == Age::Fresh
-            && let Ok(cached) = entry.serve(Freshness::Cached)
+            && let Some(hit) = entry.hit::<T>(Freshness::Cached)
         {
-            return Ok(cached);
+            return Ok(hit.into_cached());
         }
 
         let mut waiter = self.join::<T, E, F, Fut>(key, ttl, fetch);
@@ -477,15 +497,13 @@ impl Cache {
         let hit = flight.await?;
         drop(waiter);
 
-        hit.entry
-            .serve(hit.freshness)
-            .map_err(|err| CacheError::Payload(Arc::new(err)))
+        Ok(hit.into_cached())
     }
 
     /// Joins the flight in progress for `key`, or starts one.
-    fn join<T, E, F, Fut>(&self, key: Key, ttl: Duration, fetch: F) -> Waiter<'_, E>
+    fn join<T, E, F, Fut>(&self, key: Key, ttl: Duration, fetch: F) -> Waiter<'_, T, E>
     where
-        T: Serialize + DeserializeOwned + 'static,
+        T: Serialize + DeserializeOwned + Clone + Send + Sync + 'static,
         E: Send + Sync + 'static,
         F: FnOnce() -> Fut + Send + 'static,
         Fut: Future<Output = Result<Fetched<T>, E>> + Send + 'static,
@@ -523,7 +541,6 @@ impl Cache {
         let slot = TypedSlot::<T, E> {
             id,
             flight: flight.downgrade().expect("a new flight has not completed"),
-            payload: PhantomData,
         };
         inflight.insert(key.clone(), Box::new(slot));
 
@@ -542,9 +559,9 @@ async fn resolve<T, E, F, Fut>(
     key: Key,
     ttl: Duration,
     fetch: F,
-) -> Result<Hit, CacheError<E>>
+) -> Result<Hit<T>, CacheError<E>>
 where
-    T: Serialize + DeserializeOwned,
+    T: Serialize + DeserializeOwned + Send + Sync,
     F: FnOnce() -> Fut,
     Fut: Future<Output = Result<Fetched<T>, E>>,
 {
@@ -553,67 +570,69 @@ where
     let l1 = inner.l1.get(&key).await;
     if let Some(entry) = &l1
         && entry.timing.age(OffsetDateTime::now_utc()) == Age::Fresh
-        && entry.decodes::<T>()
+        && let Some(hit) = entry.hit(Freshness::Cached)
     {
-        return Ok(Hit {
-            entry: Arc::clone(entry),
-            freshness: Freshness::Cached,
-        });
+        return Ok(hit);
     }
 
     let l2 = inner.l2_get(&key).await;
     if let Some(entry) = &l2
         && entry.timing.age(OffsetDateTime::now_utc()) == Age::Fresh
-        && entry.decodes::<T>()
+        && let Some(hit) = entry.hit(Freshness::Cached)
     {
         inner.l1.insert(key, Arc::clone(entry)).await;
-        return Ok(Hit {
-            entry: Arc::clone(entry),
-            freshness: Freshness::Cached,
-        });
+        return Ok(hit);
     }
 
     // A panicking fetch is a failed fetch: it falls through to stale-if-error.
-    // Bound in a statement of its own, so the fetched `T` does not live across
-    // the awaits below (`T` need not be `Send`).
     let fetched = match AssertUnwindSafe(async move { fetch().await })
         .catch_unwind()
         .await
     {
-        Ok(Ok(fetched)) => Ok(inner.entry(key.source, ttl, &fetched)),
+        Ok(Ok(fetched)) => Ok(fetched),
         Ok(Err(err)) => Err(Failure::Error(err)),
         Err(panic) => Err(Failure::Panic(panic_message(&*panic))),
     };
     match fetched {
-        Ok(entry) => {
-            let entry = Arc::new(entry?);
-            inner.l2_put(&key, &entry).await;
-            inner.l1.insert(key, Arc::clone(&entry)).await;
+        Ok(Fetched { value, data_as_of }) => {
+            // Postgres keeps microseconds; truncate so L1 and L2 agree.
+            let now = OffsetDateTime::now_utc();
+            let fetched_at = now
+                .replace_nanosecond(now.nanosecond() / 1_000 * 1_000)
+                .expect("truncating keeps the nanosecond in range");
+            if let Some(entry) = inner.entry(&key, ttl, &value, fetched_at, data_as_of) {
+                let entry = Arc::new(entry);
+                inner.l2_put(&key, &entry).await;
+                inner.l1.insert(key, entry).await;
+            }
             Ok(Hit {
-                entry,
+                value: Arc::new(value),
                 freshness: Freshness::Live,
+                retrieved_at: fetched_at,
+                data_as_of,
             })
         }
         Err(failure) => {
             let now = OffsetDateTime::now_utc();
-            let stale = l1
+            let mut candidates: Vec<_> = l1
                 .into_iter()
                 .chain(l2)
-                .filter(|entry| entry.timing.age(now) != Age::Dead && entry.decodes::<T>())
-                .max_by_key(|entry| entry.timing.fetched_at);
-            match stale {
-                Some(entry) => {
+                .filter(|entry| entry.timing.age(now) != Age::Dead)
+                .collect();
+            candidates.sort_by_key(|entry| std::cmp::Reverse(entry.timing.fetched_at));
+            match candidates
+                .iter()
+                .find_map(|entry| entry.hit(Freshness::Stale))
+            {
+                Some(hit) => {
                     tracing::warn!(
                         source = %key.source,
                         key = %key.key,
-                        fetched_at = %entry.timing.fetched_at,
+                        fetched_at = %hit.retrieved_at,
                         panicked = matches!(failure, Failure::Panic(_)),
                         "upstream fetch failed; serving stale cache entry",
                     );
-                    Ok(Hit {
-                        entry,
-                        freshness: Freshness::Stale,
-                    })
+                    Ok(hit)
                 }
                 None => Err(match failure {
                     Failure::Error(err) => CacheError::Fetch(Arc::new(err)),

@@ -393,3 +393,42 @@ async fn panicking_fetch_serves_stale() {
     assert_eq!(stale.freshness, Freshness::Stale);
     assert_eq!(stale.value, Payload { n: 1 });
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn live_value_that_does_not_round_trip_is_served_but_not_cached() {
+    #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+    struct Reading {
+        value: f64,
+    }
+
+    let cache = Cache::builder().build();
+    let fetches = Counter::default();
+    let nan = |fetches: &Counter| {
+        let count = fetches.ok(0);
+        move || async move {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            count().await?;
+            // NaN serialises to `null`, which does not decode as `f64`.
+            Ok::<_, Boom>(Fetched::new(Reading { value: f64::NAN }))
+        }
+    };
+
+    // Two callers share the live value, as fetched.
+    let (a, b) = tokio::join!(
+        cache.get_or_fetch(SOURCE, "k", DAY, nan(&fetches)),
+        cache.get_or_fetch(SOURCE, "k", DAY, nan(&fetches)),
+    );
+    for live in [a.unwrap(), b.unwrap()] {
+        assert_eq!(live.freshness, Freshness::Live);
+        assert!(live.value.value.is_nan());
+    }
+    assert_eq!(fetches.get(), 1);
+
+    // Nothing was cached, so the next call fetches again, and succeeds.
+    let again = cache
+        .get_or_fetch(SOURCE, "k", DAY, nan(&fetches))
+        .await
+        .unwrap();
+    assert_eq!(again.freshness, Freshness::Live);
+    assert_eq!(fetches.get(), 2);
+}

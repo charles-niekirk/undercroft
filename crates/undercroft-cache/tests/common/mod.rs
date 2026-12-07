@@ -45,7 +45,7 @@ impl Counter {
     pub fn ok(
         &self,
         n: u32,
-    ) -> impl FnOnce() -> std::future::Ready<Result<Fetched<Payload>, Boom>> + Send + 'static {
+    ) -> impl FnOnce() -> std::future::Ready<Result<Fetched<Payload>, Boom>> + Send + use<> {
         let count = Arc::clone(&self.0);
         move || {
             count.fetch_add(1, Ordering::SeqCst);
@@ -56,7 +56,7 @@ impl Counter {
     /// A fetch that counts itself and fails.
     pub fn fail(
         &self,
-    ) -> impl FnOnce() -> std::future::Ready<Result<Fetched<Payload>, Boom>> + Send + 'static {
+    ) -> impl FnOnce() -> std::future::Ready<Result<Fetched<Payload>, Boom>> + Send + use<> {
         let count = Arc::clone(&self.0);
         move || {
             count.fetch_add(1, Ordering::SeqCst);
