@@ -15,8 +15,8 @@ use undercroft_core::{
     UnavailableReason, Wgs84,
 };
 use undercroft_engine::{
-    Engine, EngineBuilder, EngineError, Fetcher, ReportContext, Requirements, Retrieval, Source,
-    SourceError, StandIn, coverage,
+    DEFAULT_GRACE, Engine, EngineBuilder, EngineError, Fetcher, ReportContext, Requirements,
+    Retrieval, Source, SourceError, StandIn, coverage,
 };
 use undercroft_upstream::{Instant, StatusCode, UpstreamError};
 
@@ -122,6 +122,10 @@ enum Behaviour {
     Fail(fn() -> UpstreamError),
     /// Answers through the cache the first time, then fails.
     AnswerOnce(Vec<Answer>),
+    /// Answers through the cache the first time; after that the upstream
+    /// hangs until the deadline it was given, then times out, as
+    /// `UpstreamClient` does.
+    AnswerThenHang(Vec<Answer>),
     PanicInFetch,
     PanicInClassify,
     /// Answers with no cards at all.
@@ -239,6 +243,18 @@ impl Source for Fake {
                             status: StatusCode::SERVICE_UNAVAILABLE,
                         }
                         .into())
+                    }
+                })
+                .await
+            }
+            Behaviour::AnswerThenHang(answers) => {
+                let answers = answers.clone();
+                fx.cached("key", move |deadline| async move {
+                    if call == 0 {
+                        Ok(Fetched::new(answers))
+                    } else {
+                        tokio::time::sleep_until(deadline).await;
+                        Err(UpstreamError::Timeout.into())
                     }
                 })
                 .await
@@ -401,7 +417,8 @@ async fn a_source_past_its_own_timeout_is_cancelled_before_the_deadline() {
 
     let (report, elapsed) = timed_report(&engine, context(Country::England)).await;
 
-    assert_eq!(elapsed, Duration::from_secs(1));
+    // It ignored its 1 s deadline, so it is cancelled a grace period later.
+    assert_eq!(elapsed, Duration::from_secs(1) + DEFAULT_GRACE);
     assert_eq!(
         reason(&report, SourceId::PoliceUk),
         Some(UnavailableReason::Timeout)
@@ -696,6 +713,33 @@ async fn the_engine_stamps_stale_data_after_an_upstream_failure() {
     let live = card(&first, "police-uk.main").provenance().unwrap().clone();
 
     let (second, _) = timed_report(&engine, context(Country::England)).await;
+    let stale = card(&second, "police-uk.main");
+    assert_eq!(stale.severity(), Severity::Amber);
+    let provenance = stale.provenance().unwrap();
+    assert_eq!(provenance.freshness, Freshness::Stale);
+    assert_eq!(provenance.retrieved_at, live.retrieved_at);
+}
+
+#[tokio::test(start_paused = true)]
+async fn stale_data_is_served_when_the_upstream_hangs_to_the_deadline() {
+    let mut police = Fake::new(
+        SourceId::PoliceUk,
+        Behaviour::AnswerThenHang(vec![answer("police-uk.main", Rating::Amber)]),
+    );
+    police.ttl = Duration::ZERO;
+    // Its own timeout is past the report deadline, so the report deadline
+    // (less the grace period) is what bounds the upstream.
+    police.timeout = Duration::from_secs(30);
+    let engine = engine([police]);
+
+    let (first, _) = timed_report(&engine, context(Country::England)).await;
+    let live = card(&first, "police-uk.main").provenance().unwrap().clone();
+
+    let start = Instant::now();
+    let second = engine
+        .report_until(context(Country::England), start + DEADLINE)
+        .await;
+    assert_eq!(Some(start.elapsed()), DEADLINE.checked_sub(DEFAULT_GRACE));
     let stale = card(&second, "police-uk.main");
     assert_eq!(stale.severity(), Severity::Amber);
     let provenance = stale.provenance().unwrap();

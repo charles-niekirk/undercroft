@@ -23,6 +23,10 @@ use crate::{CapabilityMap, Fetcher, ReportContext, Requirements, Source, StandIn
 /// configured otherwise.
 pub const DEFAULT_DEADLINE: Duration = Duration::from_secs(6);
 
+/// How long before the report deadline sources must stop calling upstream,
+/// unless configured otherwise. See [`EngineBuilder::grace`].
+pub const DEFAULT_GRACE: Duration = Duration::from_millis(150);
+
 /// The report engine. Cheap to clone; clones share their sources and cache.
 ///
 /// ```ignore
@@ -41,6 +45,7 @@ pub struct Engine {
 struct Inner {
     cache: Cache,
     deadline: Duration,
+    grace: Duration,
     sources: Vec<Registered>,
     capabilities: CapabilityMap,
 }
@@ -73,6 +78,7 @@ impl fmt::Debug for Engine {
 pub struct EngineBuilder {
     cache: Cache,
     deadline: Duration,
+    grace: Duration,
     sources: Vec<Registered>,
 }
 
@@ -118,6 +124,22 @@ impl EngineBuilder {
     #[must_use]
     pub fn deadline(mut self, deadline: Duration) -> Self {
         self.deadline = deadline;
+        self
+    }
+
+    /// How long before the report deadline sources must stop calling
+    /// upstream. Default [`DEFAULT_GRACE`].
+    ///
+    /// A source's upstream requests get the deadline
+    /// `min(start + its timeout, report deadline - grace)`. The source is
+    /// cancelled only `grace` after that (and never after the report
+    /// deadline), which leaves time for the cache to serve a stale entry when
+    /// the upstream times out, and for `classify` to run. Without it, a stale
+    /// fallback and the report deadline would fire together and the stale
+    /// data would be lost to a `TIMEOUT`.
+    #[must_use]
+    pub fn grace(mut self, grace: Duration) -> Self {
+        self.grace = grace;
         self
     }
 
@@ -184,6 +206,7 @@ impl EngineBuilder {
             inner: Arc::new(Inner {
                 cache: self.cache,
                 deadline: self.deadline,
+                grace: self.grace,
                 sources: self.sources,
                 capabilities,
             }),
@@ -203,6 +226,7 @@ impl Engine {
         EngineBuilder {
             cache,
             deadline: DEFAULT_DEADLINE,
+            grace: DEFAULT_GRACE,
             sources: Vec::new(),
         }
     }
@@ -313,19 +337,25 @@ impl Engine {
                 outcomes[index] = Some(Outcome::Cards(vec![card]));
                 continue;
             }
-            let source_deadline = start
+            // Upstream calls stop at `fetch_by`; the source is cancelled
+            // `grace` later, so a stale fallback and classify can finish.
+            let fetch_by = deadline.checked_sub(self.inner.grace).unwrap_or(start);
+            let fetch_by = start
                 .checked_add(registered.timeout)
-                .map_or(deadline, |own| own.min(deadline));
+                .map_or(fetch_by, |own| own.min(fetch_by));
+            let cancel_at = fetch_by
+                .checked_add(self.inner.grace)
+                .map_or(deadline, |late| late.min(deadline));
             let fetcher = Fetcher::new(
                 registered.id,
                 self.inner.cache.clone(),
                 registered.ttl,
-                source_deadline,
+                fetch_by,
             );
             let source = Arc::clone(&registered.source);
             let ctx = Arc::clone(ctx);
             let task = tasks.spawn(async move {
-                tokio::time::timeout_at(source_deadline, source.run(&ctx, &fetcher)).await
+                tokio::time::timeout_at(cancel_at, source.run(&ctx, &fetcher)).await
             });
             running.insert(task.id(), index);
         }

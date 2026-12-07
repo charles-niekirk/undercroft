@@ -86,8 +86,10 @@ pub trait Source: Send + Sync + 'static {
     /// impose (the cache applies those). [`Fetcher::cached`] uses it.
     fn ttl(&self) -> Duration;
 
-    /// How long the whole source, every request and the classifier, may take.
-    /// The report's deadline still wins when it is sooner.
+    /// How long the source's upstream work may take: [`Fetcher::deadline`] is
+    /// at most this far from the start of the report, and at most the report's
+    /// deadline less the engine's [grace](crate::EngineBuilder::grace). The
+    /// source is cancelled a grace period after that.
     fn timeout(&self) -> Duration;
 
     /// The card shown in place of this source's findings when it cannot
@@ -425,8 +427,9 @@ impl Fetcher {
         }
     }
 
-    /// When the source must be done: its own timeout or the report's
-    /// deadline, whichever is sooner. Pass it to every upstream request.
+    /// When the source's upstream calls must stop: its own timeout or the
+    /// report's deadline less the grace period, whichever is sooner. Pass it
+    /// to every upstream request.
     pub fn deadline(&self) -> Instant {
         self.deadline
     }
