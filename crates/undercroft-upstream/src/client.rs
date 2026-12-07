@@ -13,6 +13,7 @@ use tokio::sync::Semaphore;
 use tokio::time::{Instant, sleep, timeout_at};
 use undercroft_core::SourceId;
 
+use crate::breaker::{BreakerState, CircuitBreaker};
 use crate::rate::TokenBucket;
 use crate::retry::{self, Failed};
 use crate::{SourcePolicy, UpstreamError};
@@ -40,6 +41,7 @@ struct Inner {
     http: reqwest::Client,
     bucket: Option<TokenBucket>,
     slots: Semaphore,
+    breaker: CircuitBreaker,
 }
 
 impl fmt::Debug for UpstreamClient {
@@ -74,6 +76,7 @@ impl UpstreamClient {
                 source,
                 bucket: policy.rate_limit.as_ref().map(TokenBucket::new),
                 slots: Semaphore::new(policy.max_concurrency.max(1)),
+                breaker: CircuitBreaker::new(policy.breaker),
                 policy,
                 http,
             }),
@@ -88,6 +91,11 @@ impl UpstreamClient {
     /// The policy this client applies.
     pub fn policy(&self) -> &SourcePolicy {
         &self.inner.policy
+    }
+
+    /// Where the source's circuit breaker is, for health checks and metrics.
+    pub fn breaker_state(&self) -> BreakerState {
+        self.inner.breaker.state()
     }
 
     /// Starts a `GET` request.
@@ -161,12 +169,17 @@ impl UpstreamClient {
     }
 
     /// Sends one attempt, bounded by the policy's timeout and the deadline, once
-    /// the rate limit and the concurrency limit allow it.
+    /// the circuit breaker, the rate limit and the concurrency limit allow it.
     async fn attempt(
         &self,
         request: reqwest::Request,
         deadline: Instant,
     ) -> Result<UpstreamResponse, Failed> {
+        let permit = self
+            .inner
+            .breaker
+            .try_acquire()
+            .ok_or(Failed::permanent(UpstreamError::CircuitOpen))?;
         if let Some(bucket) = &self.inner.bucket {
             bucket.acquire(deadline).await.map_err(Failed::permanent)?;
         }
@@ -175,7 +188,8 @@ impl UpstreamClient {
             .map_err(|_| Failed::permanent(UpstreamError::Timeout))?
             .expect("the semaphore is never closed");
 
-        let attempt_deadline = deadline.min(Instant::now() + self.inner.policy.timeout);
+        let policy_deadline = Instant::now() + self.inner.policy.timeout;
+        let attempt_deadline = deadline.min(policy_deadline);
         let result = timeout_at(attempt_deadline, async {
             let response = self.inner.http.execute(request).await?;
             let status = response.status();
@@ -191,13 +205,30 @@ impl UpstreamClient {
         })
         .await;
         let response = match result {
-            Err(_elapsed) => return Err(Failed::transient(UpstreamError::Timeout)),
-            Ok(Err(error)) if error.is_timeout() => {
+            Ok(Ok(response)) => response,
+            Err(_elapsed) => {
+                // Only the source's own timeout says it is slow. When the
+                // caller's deadline came first, the upstream might have been fine.
+                if policy_deadline <= deadline {
+                    permit.failure();
+                }
                 return Err(Failed::transient(UpstreamError::Timeout));
             }
-            Ok(Err(error)) => return Err(Failed::transient(UpstreamError::Transport(error))),
-            Ok(Ok(response)) => response,
+            Ok(Err(error)) => {
+                permit.failure();
+                let error = if error.is_timeout() {
+                    UpstreamError::Timeout
+                } else {
+                    UpstreamError::Transport(error)
+                };
+                return Err(Failed::transient(error));
+            }
         };
+        if response.status.is_server_error() {
+            permit.failure();
+        } else if response.status != StatusCode::TOO_MANY_REQUESTS {
+            permit.success();
+        }
         response.check_upstream_status()
     }
 }

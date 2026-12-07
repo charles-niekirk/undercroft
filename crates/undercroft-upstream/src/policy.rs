@@ -31,6 +31,8 @@ pub struct SourcePolicy {
     pub rate_limit: Option<RateLimit>,
     /// The most requests in flight to this source at once.
     pub max_concurrency: usize,
+    /// When to stop calling a failing upstream for a while.
+    pub breaker: BreakerPolicy,
 }
 
 impl Default for SourcePolicy {
@@ -41,6 +43,26 @@ impl Default for SourcePolicy {
             retry: RetryPolicy::default(),
             rate_limit: None,
             max_concurrency: 8,
+            breaker: BreakerPolicy::default(),
+        }
+    }
+}
+
+/// When the circuit breaker opens, and for how long.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BreakerPolicy {
+    /// Consecutive failed attempts (timeouts, transport errors, 5xx) that open
+    /// the breaker. Zero is treated as one.
+    pub failure_threshold: u32,
+    /// How long it stays open before letting a probe through.
+    pub open_for: Duration,
+}
+
+impl Default for BreakerPolicy {
+    fn default() -> Self {
+        Self {
+            failure_threshold: 5,
+            open_for: Duration::from_secs(30),
         }
     }
 }

@@ -45,6 +45,11 @@ pub enum UpstreamError {
     #[error("could not decode the upstream response")]
     Decode(#[source] Box<dyn StdError + Send + Sync>),
 
+    /// The source's circuit breaker is open after repeated failures, so the
+    /// request was not sent.
+    #[error("the circuit breaker is open after repeated upstream failures")]
+    CircuitOpen,
+
     /// The request could not be built, e.g. an invalid URL or header.
     #[error("invalid upstream request")]
     InvalidRequest(#[source] reqwest::Error),
@@ -63,6 +68,7 @@ impl UpstreamError {
             Self::Timeout => UnavailableReason::Timeout,
             Self::RateLimited { .. } => UnavailableReason::RateLimited,
             Self::Status { .. }
+            | Self::CircuitOpen
             | Self::Transport(_)
             | Self::Decode(_)
             | Self::InvalidRequest(_) => UnavailableReason::UpstreamError,
@@ -94,6 +100,7 @@ mod tests {
                 },
                 UnavailableReason::UpstreamError,
             ),
+            (UpstreamError::CircuitOpen, UnavailableReason::UpstreamError),
             (
                 UpstreamError::decode("bad json"),
                 UnavailableReason::UpstreamError,

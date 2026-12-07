@@ -5,8 +5,8 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use undercroft_core::{SourceId, UnavailableReason};
 use undercroft_upstream::{
-    Instant, RateLimit, RetryPolicy, SourcePolicy, StatusCode, USER_AGENT, UpstreamClient,
-    UpstreamError,
+    BreakerPolicy, BreakerState, Instant, RateLimit, RetryPolicy, SourcePolicy, StatusCode,
+    USER_AGENT, UpstreamClient, UpstreamError,
 };
 use wiremock::matchers::{header, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -264,6 +264,10 @@ async fn retries_never_run_past_the_deadline() {
             base_backoff: Duration::from_millis(50),
             max_backoff: Duration::from_millis(100),
         },
+        breaker: BreakerPolicy {
+            failure_threshold: u32::MAX,
+            ..BreakerPolicy::default()
+        },
         ..policy()
     };
 
@@ -417,4 +421,133 @@ async fn the_concurrency_limit_queues_requests_within_the_deadline() {
     // The second waited for the first's slot, then ran out of deadline.
     assert!(matches!(second, Err(UpstreamError::Timeout)), "{second:?}");
     assert_eq!(server.received_requests().await.unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn the_breaker_opens_fails_fast_then_recovers_through_a_probe() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(503))
+        .up_to_n_times(2)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200))
+        .mount(&server)
+        .await;
+    let client = client(SourcePolicy {
+        breaker: BreakerPolicy {
+            failure_threshold: 2,
+            open_for: Duration::from_millis(200),
+        },
+        ..policy()
+    });
+    let send = || client.get(server.uri()).send(in_secs(5));
+
+    for _ in 0..2 {
+        let error = send().await.unwrap_err();
+        assert!(matches!(error, UpstreamError::Status { .. }), "{error:?}");
+    }
+    assert_eq!(client.breaker_state(), BreakerState::Open);
+
+    // Open: fails without touching the upstream.
+    let error = send().await.unwrap_err();
+    assert!(matches!(error, UpstreamError::CircuitOpen), "{error:?}");
+    assert_eq!(error.unavailable_reason(), UnavailableReason::UpstreamError);
+    assert_eq!(server.received_requests().await.unwrap().len(), 2);
+
+    tokio::time::sleep(Duration::from_millis(250)).await;
+    assert_eq!(client.breaker_state(), BreakerState::HalfOpen);
+    send().await.unwrap();
+    assert_eq!(client.breaker_state(), BreakerState::Closed);
+}
+
+#[tokio::test]
+async fn an_open_breaker_stops_retries() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(503))
+        .expect(2)
+        .mount(&server)
+        .await;
+    let client = client(SourcePolicy {
+        breaker: BreakerPolicy {
+            failure_threshold: 2,
+            open_for: Duration::from_secs(60),
+        },
+        ..retrying(5)
+    });
+
+    let error = client.get(server.uri()).send(in_secs(5)).await.unwrap_err();
+
+    assert!(matches!(error, UpstreamError::CircuitOpen), "{error:?}");
+}
+
+#[tokio::test]
+async fn client_errors_do_not_trip_the_breaker() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(404))
+        .mount(&server)
+        .await;
+    let client = client(SourcePolicy {
+        breaker: BreakerPolicy {
+            failure_threshold: 1,
+            open_for: Duration::from_secs(60),
+        },
+        ..policy()
+    });
+
+    for _ in 0..3 {
+        client.get(server.uri()).send(in_secs(5)).await.unwrap();
+    }
+    assert_eq!(client.breaker_state(), BreakerState::Closed);
+}
+
+#[tokio::test]
+async fn a_timeout_from_the_callers_deadline_does_not_trip_the_breaker() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).set_delay(Duration::from_secs(2)))
+        .mount(&server)
+        .await;
+    let client = client(SourcePolicy {
+        timeout: Duration::from_secs(30),
+        breaker: BreakerPolicy {
+            failure_threshold: 1,
+            open_for: Duration::from_secs(60),
+        },
+        ..policy()
+    });
+
+    let error = client
+        .get(server.uri())
+        .send(Instant::now() + Duration::from_millis(100))
+        .await
+        .unwrap_err();
+
+    assert!(matches!(error, UpstreamError::Timeout), "{error:?}");
+    assert_eq!(client.breaker_state(), BreakerState::Closed);
+}
+
+#[tokio::test]
+async fn a_timeout_from_the_policy_trips_the_breaker() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).set_delay(Duration::from_secs(2)))
+        .mount(&server)
+        .await;
+    let client = client(SourcePolicy {
+        timeout: Duration::from_millis(100),
+        breaker: BreakerPolicy {
+            failure_threshold: 1,
+            open_for: Duration::from_secs(60),
+        },
+        ..policy()
+    });
+
+    let error = client.get(server.uri()).send(in_secs(5)).await.unwrap_err();
+
+    assert!(matches!(error, UpstreamError::Timeout), "{error:?}");
+    assert_eq!(client.breaker_state(), BreakerState::Open);
 }
