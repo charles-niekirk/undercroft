@@ -174,7 +174,7 @@ The default licence is the
   - **A `/floods` item** carries `floodAreaID` and a nested `floodArea.notation`
     (the same code), `severityLevel` (an integer), `message`, `isTidal` and three
     times (`timeRaised`, `timeSeverityChanged`, `timeMessageChanged`) in UK local
-    time with no offset. A `/floodAreas` item has `notation`, `label`, `lat`,
+    time with no offset (Undercroft converts them to RFC 3339 in UTC). A `/floodAreas` item has `notation`, `label`, `lat`,
     `long`, `riverOrSea` and `polygon`, but no severity.
   - **Bad parameters** (`lat=abc`) answer `400`. A point in Cardiff still
     answers `200`, so jurisdiction is Undercroft's job.

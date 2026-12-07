@@ -37,7 +37,8 @@ impl EaClient {
             // No limit is published. A report is two list requests, then up
             // to a few boundaries, so keep a small share of the connections.
             max_concurrency: 6,
-            // One attempt; the source's own deadline still wins.
+            // One attempt may take 3 s, and the default policy retries a failed
+            // `GET` twice; the caller's deadline still wins over all of it.
             timeout: Duration::from_secs(3),
             ..SourcePolicy::default()
         };

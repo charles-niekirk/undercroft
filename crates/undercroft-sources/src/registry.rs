@@ -3,7 +3,7 @@
 use undercroft_engine::EngineBuilder;
 use undercroft_upstream::BuildError;
 
-use crate::{SourcesConfig, flood_live};
+use crate::SourcesConfig;
 
 /// A source could not be set up.
 #[derive(Debug, thiserror::Error)]
@@ -31,7 +31,7 @@ pub fn register(
     // 2.2 planning constraints
 
     // 2.3 live flood warnings
-    let builder = builder.source(flood_live::FloodLive::new(config)?);
+    let builder = builder.source(crate::flood_live::FloodLive::new(config)?);
 
     // 2.4 flood risk
 
