@@ -1,0 +1,168 @@
+---
+source: crates/undercroft-core/tests/contract.rs
+expression: example_report()
+---
+{
+  "query": {
+    "postcode": "BA1 1LN"
+  },
+  "generated_at": "2026-12-07T09:30:02Z",
+  "precision": "POSTCODE_CENTROID_ONLY",
+  "coordinates": {
+    "wgs84": {
+      "latitude": 51.3811,
+      "longitude": -2.3598
+    },
+    "bng": {
+      "easting": 374960.0,
+      "northing": 164800.0
+    }
+  },
+  "jurisdiction": {
+    "country": "ENGLAND",
+    "unsupported_sources": []
+  },
+  "summary": {
+    "red": 0,
+    "amber": 2,
+    "info": 1,
+    "clear": 1,
+    "unavailable": 1
+  },
+  "cards": [
+    {
+      "category": "RENOVATION_RESTRICTIONS",
+      "severity": "AMBER",
+      "title": "Conservation area",
+      "summary": "This postcode's centre is inside the Bath conservation area.",
+      "caveats": [],
+      "provenance": {
+        "source_id": "PLANNING_DATA",
+        "source_dataset": "conservation-area",
+        "source_url": "https://www.planning.data.gov.uk/entity/44000001",
+        "licence": "OGL-UK-3.0",
+        "match_type": "CONTAINED_IN_POLYGON",
+        "retrieved_at": "2026-12-07T09:30:00Z",
+        "data_as_of": "2024-03-12",
+        "cached": false,
+        "stale": false
+      },
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              -2.365,
+              51.378
+            ],
+            [
+              -2.352,
+              51.378
+            ],
+            [
+              -2.352,
+              51.386
+            ],
+            [
+              -2.365,
+              51.386
+            ],
+            [
+              -2.365,
+              51.378
+            ]
+          ]
+        ],
+        "type": "Polygon"
+      }
+    },
+    {
+      "category": "RENOVATION_RESTRICTIONS",
+      "severity": "AMBER",
+      "title": "Listed building nearby",
+      "summary": "A Grade II listed building is 25 m from this postcode's centre.",
+      "caveats": [],
+      "provenance": {
+        "source_id": "PLANNING_DATA",
+        "source_dataset": "listed-building",
+        "source_url": "https://www.planning.data.gov.uk/entity/31400001",
+        "licence": "OGL-UK-3.0",
+        "match_type": "PROXIMITY_METRES",
+        "distance_metres": 24.6,
+        "retrieved_at": "2026-12-07T09:30:00Z",
+        "cached": true,
+        "stale": false
+      }
+    },
+    {
+      "category": "NEIGHBOURHOOD",
+      "severity": "INFO",
+      "title": "Crime",
+      "summary": "118 crimes were recorded near this postcode in the 12 months to October 2026.",
+      "caveats": [],
+      "provenance": {
+        "source_id": "POLICE_UK",
+        "source_dataset": "street-level crime",
+        "source_url": "https://data.police.uk/data/",
+        "licence": "OGL-UK-3.0",
+        "match_type": "AREA_STATISTIC",
+        "retrieved_at": "2026-12-07T09:30:00Z",
+        "data_as_of": "2026-10-01",
+        "cached": true,
+        "stale": true
+      },
+      "details": {
+        "by_category": {
+          "anti-social-behaviour": 41,
+          "other-theft": 54,
+          "shoplifting": 23
+        },
+        "total": 118
+      }
+    },
+    {
+      "category": "FLOOD_RISK",
+      "severity": "CLEAR",
+      "title": "Flood zone",
+      "summary": "This postcode's centre is in Flood Zone 1, at low risk from rivers and the sea.",
+      "caveats": [
+        "None recorded in national open data; verify with the local council.",
+        "Not suitable for identifying whether an individual property will flood."
+      ],
+      "provenance": {
+        "source_id": "EA_FLOOD_RISK",
+        "source_dataset": "Flood Zones 2 and 3 (Rivers and Sea)",
+        "source_url": "https://environment.data.gov.uk/dataset/04532375-a198-476e-985e-0579a0a11b47",
+        "licence": "OGL-UK-3.0",
+        "match_type": "CONTAINED_IN_POLYGON",
+        "retrieved_at": "2026-12-07T09:30:00Z",
+        "cached": false,
+        "stale": false
+      }
+    },
+    {
+      "category": "RUNNING_COSTS",
+      "severity": "UNAVAILABLE",
+      "unavailable_reason": "NOT_CONFIGURED",
+      "title": "Energy performance",
+      "summary": "This service is not set up to read the EPC register.",
+      "caveats": [],
+      "provenance": {
+        "source_id": "EPC",
+        "source_dataset": "domestic energy performance certificates",
+        "source_url": "https://get-energy-performance-data.communities.gov.uk/",
+        "licence": "OGL-UK-3.0",
+        "cached": false,
+        "stale": false
+      }
+    }
+  ],
+  "attributions": [
+    {
+      "text": "Contains public sector information licensed under the Open Government Licence v3.0.",
+      "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
+    },
+    {
+      "text": "Contains OS data © Crown copyright and database right 2026."
+    }
+  ]
+}
