@@ -51,7 +51,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
     for later `sqlx::test`s.
   - Dependabot (cargo and github-actions), issue templates (bug, data-source issue),
     and a PR template matching the body format in CLAUDE.md.
-- [ ] **0.4 Local dev stack and container** ∥ — `chore/0.4-dev-stack`
+- [x] **0.4 Local dev stack and container** ∥ — `chore/0.4-dev-stack`
   - Depends on: 0.2
   - Model: **Sonnet 5.5** (boilerplate)
   - `docker-compose.yml`:
