@@ -188,7 +188,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
       eastings/northings in Irish Grid rather than BNG, leave `Coordinates.bng` empty.
     - Channel Islands and Isle of Man postcodes (GY, JE, IM) aren't in `Country`.
       Answer them with a clear 422 "not supported".
-- [ ] **2.2 Planning constraints** ∥ — `feat/2.2-planning-constraints`
+- [x] **2.2 Planning constraints** ∥ — `feat/2.2-planning-constraints`
   - Depends on: 2.1, 1.6, 1.4
   - Model: **Opus 5.5** (two query shapes, buffer geometry, the richest classifier)
   - Two planning.data.gov.uk queries, run in parallel and both England-only:
