@@ -22,10 +22,15 @@
 //! | 32 ([`DEFAULT_VERTICES`]) | 0.48 % | 0.14 m | 1.2 m |
 //! | 64 | 0.12 % | 0.04 m | 0.3 m |
 //!
-//! The polygon is never larger than the circle, so a feature the buffer returns
-//! really is within `radius`. To be sure of *not missing* anything inside the
-//! circle, query with [`covering_radius_metres`] and then apply the exact
-//! threshold to the geodesic distance from [`crate::measure`].
+//! WKT output is rounded to 6 decimal places (see [`crate::convert`]), which
+//! moves each vertex by up to about 0.07 m, in either direction. So the WKT
+//! polygon is inscribed only to within that, and can be a few centimetres
+//! *outside* the circle in places as well as inside.
+//!
+//! To be sure of *not missing* anything inside the circle, query with
+//! [`covering_radius_metres`] (which allows for both the polygon's shortfall and
+//! the WKT rounding) and then apply the exact threshold to the geodesic distance
+//! from [`crate::measure`].
 
 use geo::{Destination, Geodesic, LineString, Point, Polygon};
 
@@ -97,13 +102,19 @@ pub fn max_radius_error_fraction(vertices: usize) -> f64 {
     1.0 - (std::f64::consts::PI / n).cos()
 }
 
-/// The radius to buffer with so that the polygon *contains* the whole circle of
-/// `radius_metres`: `radius / cos(π / vertices)`.
+/// Extra radius added by [`covering_radius_metres`] for the 6-decimal rounding
+/// of WKT output. Rounding moves a vertex by at most 0.5e-6° in each axis, which
+/// is under 0.07 m at UK latitudes; this is a little more than that.
+pub const WKT_ROUNDING_MARGIN_METRES: f64 = 0.1;
+
+/// The radius to buffer with so that the polygon, **as written by
+/// [`circle_buffer_wkt`]**, contains the whole circle of `radius_metres`:
+/// `radius / cos(π / vertices) + `[`WKT_ROUNDING_MARGIN_METRES`].
 #[must_use]
 pub fn covering_radius_metres(radius_metres: f64, vertices: usize) -> f64 {
     #[allow(clippy::cast_precision_loss)]
     let n = vertices as f64;
-    radius_metres / (std::f64::consts::PI / n).cos()
+    radius_metres / (std::f64::consts::PI / n).cos() + WKT_ROUNDING_MARGIN_METRES
 }
 
 #[cfg(test)]
@@ -159,12 +170,12 @@ mod tests {
     fn covering_radius_contains_the_whole_circle() {
         let n = 32;
         let radius = covering_radius_metres(30.0, n);
-        assert!(radius > 30.0 && radius < 30.2);
+        assert!(radius > 30.0 && radius < 30.3);
         let poly = circle_buffer(bath(), radius, n).unwrap();
-        // The tightest point of the buffer is still 30 m out.
+        // The tightest point of the buffer is still at least 30 m out.
         let ring = &poly.exterior().0;
         let mid = Point::new(ring[0].x.midpoint(ring[1].x), ring[0].y.midpoint(ring[1].y));
-        assert!((geodesic_distance_metres(bath(), mid) - 30.0).abs() < 0.01);
+        assert!(geodesic_distance_metres(bath(), mid) >= 30.0);
     }
 
     #[test]
@@ -198,7 +209,47 @@ mod tests {
         ));
     }
 
+    #[test]
+    fn covering_buffer_written_as_wkt_misses_nothing_inside_the_radius() {
+        // The regression: 6-decimal rounding pulled the edges inward, so a
+        // point 1 mm inside the radius could fall outside the WKT polygon.
+        for lat in [50.0, 51.3811, 53.5, 55.9, 58.0] {
+            let centre = Point::new(-2.3592, lat);
+            for n in [8, 16, DEFAULT_VERTICES, 64] {
+                let wkt = circle_buffer_wkt(centre, covering_radius_metres(30.0, n), n).unwrap();
+                let poly = parse_wkt(&wkt).unwrap();
+                for step in 0..720 {
+                    let bearing = f64::from(step) * 0.5;
+                    for d in [29.95, 29.99, 29.999] {
+                        let p = Geodesic.destination(centre, bearing, d);
+                        assert!(
+                            contains_point(&poly, p),
+                            "lat {lat} n {n} bearing {bearing} d {d}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
     proptest! {
+        /// A point just inside any radius is inside the covering buffer, after a
+        /// round trip through WKT.
+        #[test]
+        fn covering_buffer_wkt_round_trip_contains_the_circle(
+            lon in -8.0f64..2.0,
+            lat in 49.5f64..60.5,
+            radius in 5.0f64..500.0,
+            vertices in MIN_VERTICES..=64usize,
+            bearing in 0.0f64..360.0,
+        ) {
+            let centre = Point::new(lon, lat);
+            let wkt = circle_buffer_wkt(centre, covering_radius_metres(radius, vertices), vertices).unwrap();
+            let poly = parse_wkt(&wkt).unwrap();
+            let p = Geodesic.destination(centre, bearing, radius - 0.001);
+            prop_assert!(contains_point(&poly, p));
+        }
+
         /// Inside the inscribed radius is contained; beyond the radius is not.
         #[test]
         fn containment_agrees_with_geodesic_distance(
