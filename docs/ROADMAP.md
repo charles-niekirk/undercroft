@@ -208,7 +208,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
       building within 30 m, or brownfield land within 250 m.
     - CLEAR, with the caveat, when nothing matches.
   - Simplified GeoJSON on each card. 7-day TTL.
-- [ ] **2.3 Live flood warnings** ∥ — `feat/2.3-flood-live`
+- [x] **2.3 Live flood warnings** ∥ — `feat/2.3-flood-live`
   - Depends on: 2.1, 1.6, 1.4
   - Model: **Sonnet 5.5** (simple endpoints plus a containment check)
   - EA flood-monitoring, England only:
