@@ -38,7 +38,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
   - Empty library crates from the crate map in CLAUDE.md, plus `xtask`.
   - `apps/undercroft` with clap subcommands. `serve` starts a minimal axum server
     whose `GET /healthz` returns `200 ok`; `ingest` is a stub.
-- [ ] **0.3 CI** ∥ — `ci/0.3-ci`
+- [x] **0.3 CI** ∥ — `ci/0.3-ci`
   - Depends on: 0.2
   - GitHub Actions on `ubuntu-latest`: `fmt --check`, clippy `-D warnings`, `test`,
     and `cargo deny --locked check`, using `Swatinem/rust-cache`.
