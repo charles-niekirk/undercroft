@@ -26,6 +26,7 @@ pub use registry::{SourcesError, register};
 pub mod postcodes;
 
 // 2.2 planning constraints
+pub mod planning;
 
 // 2.3 live flood warnings
 
