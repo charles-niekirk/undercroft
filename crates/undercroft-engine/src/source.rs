@@ -31,8 +31,11 @@ use crate::ReportContext;
 /// - build `UNAVAILABLE` cards for timeouts, upstream errors, panics or unmet
 ///   requirements: it returns a [`SourceError`] (usually with `?`) and the
 ///   engine turns it into its [`stand_in`](Self::stand_in) card;
-/// - set freshness: the engine restamps every card with how its data was
-///   retrieved ([`Retrieval`]).
+/// - set freshness: when the source reads through [`Fetcher::cached`] (or
+///   reports a retrieval with [`Fetcher::record`]), the engine restamps every
+///   card with how its data was retrieved ([`Retrieval`]). A source that does
+///   neither, such as one reading a bulk dataset it does not record, keeps
+///   the provenance it built.
 ///
 /// A source is constructed once at startup, with its
 /// [`UpstreamClient`](undercroft_upstream::UpstreamClient) and any key, and
@@ -125,8 +128,12 @@ pub trait Source: Send + Sync + 'static {
     /// without HTTP. A source that answered with nothing adverse returns a
     /// `CLEAR` card, never an empty list.
     ///
-    /// Build each card's [`Provenance`] with [`Retrieval::provenance`]. The
-    /// engine restamps the retrieval time and freshness anyway.
+    /// Build each card's [`Provenance`] with [`Retrieval::provenance`].
+    /// `retrieval` covers every [`Fetcher::cached`] fetch and
+    /// [`Fetcher::record`] call the source made, and the engine restamps the
+    /// cards' retrieval time and freshness from it. If the source made none,
+    /// `retrieval` just says "fetched live, now", and the cards' provenance
+    /// is kept exactly as built here.
     fn classify(
         &self,
         ctx: &ReportContext,
@@ -475,7 +482,15 @@ impl Fetcher {
         Ok(cached.value)
     }
 
-    fn record(&self, retrieval: Retrieval) {
+    /// Records a retrieval made without [`cached`](Self::cached), e.g. a
+    /// read of a bulk dataset loaded into `PostGIS`: when it was loaded
+    /// (`retrieved_at`), the release's own date (`data_as_of`) and its
+    /// freshness. The engine then stamps the source's cards with it, merged
+    /// with any cached fetches, as for those.
+    ///
+    /// A source that neither reads through the cache nor records a retrieval
+    /// keeps the provenance its `classify` built, unchanged.
+    pub fn record(&self, retrieval: Retrieval) {
         let mut slot = self
             .retrieval
             .lock()
@@ -486,13 +501,13 @@ impl Fetcher {
         });
     }
 
-    /// The account of every cached fetch so far, or a live fetch now if there
-    /// were none.
-    pub(crate) fn retrieval(&self) -> Retrieval {
-        self.retrieval
+    /// The account of every cached fetch and recorded retrieval so far;
+    /// `None` if there were none.
+    pub(crate) fn recorded(&self) -> Option<Retrieval> {
+        *self
+            .retrieval
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .unwrap_or_else(Retrieval::live_now)
     }
 }
 
@@ -518,8 +533,14 @@ impl<S: Source> DynSource for S {
     ) -> BoxFuture<'a, Result<Vec<CatchCard>, SourceError>> {
         Box::pin(async move {
             let payload = self.fetch(ctx, fx).await?;
-            let retrieval = fx.retrieval();
+            let recorded = fx.recorded();
+            let retrieval = recorded.unwrap_or_else(Retrieval::live_now);
             let cards = self.classify(ctx, payload, &retrieval);
+            // Without a recorded retrieval there is nothing to stamp: the
+            // source built its own provenance (e.g. from a bulk dataset).
+            let Some(retrieval) = recorded else {
+                return Ok(cards);
+            };
             Ok(cards
                 .into_iter()
                 .map(|card| {

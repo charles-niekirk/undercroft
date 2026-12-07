@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
+use time::macros::{date, datetime};
 use tokio::sync::Notify;
 use undercroft_cache::{Cache, Fetched};
 use undercroft_core::{
@@ -126,6 +127,9 @@ enum Behaviour {
     /// hangs until the deadline it was given, then times out, as
     /// `UpstreamClient` does.
     AnswerThenHang(Vec<Answer>),
+    /// Answers without the cache, like a read of a bulk dataset, recording
+    /// this retrieval if there is one.
+    Bulk(Vec<Answer>, Option<Retrieval>),
     PanicInFetch,
     PanicInClassify,
     /// Answers with no cards at all.
@@ -264,6 +268,12 @@ impl Source for Fake {
                 tokio::time::sleep(*duration).await;
                 probe.completed.store(true, Ordering::SeqCst);
                 Ok(vec![answer(&self.stand_in_id(), Rating::Info)])
+            }
+            Behaviour::Bulk(answers, retrieval) => {
+                if let Some(retrieval) = retrieval {
+                    fx.record(*retrieval);
+                }
+                Ok(answers.clone())
             }
             Behaviour::Fail(error) => Err(error().into()),
             Behaviour::PanicInFetch => panic!("fake source panicked in fetch"),
@@ -718,6 +728,44 @@ async fn the_engine_stamps_stale_data_after_an_upstream_failure() {
     let provenance = stale.provenance().unwrap();
     assert_eq!(provenance.freshness, Freshness::Stale);
     assert_eq!(provenance.retrieved_at, live.retrieved_at);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_source_that_records_nothing_keeps_its_own_provenance() {
+    let radon = Fake::new(
+        SourceId::Radon,
+        Behaviour::Bulk(vec![answer("radon.potential", Rating::Amber)], None),
+    );
+    let engine = engine([radon]);
+
+    let (report, _) = timed_report(&engine, context(Country::England)).await;
+
+    // The fake's classify set these; nothing overwrote them with "live, now".
+    let provenance = card(&report, "radon.potential").provenance().unwrap();
+    assert_eq!(provenance.retrieved_at, OffsetDateTime::UNIX_EPOCH);
+    assert_eq!(provenance.freshness, Freshness::Live);
+    assert_eq!(provenance.data_as_of, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_recorded_retrieval_is_stamped_on_the_cards() {
+    let loaded = Retrieval {
+        retrieved_at: datetime!(2026-11-02 03:00 UTC),
+        freshness: Freshness::Cached,
+        data_as_of: Some(date!(2026 - 10 - 01)),
+    };
+    let radon = Fake::new(
+        SourceId::Radon,
+        Behaviour::Bulk(vec![answer("radon.potential", Rating::Amber)], Some(loaded)),
+    );
+    let engine = engine([radon]);
+
+    let (report, _) = timed_report(&engine, context(Country::England)).await;
+
+    let provenance = card(&report, "radon.potential").provenance().unwrap();
+    assert_eq!(provenance.retrieved_at, loaded.retrieved_at);
+    assert_eq!(provenance.freshness, Freshness::Cached);
+    assert_eq!(provenance.data_as_of, loaded.data_as_of);
 }
 
 #[tokio::test(start_paused = true)]

@@ -123,8 +123,9 @@ Each upstream source lives in `crates/undercroft-sources/src/<source>/` and cont
 - `classify.rs`: pure functions from model to `Vec<CatchCard>`, unit-tested heavily
 - `mod.rs`: the `undercroft_engine::Source` implementation (id, jurisdictions,
   requirements, TTL, timeout, stand-in card, attributions, `fetch`, `classify`).
-  `fetch` reads through the `Fetcher` it is given and returns a `SourceError` on
-  failure; the engine, not the source, builds `UNAVAILABLE` cards and sets freshness.
+  `fetch` reads through the `Fetcher` it is given (`cached`, or `record` for data
+  read from PostGIS) and returns a `SourceError` on failure; the engine, not the
+  source, builds `UNAVAILABLE` cards and stamps freshness from what was recorded.
 
 Register the source in the source registry. Parallel PRs will each add a line there,
 so expect trivial rebase conflicts and resolve them by keeping both lines.
