@@ -68,6 +68,7 @@ later PRs.
 
 ```bash
 docker compose up -d                       # PostGIS (from PR 0.4)
+cargo run -p undercroft -- migrate         # apply migrations/ to UNDERCROFT_DATABASE_URL
 cargo build --workspace
 cargo run -p undercroft -- serve           # API on :8080
 cargo run -p undercroft -- ingest <name>   # bulk dataset loaders (from PR 3.1)
