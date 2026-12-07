@@ -319,3 +319,46 @@ async fn purge_job_runs_on_start(pool: PgPool) {
 
     assert_eq!(keys(&pool).await, ["fresh", "stale"]);
 }
+
+/// A pool whose server accepts connections and never answers, like a hung
+/// Postgres.
+fn hung_pool() -> PgPool {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        let mut held = Vec::new();
+        for stream in listener.incoming() {
+            held.push(stream);
+        }
+    });
+    sqlx::postgres::PgPoolOptions::new()
+        .acquire_timeout(Duration::from_secs(30))
+        .connect_lazy(&format!("postgres://u:p@127.0.0.1:{port}/db"))
+        .unwrap()
+}
+
+#[tokio::test]
+async fn hung_l2_degrades_to_l1_within_the_timeout() {
+    let cache = Cache::builder()
+        .postgres(hung_pool())
+        .l2_timeout(Duration::from_millis(100))
+        .build();
+    let fetches = Counter::default();
+
+    let started = std::time::Instant::now();
+    let live = cache
+        .get_or_fetch(SOURCE, "k", DAY, fetches.ok(1))
+        .await
+        .unwrap();
+    let cached = cache
+        .get_or_fetch(SOURCE, "k", DAY, fetches.ok(2))
+        .await
+        .unwrap();
+    let elapsed = started.elapsed();
+
+    assert_eq!(live.freshness, Freshness::Live);
+    assert_eq!(cached.freshness, Freshness::Cached);
+    assert_eq!(fetches.get(), 1);
+    // One timed-out read and one timed-out write, not a 30 s acquire wait.
+    assert!(elapsed < Duration::from_secs(2), "took {elapsed:?}");
+}

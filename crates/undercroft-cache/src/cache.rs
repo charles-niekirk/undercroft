@@ -27,6 +27,11 @@ use crate::{
 /// The default number of entries the in-process L1 holds.
 pub const DEFAULT_L1_CAPACITY: u64 = 10_000;
 
+/// How long an L2 read or write may take before it is abandoned (a read
+/// becomes a miss). Well inside a report's deadline, so a hung database or an
+/// exhausted pool degrades the cache to L1 instead of timing out every source.
+pub const DEFAULT_L2_TIMEOUT: Duration = Duration::from_millis(250);
+
 /// A successful upstream fetch: the decoded payload and the data's own date.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Fetched<T> {
@@ -255,6 +260,7 @@ impl<T, E> Drop for Waiter<'_, T, E> {
 pub(crate) struct Inner {
     l1: moka::future::Cache<Key, Arc<Entry>>,
     l2: Option<PgPool>,
+    l2_timeout: Duration,
     policy: Policy,
     inflight: Mutex<HashMap<Key, Box<dyn Slot>>>,
     next_flight: AtomicU64,
@@ -291,11 +297,16 @@ impl Inner {
     }
 
     /// The L2 entry for `key`, with the current ceiling applied, if it can
-    /// still be served. An L2 failure is logged and treated as a miss.
+    /// still be served. An L2 failure or timeout is logged and treated as a
+    /// miss.
     async fn l2_get(&self, key: &Key) -> Option<Arc<Entry>> {
         let pool = self.l2.as_ref()?;
         let now = OffsetDateTime::now_utc();
-        match l2::get(pool, key, now).await {
+        let Ok(read) = tokio::time::timeout(self.l2_timeout, l2::get(pool, key, now)).await else {
+            tracing::warn!(source = %key.source, key = %key.key, timeout = ?self.l2_timeout, "L2 cache read timed out");
+            return None;
+        };
+        match read {
             Ok(entry) => entry
                 .map(|mut entry| {
                     entry.timing = self.policy.clamp(key.source, entry.timing);
@@ -310,13 +321,20 @@ impl Inner {
         }
     }
 
-    /// Writes `entry` to L2. A failure is logged: the entry is still served
-    /// and kept in L1.
+    /// Writes `entry` to L2, within the L2 timeout. A failure is logged: the
+    /// entry is still served and kept in L1.
     async fn l2_put(&self, key: &Key, entry: &Entry) {
-        if let Some(pool) = &self.l2
-            && let Err(err) = l2::put(pool, key, entry).await
-        {
-            tracing::warn!(source = %key.source, key = %key.key, error = %err, "L2 cache write failed");
+        let Some(pool) = &self.l2 else {
+            return;
+        };
+        match tokio::time::timeout(self.l2_timeout, l2::put(pool, key, entry)).await {
+            Ok(Ok(())) => {}
+            Ok(Err(err)) => {
+                tracing::warn!(source = %key.source, key = %key.key, error = %err, "L2 cache write failed");
+            }
+            Err(_) => {
+                tracing::warn!(source = %key.source, key = %key.key, timeout = ?self.l2_timeout, "L2 cache write timed out");
+            }
         }
     }
 
@@ -349,6 +367,7 @@ pub struct CacheBuilder {
     l1_capacity: Option<u64>,
     policy: Policy,
     l2: Option<PgPool>,
+    l2_timeout: Option<Duration>,
 }
 
 impl CacheBuilder {
@@ -384,6 +403,14 @@ impl CacheBuilder {
         self
     }
 
+    /// How long an L2 read or write may take before it is abandoned. Default
+    /// [`DEFAULT_L2_TIMEOUT`].
+    #[must_use]
+    pub fn l2_timeout(mut self, timeout: Duration) -> Self {
+        self.l2_timeout = Some(timeout);
+        self
+    }
+
     pub fn build(self) -> Cache {
         let l1 = moka::future::Cache::builder()
             .max_capacity(self.l1_capacity.unwrap_or(DEFAULT_L1_CAPACITY))
@@ -393,6 +420,7 @@ impl CacheBuilder {
             inner: Arc::new(Inner {
                 l1,
                 l2: self.l2,
+                l2_timeout: self.l2_timeout.unwrap_or(DEFAULT_L2_TIMEOUT),
                 policy: self.policy,
                 inflight: Mutex::default(),
                 next_flight: AtomicU64::new(0),
@@ -461,7 +489,7 @@ impl Cache {
     ///   returned.
     ///
     /// An L2 failure never fails the call: it is logged, and the cache carries
-    /// on with L1 alone.
+    /// on with L1 alone. Each L2 read and write is bounded by the L2 timeout.
     ///
     /// A key must always hold the same payload type `T`; an entry that no
     /// longer decodes as `T` is treated as a miss. Live values are returned as
