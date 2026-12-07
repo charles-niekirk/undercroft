@@ -147,6 +147,22 @@ impl Source for FloodRisk {
             Self::read::<BandMatch>(fx, &self.surface_water, point),
         )
         .await;
+        // The engine logs only a source that fails outright, so say which
+        // collection failed here, where the others' cards still go out.
+        for (collection, result) in [
+            (FLOOD_ZONES.id, zones.as_ref().err()),
+            (ROFRS.id, rivers_and_sea.as_ref().err()),
+            (ROFSW.id, surface_water.as_ref().err()),
+        ] {
+            if let Some(err) = result {
+                tracing::warn!(
+                    source = %SourceId::EaFloodRisk,
+                    collection,
+                    error = %err,
+                    "flood risk collection failed",
+                );
+            }
+        }
         // Nothing answered: let the engine show its stand-in with the reason.
         if let (Err(err), Err(_), Err(_)) = (&zones, &rivers_and_sea, &surface_water) {
             return Err(err.clone());
