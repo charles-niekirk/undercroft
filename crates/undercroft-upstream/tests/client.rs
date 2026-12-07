@@ -5,7 +5,8 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use undercroft_core::{SourceId, UnavailableReason};
 use undercroft_upstream::{
-    Instant, RetryPolicy, SourcePolicy, StatusCode, USER_AGENT, UpstreamClient, UpstreamError,
+    Instant, RateLimit, RetryPolicy, SourcePolicy, StatusCode, USER_AGENT, UpstreamClient,
+    UpstreamError,
 };
 use wiremock::matchers::{header, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -15,6 +16,7 @@ fn policy() -> SourcePolicy {
         connect_timeout: Duration::from_millis(500),
         timeout: Duration::from_millis(500),
         retry: RetryPolicy::NONE,
+        ..SourcePolicy::default()
     }
 }
 
@@ -365,4 +367,54 @@ async fn a_429_that_asks_for_longer_than_the_deadline_fails_at_once() {
     );
     assert_eq!(error.unavailable_reason(), UnavailableReason::RateLimited);
     assert!(started.elapsed() < Duration::from_secs(1));
+}
+
+#[tokio::test]
+async fn the_rate_limit_refuses_what_it_cannot_grant_before_the_deadline() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let client = client(SourcePolicy {
+        rate_limit: Some(RateLimit::per_second(1)),
+        ..policy()
+    });
+
+    let deadline = Instant::now() + Duration::from_millis(500);
+    client.get(server.uri()).send(deadline).await.unwrap();
+    let error = client.get(server.uri()).send(deadline).await.unwrap_err();
+
+    assert!(
+        matches!(error, UpstreamError::RateLimited { .. }),
+        "{error:?}"
+    );
+    assert_eq!(error.unavailable_reason(), UnavailableReason::RateLimited);
+}
+
+#[tokio::test]
+async fn the_concurrency_limit_queues_requests_within_the_deadline() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).set_delay(Duration::from_millis(300)))
+        .mount(&server)
+        .await;
+    let client = client(SourcePolicy {
+        max_concurrency: 1,
+        ..policy()
+    });
+
+    let started = Instant::now();
+    let (first, second) = tokio::join!(
+        client.get(server.uri()).send(in_secs(5)),
+        client
+            .get(server.uri())
+            .send(started + Duration::from_millis(450)),
+    );
+
+    first.unwrap();
+    // The second waited for the first's slot, then ran out of deadline.
+    assert!(matches!(second, Err(UpstreamError::Timeout)), "{second:?}");
+    assert_eq!(server.received_requests().await.unwrap().len(), 2);
 }

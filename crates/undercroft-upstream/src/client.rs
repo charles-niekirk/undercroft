@@ -9,9 +9,11 @@ use reqwest::header::{self, HeaderMap, HeaderName, HeaderValue};
 use reqwest::{IntoUrl, Method, StatusCode, Url};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
+use tokio::sync::Semaphore;
 use tokio::time::{Instant, sleep, timeout_at};
 use undercroft_core::SourceId;
 
+use crate::rate::TokenBucket;
 use crate::retry::{self, Failed};
 use crate::{SourcePolicy, UpstreamError};
 
@@ -36,6 +38,8 @@ struct Inner {
     source: SourceId,
     policy: SourcePolicy,
     http: reqwest::Client,
+    bucket: Option<TokenBucket>,
+    slots: Semaphore,
 }
 
 impl fmt::Debug for UpstreamClient {
@@ -68,6 +72,8 @@ impl UpstreamClient {
         Ok(Self {
             inner: Arc::new(Inner {
                 source,
+                bucket: policy.rate_limit.as_ref().map(TokenBucket::new),
+                slots: Semaphore::new(policy.max_concurrency.max(1)),
                 policy,
                 http,
             }),
@@ -154,12 +160,21 @@ impl UpstreamClient {
         }
     }
 
-    /// Sends one attempt, bounded by the policy's timeout and the deadline.
+    /// Sends one attempt, bounded by the policy's timeout and the deadline, once
+    /// the rate limit and the concurrency limit allow it.
     async fn attempt(
         &self,
         request: reqwest::Request,
         deadline: Instant,
     ) -> Result<UpstreamResponse, Failed> {
+        if let Some(bucket) = &self.inner.bucket {
+            bucket.acquire(deadline).await.map_err(Failed::permanent)?;
+        }
+        let _slot = timeout_at(deadline, self.inner.slots.acquire())
+            .await
+            .map_err(|_| Failed::permanent(UpstreamError::Timeout))?
+            .expect("the semaphore is never closed");
+
         let attempt_deadline = deadline.min(Instant::now() + self.inner.policy.timeout);
         let result = timeout_at(attempt_deadline, async {
             let response = self.inner.http.execute(request).await?;

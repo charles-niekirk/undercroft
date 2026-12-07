@@ -1,5 +1,6 @@
 //! Per-source limits: timeouts, retries, rate limits and the circuit breaker.
 
+use std::num::NonZeroU32;
 use std::time::Duration;
 
 /// How the client treats one upstream source.
@@ -9,9 +10,10 @@ use std::time::Duration;
 ///
 /// ```
 /// # use std::time::Duration;
-/// # use undercroft_upstream::SourcePolicy;
-/// let policy = SourcePolicy {
+/// # use undercroft_upstream::{RateLimit, SourcePolicy};
+/// let police = SourcePolicy {
 ///     timeout: Duration::from_secs(3),
+///     rate_limit: Some(RateLimit::per_second(10)),
 ///     ..SourcePolicy::default()
 /// };
 /// ```
@@ -24,6 +26,11 @@ pub struct SourcePolicy {
     pub timeout: Duration,
     /// How failed `GET`s are retried.
     pub retry: RetryPolicy,
+    /// Our own limit on request rate, kept below the upstream's published one.
+    /// `None` for sources that publish no limit.
+    pub rate_limit: Option<RateLimit>,
+    /// The most requests in flight to this source at once.
+    pub max_concurrency: usize,
 }
 
 impl Default for SourcePolicy {
@@ -32,7 +39,86 @@ impl Default for SourcePolicy {
             connect_timeout: Duration::from_secs(3),
             timeout: Duration::from_secs(5),
             retry: RetryPolicy::default(),
+            rate_limit: None,
+            max_concurrency: 8,
         }
+    }
+}
+
+/// A token bucket: `requests` per `period`, with bursts of up to `burst`.
+///
+/// Every attempt, retries included, takes a token. When none is free, the
+/// request waits for one, unless the next token comes after the caller's
+/// deadline, in which case it fails at once with `RateLimited`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RateLimit {
+    requests: NonZeroU32,
+    period: Duration,
+    burst: NonZeroU32,
+}
+
+impl RateLimit {
+    /// `requests` per `period`, with a burst of `requests`.
+    ///
+    /// # Panics
+    ///
+    /// If `requests` is zero or `period` is shorter than `requests` nanoseconds.
+    pub const fn new(requests: u32, period: Duration) -> Self {
+        let Some(requests) = NonZeroU32::new(requests) else {
+            panic!("a rate limit needs at least one request");
+        };
+        assert!(
+            period.as_nanos() >= requests.get() as u128,
+            "a rate limit's period must be at least a nanosecond per request"
+        );
+        Self {
+            requests,
+            period,
+            burst: requests,
+        }
+    }
+
+    /// `requests` per second, e.g. 10 for data.police.uk.
+    pub const fn per_second(requests: u32) -> Self {
+        Self::new(requests, Duration::from_secs(1))
+    }
+
+    /// `requests` per minute, e.g. 100 for Ofcom.
+    pub const fn per_minute(requests: u32) -> Self {
+        Self::new(requests, Duration::from_secs(60))
+    }
+
+    /// Allows bursts of up to `burst` requests.
+    ///
+    /// # Panics
+    ///
+    /// If `burst` is zero.
+    #[must_use]
+    pub const fn with_burst(self, burst: u32) -> Self {
+        let Some(burst) = NonZeroU32::new(burst) else {
+            panic!("a rate limit's burst must be at least one");
+        };
+        Self { burst, ..self }
+    }
+
+    /// Requests per period.
+    pub const fn requests(&self) -> NonZeroU32 {
+        self.requests
+    }
+
+    /// The period.
+    pub const fn period(&self) -> Duration {
+        self.period
+    }
+
+    /// The largest burst.
+    pub const fn burst(&self) -> NonZeroU32 {
+        self.burst
+    }
+
+    /// The time between tokens.
+    pub(crate) fn interval(&self) -> Duration {
+        self.period / self.requests.get()
     }
 }
 
