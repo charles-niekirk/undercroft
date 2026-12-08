@@ -1,0 +1,417 @@
+{
+ "key": "GET https://data.police.uk/api/crimes-street/all-crime?date=2026-07&lat=54.597375&lng=-5.930045",
+ "recorded_at": "2026-12-08T10:13:08.157905Z",
+ "request": {
+  "method": "GET",
+  "url": "https://data.police.uk/api/crimes-street/all-crime?date=2026-07&lat=54.597375&lng=-5.930045"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json"
+  },
+  "body": {
+   "json": [
+    {
+     "category": "anti-social-behaviour",
+     "context": "",
+     "id": 136481264,
+     "location": {
+      "latitude": "54.606524",
+      "longitude": "-5.931045",
+      "street": {
+       "id": 2321646,
+       "name": "On or near Lancaster Street"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-07",
+     "outcome_status": null,
+     "persistent_id": ""
+    },
+    {
+     "category": "anti-social-behaviour",
+     "context": "",
+     "id": 136483099,
+     "location": {
+      "latitude": "54.587959",
+      "longitude": "-5.924127",
+      "street": {
+       "id": 2329756,
+       "name": "On or near Ormeau Road"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-07",
+     "outcome_status": null,
+     "persistent_id": ""
+    },
+    {
+     "category": "anti-social-behaviour",
+     "context": "",
+     "id": 136483519,
+     "location": {
+      "latitude": "54.592727",
+      "longitude": "-5.928635",
+      "street": {
+       "id": 2329746,
+       "name": "On or near Ormeau Avenue"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-07",
+     "outcome_status": null,
+     "persistent_id": ""
+    },
+    {
+     "category": "anti-social-behaviour",
+     "context": "",
+     "id": 136481983,
+     "location": {
+      "latitude": "54.595113",
+      "longitude": "-5.933651",
+      "street": {
+       "id": 2294587,
+       "name": "On or near "
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-07",
+     "outcome_status": null,
+     "persistent_id": ""
+    },
+    {
+     "category": "anti-social-behaviour",
+     "context": "",
+     "id": 136481909,
+     "location": {
+      "latitude": "54.587985",
+      "longitude": "-5.933006",
+      "street": {
+       "id": 2301838,
+       "name": "On or near Botanic Avenue"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-07",
+     "outcome_status": null,
+     "persistent_id": ""
+    },
+    {
+     "category": "anti-social-behaviour",
+     "context": "",
+     "id": 136479511,
+     "location": {
+      "latitude": "54.587629",
+      "longitude": "-5.921112",
+      "street": {
+       "id": 2334041,
+       "name": "On or near Shaftesbury Avenue"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-07",
+     "outcome_status": null,
+     "persistent_id": ""
+    },
+    {
+     "category": "anti-social-behaviour",
+     "context": "",
+     "id": 136480359,
+     "location": {
+      "latitude": "54.595941",
+      "longitude": "-5.931149",
+      "street": {
+       "id": 2309970,
+       "name": "On or near Donegall Square West"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-07",
+     "outcome_status": null,
+     "persistent_id": ""
+    },
+    {
+     "category": "criminal-damage-arson",
+     "context": "",
+     "id": 136477730,
+     "location": {
+      "latitude": "54.598389",
+      "longitude": "-5.923999",
+      "street": {
+       "id": 2339411,
+       "name": "On or near Victoria Square"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-07",
+     "outcome_status": {
+      "category": "Under investigation",
+      "date": "2026-07"
+     },
+     "persistent_id": "3212f6f32b141436e197bda7205462191a8a6e3f088a8bfda7476fa4f9986e48"
+    },
+    {
+     "category": "criminal-damage-arson",
+     "context": "",
+     "id": 136471178,
+     "location": {
+      "latitude": "54.597032",
+      "longitude": "-5.928741",
+      "street": {
+       "id": 2309966,
+       "name": "On or near Donegall Square East"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-07",
+     "outcome_status": {
+      "category": "Under investigation",
+      "date": "2026-07"
+     },
+     "persistent_id": "83e426aa258b4bc048ee304f8f890cab1805aa1d338cb449dceced2fb9aa01ef"
+    },
+    {
+     "category": "drugs",
+     "context": "",
+     "id": 136474494,
+     "location": {
+      "latitude": "54.598389",
+      "longitude": "-5.923999",
+      "street": {
+       "id": 2339411,
+       "name": "On or near Victoria Square"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-07",
+     "outcome_status": {
+      "category": "Under investigation",
+      "date": "2026-07"
+     },
+     "persistent_id": "3591a6c09dfbd2aa3217ca5dfa4fb02a7d043ccf51fdef8a66f41a8452e43531"
+    },
+    {
+     "category": "other-theft",
+     "context": "",
+     "id": 136476525,
+     "location": {
+      "latitude": "54.587146",
+      "longitude": "-5.936452",
+      "street": {
+       "id": 2295211,
+       "name": "On or near "
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-07",
+     "outcome_status": {
+      "category": "Under investigation",
+      "date": "2026-07"
+     },
+     "persistent_id": "66eca12ab9f3f22fdf6e0ffd4d74be93c797a42381527ac7e385526f0d807cc8"
+    },
+    {
+     "category": "possession-of-weapons",
+     "context": "",
+     "id": 136470919,
+     "location": {
+      "latitude": "54.586753",
+      "longitude": "-5.932404",
+      "street": {
+       "id": 2301839,
+       "name": "On or near Botanic Avenue"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-07",
+     "outcome_status": {
+      "category": "Under investigation",
+      "date": "2026-07"
+     },
+     "persistent_id": "b9ce28cdb3704e807e1826cc91d599105f52aa7318202fb5ab0cbdee4d3233ee"
+    },
+    {
+     "category": "shoplifting",
+     "context": "",
+     "id": 136474242,
+     "location": {
+      "latitude": "54.599366",
+      "longitude": "-5.928592",
+      "street": {
+       "id": 2307742,
+       "name": "On or near Corn Market"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-07",
+     "outcome_status": {
+      "category": "Under investigation",
+      "date": "2026-07"
+     },
+     "persistent_id": "ca138229f4579d7ac1c817c29099823cabd55a22dac7f0fa804c0c071b910acf"
+    },
+    {
+     "category": "shoplifting",
+     "context": "",
+     "id": 136475777,
+     "location": {
+      "latitude": "54.591920",
+      "longitude": "-5.936644",
+      "street": {
+       "id": 2333574,
+       "name": "On or near Sandy Row"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-07",
+     "outcome_status": {
+      "category": "Under investigation",
+      "date": "2026-07"
+     },
+     "persistent_id": "8485f504fee13a0aa3dd1e5e6d363fdad57d831f4873b8fd93d94b52d7207e96"
+    },
+    {
+     "category": "violent-crime",
+     "context": "",
+     "id": 136472527,
+     "location": {
+      "latitude": "54.591086",
+      "longitude": "-5.933066",
+      "street": {
+       "id": 2311059,
+       "name": "On or near Dublin Road"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-07",
+     "outcome_status": {
+      "category": "Under investigation",
+      "date": "2026-07"
+     },
+     "persistent_id": "e007e32d3be9a0755029b9f95854d674875f8a1aaee5967c9f476075b0c01e92"
+    },
+    {
+     "category": "violent-crime",
+     "context": "",
+     "id": 136471993,
+     "location": {
+      "latitude": "54.597254",
+      "longitude": "-5.930154",
+      "street": {
+       "id": 2309968,
+       "name": "On or near Donegall Square North"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-07",
+     "outcome_status": {
+      "category": "Under investigation",
+      "date": "2026-07"
+     },
+     "persistent_id": "6e5786e283b9c73d69041bc099b61607763ef71fec9b342447ee9f4e505fe07d"
+    },
+    {
+     "category": "violent-crime",
+     "context": "",
+     "id": 136473931,
+     "location": {
+      "latitude": "54.593507",
+      "longitude": "-5.931179",
+      "street": {
+       "id": 2300408,
+       "name": "On or near Bedford Street"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-07",
+     "outcome_status": {
+      "category": "Under investigation",
+      "date": "2026-07"
+     },
+     "persistent_id": "afe19e3073531fb2b92ccfcd039b85e213525140b48adb06347ca6ea092a6aca"
+    },
+    {
+     "category": "violent-crime",
+     "context": "",
+     "id": 136476823,
+     "location": {
+      "latitude": "54.589594",
+      "longitude": "-5.929351",
+      "street": {
+       "id": 2295274,
+       "name": "On or near "
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-07",
+     "outcome_status": {
+      "category": "Under investigation",
+      "date": "2026-07"
+     },
+     "persistent_id": "9b6548020d5a67f99e9f1d926063f59ecd7a3cef1f3a83d03c31687455b232eb"
+    },
+    {
+     "category": "violent-crime",
+     "context": "",
+     "id": 136476332,
+     "location": {
+      "latitude": "54.610853",
+      "longitude": "-5.925144",
+      "street": {
+       "id": 2301208,
+       "name": "On or near Bentinck Street"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-07",
+     "outcome_status": {
+      "category": "Under investigation",
+      "date": "2026-07"
+     },
+     "persistent_id": "b6cc94ac2020e3242c20221cb688fa987fe79833de8ebc1f39113bc72f1f79fb"
+    },
+    {
+     "category": "violent-crime",
+     "context": "",
+     "id": 136478181,
+     "location": {
+      "latitude": "54.602102",
+      "longitude": "-5.925203",
+      "street": {
+       "id": 2339423,
+       "name": "On or near Victoria Street"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-07",
+     "outcome_status": {
+      "category": "Under investigation",
+      "date": "2026-07"
+     },
+     "persistent_id": "08198134c61862e8f2842d8344f618e1007307ed5d410fb6a1787a527784a37f"
+    }
+   ]
+  }
+ }
+}

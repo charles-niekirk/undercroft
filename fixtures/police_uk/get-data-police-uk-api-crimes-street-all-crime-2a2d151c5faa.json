@@ -1,0 +1,417 @@
+{
+ "key": "GET https://data.police.uk/api/crimes-street/all-crime?date=2026-06&lat=54.597375&lng=-5.930045",
+ "recorded_at": "2026-12-08T10:13:07.734715Z",
+ "request": {
+  "method": "GET",
+  "url": "https://data.police.uk/api/crimes-street/all-crime?date=2026-06&lat=54.597375&lng=-5.930045"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json"
+  },
+  "body": {
+   "json": [
+    {
+     "category": "anti-social-behaviour",
+     "context": "",
+     "id": 135943998,
+     "location": {
+      "latitude": "54.595286",
+      "longitude": "-5.906130",
+      "street": {
+       "id": 2296581,
+       "name": "On or near Albertbridge Road"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-06",
+     "outcome_status": null,
+     "persistent_id": ""
+    },
+    {
+     "category": "anti-social-behaviour",
+     "context": "",
+     "id": 135943741,
+     "location": {
+      "latitude": "54.587991",
+      "longitude": "-5.940726",
+      "street": {
+       "id": 2295213,
+       "name": "On or near "
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-06",
+     "outcome_status": null,
+     "persistent_id": ""
+    },
+    {
+     "category": "anti-social-behaviour",
+     "context": "",
+     "id": 135946271,
+     "location": {
+      "latitude": "54.595447",
+      "longitude": "-5.930632",
+      "street": {
+       "id": 2319222,
+       "name": "On or near James Street South"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-06",
+     "outcome_status": null,
+     "persistent_id": ""
+    },
+    {
+     "category": "anti-social-behaviour",
+     "context": "",
+     "id": 135947027,
+     "location": {
+      "latitude": "54.598731",
+      "longitude": "-5.911508",
+      "street": {
+       "id": 2323543,
+       "name": "On or near Lough Lea"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-06",
+     "outcome_status": null,
+     "persistent_id": ""
+    },
+    {
+     "category": "anti-social-behaviour",
+     "context": "",
+     "id": 135946022,
+     "location": {
+      "latitude": "54.602452",
+      "longitude": "-5.933062",
+      "street": {
+       "id": 2328534,
+       "name": "On or near North Street"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-06",
+     "outcome_status": null,
+     "persistent_id": ""
+    },
+    {
+     "category": "anti-social-behaviour",
+     "context": "",
+     "id": 135945066,
+     "location": {
+      "latitude": "54.608794",
+      "longitude": "-5.928221",
+      "street": {
+       "id": 2311650,
+       "name": "On or near Earl Close"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-06",
+     "outcome_status": null,
+     "persistent_id": ""
+    },
+    {
+     "category": "anti-social-behaviour",
+     "context": "",
+     "id": 135944700,
+     "location": {
+      "latitude": "54.586411",
+      "longitude": "-5.937650",
+      "street": {
+       "id": 2296282,
+       "name": "On or near Abercorn Street"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-06",
+     "outcome_status": null,
+     "persistent_id": ""
+    },
+    {
+     "category": "criminal-damage-arson",
+     "context": "",
+     "id": 135940099,
+     "location": {
+      "latitude": "54.596415",
+      "longitude": "-5.911673",
+      "street": {
+       "id": 2292148,
+       "name": "On or near "
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-06",
+     "outcome_status": {
+      "category": "Under investigation",
+      "date": "2026-06"
+     },
+     "persistent_id": "456ba8b3298ffc91a377681511057567dea76a2dde5a9766a5078d0ae7b1a2c2"
+    },
+    {
+     "category": "criminal-damage-arson",
+     "context": "",
+     "id": 135939280,
+     "location": {
+      "latitude": "54.587629",
+      "longitude": "-5.921112",
+      "street": {
+       "id": 2334041,
+       "name": "On or near Shaftesbury Avenue"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-06",
+     "outcome_status": {
+      "category": "Under investigation",
+      "date": "2026-06"
+     },
+     "persistent_id": "ccc57a60e099838df1d6fe39338b635beb9187e35e94099ab61fd0fed9e160b3"
+    },
+    {
+     "category": "drugs",
+     "context": "",
+     "id": 135940563,
+     "location": {
+      "latitude": "54.607956",
+      "longitude": "-5.943897",
+      "street": {
+       "id": 2324684,
+       "name": "On or near Malvern Close"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-06",
+     "outcome_status": {
+      "category": "Under investigation",
+      "date": "2026-06"
+     },
+     "persistent_id": "5473d556d7fd920eca9cfd5f7baae3b438478b82147d1d80db97b78c4e1389f1"
+    },
+    {
+     "category": "drugs",
+     "context": "",
+     "id": 135936214,
+     "location": {
+      "latitude": "54.597809",
+      "longitude": "-5.936315",
+      "street": {
+       "id": 2307169,
+       "name": "On or near College Square North"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-06",
+     "outcome_status": {
+      "category": "Under investigation",
+      "date": "2026-06"
+     },
+     "persistent_id": "4d893773b3abcee81c5774df05fdc016d625f770718fbf7b51784ac4ed4e7038"
+    },
+    {
+     "category": "other-theft",
+     "context": "",
+     "id": 135940788,
+     "location": {
+      "latitude": "54.593507",
+      "longitude": "-5.931179",
+      "street": {
+       "id": 2300408,
+       "name": "On or near Bedford Street"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-06",
+     "outcome_status": {
+      "category": "Under investigation",
+      "date": "2026-06"
+     },
+     "persistent_id": "e67b903a2b9405bc080d79a2aef936f19395463ab4763599715b8c4fa3804f4e"
+    },
+    {
+     "category": "shoplifting",
+     "context": "",
+     "id": 135942693,
+     "location": {
+      "latitude": "54.586129",
+      "longitude": "-5.935297",
+      "street": {
+       "id": 2338953,
+       "name": "On or near University Square Mews"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-06",
+     "outcome_status": {
+      "category": "Under investigation",
+      "date": "2026-06"
+     },
+     "persistent_id": "3427aeef1e1cdbeddd317caa27e351716726638800d5052ed7c247faea1031eb"
+    },
+    {
+     "category": "shoplifting",
+     "context": "",
+     "id": 135938067,
+     "location": {
+      "latitude": "54.587541",
+      "longitude": "-5.932781",
+      "street": {
+       "id": 2301840,
+       "name": "On or near Botanic Avenue"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-06",
+     "outcome_status": {
+      "category": "Under investigation",
+      "date": "2026-06"
+     },
+     "persistent_id": "41ef73c81abac999a4324cf43736c62bbad48a56fe98ae27fea8e68b56e59f0c"
+    },
+    {
+     "category": "violent-crime",
+     "context": "",
+     "id": 135942825,
+     "location": {
+      "latitude": "54.600947",
+      "longitude": "-5.923358",
+      "street": {
+       "id": 2331104,
+       "name": "On or near Queens Square"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-06",
+     "outcome_status": {
+      "category": "Under investigation",
+      "date": "2026-06"
+     },
+     "persistent_id": "9fdce7e5ee28ad6d43b578efdb2fa7fe232291b39494ab3a3caeca1f8ee290be"
+    },
+    {
+     "category": "violent-crime",
+     "context": "",
+     "id": 135938272,
+     "location": {
+      "latitude": "54.587468",
+      "longitude": "-5.944837",
+      "street": {
+       "id": 2307491,
+       "name": "On or near Coolfin Street"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-06",
+     "outcome_status": {
+      "category": "Under investigation",
+      "date": "2026-06"
+     },
+     "persistent_id": "7a3e49cefd2b7e8cf41461554de5ae1ed70194385059d8e2a28e38121aa10c52"
+    },
+    {
+     "category": "violent-crime",
+     "context": "",
+     "id": 135936281,
+     "location": {
+      "latitude": "54.595573",
+      "longitude": "-5.940080",
+      "street": {
+       "id": 2335416,
+       "name": "On or near Stanley Street"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-06",
+     "outcome_status": {
+      "category": "Under investigation",
+      "date": "2026-06"
+     },
+     "persistent_id": "c0ec54a395862eb047b029249849707aa8d1bf41fd576983b86872a4ddf593e4"
+    },
+    {
+     "category": "violent-crime",
+     "context": "",
+     "id": 135940427,
+     "location": {
+      "latitude": "54.598389",
+      "longitude": "-5.923999",
+      "street": {
+       "id": 2339411,
+       "name": "On or near Victoria Square"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-06",
+     "outcome_status": {
+      "category": "Under investigation",
+      "date": "2026-06"
+     },
+     "persistent_id": "1a8a64002dc0933b0e12553cdf9db66505bf326792ea3b895a0b2fea86581451"
+    },
+    {
+     "category": "violent-crime",
+     "context": "",
+     "id": 135941827,
+     "location": {
+      "latitude": "54.598885",
+      "longitude": "-5.947852",
+      "street": {
+       "id": 2292434,
+       "name": "On or near "
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-06",
+     "outcome_status": {
+      "category": "Under investigation",
+      "date": "2026-06"
+     },
+     "persistent_id": "025e4f8ab09b2052a5fb44f1d93a2002cc7234af7e0fa2dec132f165ce33f578"
+    },
+    {
+     "category": "violent-crime",
+     "context": "",
+     "id": 135942756,
+     "location": {
+      "latitude": "54.590417",
+      "longitude": "-5.942306",
+      "street": {
+       "id": 2325283,
+       "name": "On or near Matilda Gardens"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-06",
+     "outcome_status": {
+      "category": "Under investigation",
+      "date": "2026-06"
+     },
+     "persistent_id": "a40c48a22afe0c2280dc6dfb618db537fc55d12599ae86f9d86bf1c81f4f6386"
+    }
+   ]
+  }
+ }
+}

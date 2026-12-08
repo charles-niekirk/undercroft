@@ -1,0 +1,834 @@
+{
+ "key": "GET https://data.police.uk/api/crimes-street/all-crime?date=2026-02&lat=51.382125&lng=-2.357828",
+ "recorded_at": "2026-12-08T10:12:02.072278Z",
+ "request": {
+  "method": "GET",
+  "url": "https://data.police.uk/api/crimes-street/all-crime?date=2026-02&lat=51.382125&lng=-2.357828"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json"
+  },
+  "body": {
+   "json": [
+    {
+     "category": "anti-social-behaviour",
+     "context": "",
+     "id": 133617179,
+     "location": {
+      "latitude": "51.392085",
+      "longitude": "-2.352617",
+      "street": {
+       "id": 2288734,
+       "name": "On or near Petrol Station"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-02",
+     "outcome_status": null,
+     "persistent_id": ""
+    },
+    {
+     "category": "anti-social-behaviour",
+     "context": "",
+     "id": 133617205,
+     "location": {
+      "latitude": "51.392611",
+      "longitude": "-2.354102",
+      "street": {
+       "id": 2288667,
+       "name": "On or near Snow Hill"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-02",
+     "outcome_status": null,
+     "persistent_id": ""
+    },
+    {
+     "category": "anti-social-behaviour",
+     "context": "",
+     "id": 133618987,
+     "location": {
+      "latitude": "51.392611",
+      "longitude": "-2.354102",
+      "street": {
+       "id": 2288667,
+       "name": "On or near Snow Hill"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-02",
+     "outcome_status": null,
+     "persistent_id": ""
+    },
+    {
+     "category": "anti-social-behaviour",
+     "context": "",
+     "id": 133618375,
+     "location": {
+      "latitude": "51.393109",
+      "longitude": "-2.352841",
+      "street": {
+       "id": 2288726,
+       "name": "On or near Kensington Gardens"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-02",
+     "outcome_status": null,
+     "persistent_id": ""
+    },
+    {
+     "category": "anti-social-behaviour",
+     "context": "",
+     "id": 133617733,
+     "location": {
+      "latitude": "51.391507",
+      "longitude": "-2.350342",
+      "street": {
+       "id": 2288770,
+       "name": "On or near Supermarket"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-02",
+     "outcome_status": null,
+     "persistent_id": ""
+    },
+    {
+     "category": "anti-social-behaviour",
+     "context": "",
+     "id": 133617766,
+     "location": {
+      "latitude": "51.383238",
+      "longitude": "-2.375368",
+      "street": {
+       "id": 2288209,
+       "name": "On or near Percy Terrace"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-02",
+     "outcome_status": null,
+     "persistent_id": ""
+    },
+    {
+     "category": "anti-social-behaviour",
+     "context": "",
+     "id": 133617560,
+     "location": {
+      "latitude": "51.390484",
+      "longitude": "-2.346756",
+      "street": {
+       "id": 2288843,
+       "name": "On or near Hampton Row"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-02",
+     "outcome_status": null,
+     "persistent_id": ""
+    },
+    {
+     "category": "anti-social-behaviour",
+     "context": "",
+     "id": 133618024,
+     "location": {
+      "latitude": "51.392611",
+      "longitude": "-2.354102",
+      "street": {
+       "id": 2288667,
+       "name": "On or near Snow Hill"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-02",
+     "outcome_status": null,
+     "persistent_id": ""
+    },
+    {
+     "category": "burglary",
+     "context": "",
+     "id": 133626166,
+     "location": {
+      "latitude": "51.380033",
+      "longitude": "-2.359264",
+      "street": {
+       "id": 2288568,
+       "name": "On or near Shopping Area"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-02",
+     "outcome_status": {
+      "category": "Investigation complete; no suspect identified",
+      "date": "2026-03"
+     },
+     "persistent_id": "47ba7c1db3863bef6d7cd7cdae5475e80c307200c550090677f7258bdde3873a"
+    },
+    {
+     "category": "burglary",
+     "context": "",
+     "id": 133622356,
+     "location": {
+      "latitude": "51.380033",
+      "longitude": "-2.359264",
+      "street": {
+       "id": 2288568,
+       "name": "On or near Shopping Area"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-02",
+     "outcome_status": {
+      "category": "Unable to prosecute suspect",
+      "date": "2026-03"
+     },
+     "persistent_id": "dd9489c75ea3e568483feb10420b8c751058738a18ce6ee9ab3abc0bea44145f"
+    },
+    {
+     "category": "criminal-damage-arson",
+     "context": "",
+     "id": 133623451,
+     "location": {
+      "latitude": "51.384980",
+      "longitude": "-2.358799",
+      "street": {
+       "id": 2288577,
+       "name": "On or near Parking Area"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-02",
+     "outcome_status": {
+      "category": "Investigation complete; no suspect identified",
+      "date": "2026-02"
+     },
+     "persistent_id": "b6d899a5002546e1a5b3087628995cd63e96e11741af1cd4a13f62890216dbbf"
+    },
+    {
+     "category": "criminal-damage-arson",
+     "context": "",
+     "id": 133631329,
+     "location": {
+      "latitude": "51.382597",
+      "longitude": "-2.361884",
+      "street": {
+       "id": 2288498,
+       "name": "On or near Trim Bridge"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-02",
+     "outcome_status": {
+      "category": "Investigation complete; no suspect identified",
+      "date": "2026-03"
+     },
+     "persistent_id": "21150cb659a1531af3a3321c5fff184bd0d88b4fb4591d5c979b7f95870ef179"
+    },
+    {
+     "category": "other-theft",
+     "context": "",
+     "id": 133622689,
+     "location": {
+      "latitude": "51.394281",
+      "longitude": "-2.351700",
+      "street": {
+       "id": 2288774,
+       "name": "On or near Chilton Road"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-02",
+     "outcome_status": {
+      "category": "Investigation complete; no suspect identified",
+      "date": "2026-02"
+     },
+     "persistent_id": "3281d49617e768a624bb5a880e7c4e55b9fc3b103cd2f8c83a18f1d6da5e9348"
+    },
+    {
+     "category": "other-theft",
+     "context": "",
+     "id": 133623602,
+     "location": {
+      "latitude": "51.393869",
+      "longitude": "-2.345085",
+      "street": {
+       "id": 2288889,
+       "name": "On or near Ringswell Gardens"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-02",
+     "outcome_status": {
+      "category": "Investigation complete; no suspect identified",
+      "date": "2026-02"
+     },
+     "persistent_id": "264db191455f4acb8b59f6ee514e7e5b8413de3da9b5106f7ab201b4ebf07be5"
+    },
+    {
+     "category": "possession-of-weapons",
+     "context": "",
+     "id": 133620498,
+     "location": {
+      "latitude": "51.379955",
+      "longitude": "-2.364163",
+      "street": {
+       "id": 2288448,
+       "name": "On or near Trinity Close"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-02",
+     "outcome_status": {
+      "category": "Further investigation is not in the public interest",
+      "date": "2026-02"
+     },
+     "persistent_id": "04720a609d16e26047434d2dc9dfd78d911d2547e41124243ffbc36c5d949127"
+    },
+    {
+     "category": "public-order",
+     "context": "",
+     "id": 133625444,
+     "location": {
+      "latitude": "51.377044",
+      "longitude": "-2.377659",
+      "street": {
+       "id": 2288166,
+       "name": "On or near Supermarket"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-02",
+     "outcome_status": {
+      "category": "Investigation complete; no suspect identified",
+      "date": "2026-02"
+     },
+     "persistent_id": "841c386282696c2ea337e5ff8382c13e2b933694fc1e0d1a13d3a412d9dcb2f8"
+    },
+    {
+     "category": "public-order",
+     "context": "",
+     "id": 133627450,
+     "location": {
+      "latitude": "51.377739",
+      "longitude": "-2.359218",
+      "street": {
+       "id": 2288571,
+       "name": "On or near Bus/coach Station"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-02",
+     "outcome_status": {
+      "category": "Unable to prosecute suspect",
+      "date": "2026-02"
+     },
+     "persistent_id": "b695ed349e3873c086e028fc8014bea73e97671de76b342d79d40febfb706037"
+    },
+    {
+     "category": "public-order",
+     "context": "",
+     "id": 133630318,
+     "location": {
+      "latitude": "51.392611",
+      "longitude": "-2.354102",
+      "street": {
+       "id": 2288667,
+       "name": "On or near Snow Hill"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-02",
+     "outcome_status": {
+      "category": "Investigation complete; no suspect identified",
+      "date": "2026-03"
+     },
+     "persistent_id": "32fabdf75ebbdf61a938ab369ca9a8ebafe5fb33d45d5e8eaed5a025114502a8"
+    },
+    {
+     "category": "public-order",
+     "context": "",
+     "id": 133627687,
+     "location": {
+      "latitude": "51.378898",
+      "longitude": "-2.357229",
+      "street": {
+       "id": 2288623,
+       "name": "On or near Nightclub"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-02",
+     "outcome_status": {
+      "category": "Unable to prosecute suspect",
+      "date": "2026-03"
+     },
+     "persistent_id": "733b4d10ef9162dffe0dc091d4cff555d41deb2d20ddabcc3843ebd355dd7c99"
+    },
+    {
+     "category": "robbery",
+     "context": "",
+     "id": 133620925,
+     "location": {
+      "latitude": "51.381513",
+      "longitude": "-2.363514",
+      "street": {
+       "id": 2288468,
+       "name": "On or near Kingsmead Street"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-02",
+     "outcome_status": {
+      "category": "Unable to prosecute suspect",
+      "date": "2026-02"
+     },
+     "persistent_id": "dd9e42468384ac262c0f8acaa59034baec9737cb4c3e689a88edf9fa710b439c"
+    },
+    {
+     "category": "shoplifting",
+     "context": "",
+     "id": 133619312,
+     "location": {
+      "latitude": "51.374093",
+      "longitude": "-2.366264",
+      "street": {
+       "id": 2288350,
+       "name": "On or near Supermarket"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-02",
+     "outcome_status": {
+      "category": "Awaiting court outcome",
+      "date": "2026-04"
+     },
+     "persistent_id": "0af21488775011525f7aa661817784b5fa2c321d311b0d4e16d2278cc795fa88"
+    },
+    {
+     "category": "shoplifting",
+     "context": "",
+     "id": 133631773,
+     "location": {
+      "latitude": "51.374093",
+      "longitude": "-2.366264",
+      "street": {
+       "id": 2288350,
+       "name": "On or near Supermarket"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-02",
+     "outcome_status": {
+      "category": "Investigation complete; no suspect identified",
+      "date": "2026-02"
+     },
+     "persistent_id": "fa3bf0833fcd5cec3cf869b14f5fd71b1eeffc4277a8dfc4c15968b98a49766c"
+    },
+    {
+     "category": "shoplifting",
+     "context": "",
+     "id": 133625076,
+     "location": {
+      "latitude": "51.374093",
+      "longitude": "-2.366264",
+      "street": {
+       "id": 2288350,
+       "name": "On or near Supermarket"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-02",
+     "outcome_status": {
+      "category": "Investigation complete; no suspect identified",
+      "date": "2026-02"
+     },
+     "persistent_id": "edbb51be77a480ee1c861a44ae1750da08356a1adfa2fd087577c19fc10c6676"
+    },
+    {
+     "category": "shoplifting",
+     "context": "",
+     "id": 133624442,
+     "location": {
+      "latitude": "51.382537",
+      "longitude": "-2.360921",
+      "street": {
+       "id": 2288525,
+       "name": "On or near Upper Borough Walls"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-02",
+     "outcome_status": {
+      "category": "Status update unavailable",
+      "date": "2026-06"
+     },
+     "persistent_id": "a0666f857a8982f4d5c58256d6cb1a051ca7cb083789badaa629002629acbb64"
+    },
+    {
+     "category": "shoplifting",
+     "context": "",
+     "id": 133621578,
+     "location": {
+      "latitude": "51.379472",
+      "longitude": "-2.360595",
+      "street": {
+       "id": 2288535,
+       "name": "On or near Amery Lane"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-02",
+     "outcome_status": {
+      "category": "Investigation complete; no suspect identified",
+      "date": "2026-02"
+     },
+     "persistent_id": "79425500ee5444355017e6c7aa6028a61b00378e11e69235dfe8b5d9a9974e21"
+    },
+    {
+     "category": "shoplifting",
+     "context": "",
+     "id": 133630579,
+     "location": {
+      "latitude": "51.381292",
+      "longitude": "-2.365107",
+      "street": {
+       "id": 2288404,
+       "name": "On or near James Street West"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-02",
+     "outcome_status": {
+      "category": "Unable to prosecute suspect",
+      "date": "2026-03"
+     },
+     "persistent_id": "fc4db20d6ee71bf2a8145f65ec95543e1b6884107c68818bb67617103f43c224"
+    },
+    {
+     "category": "shoplifting",
+     "context": "",
+     "id": 133623796,
+     "location": {
+      "latitude": "51.381292",
+      "longitude": "-2.365107",
+      "street": {
+       "id": 2288404,
+       "name": "On or near James Street West"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-02",
+     "outcome_status": {
+      "category": "Unable to prosecute suspect",
+      "date": "2026-02"
+     },
+     "persistent_id": "382b5c485d82974fa9dd4f75757169a606f86592bfaa1197637a3d06b7b9e1a7"
+    },
+    {
+     "category": "shoplifting",
+     "context": "",
+     "id": 133622652,
+     "location": {
+      "latitude": "51.380842",
+      "longitude": "-2.362374",
+      "street": {
+       "id": 2288488,
+       "name": "On or near Westgate Buildings"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-02",
+     "outcome_status": {
+      "category": "Unable to prosecute suspect",
+      "date": "2026-02"
+     },
+     "persistent_id": "5901b4ae367ce0b89a441598b645020b430d1f7340ba2d02d84b9021271206c3"
+    },
+    {
+     "category": "shoplifting",
+     "context": "",
+     "id": 133631306,
+     "location": {
+      "latitude": "51.381292",
+      "longitude": "-2.365107",
+      "street": {
+       "id": 2288404,
+       "name": "On or near James Street West"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-02",
+     "outcome_status": {
+      "category": "Investigation complete; no suspect identified",
+      "date": "2026-03"
+     },
+     "persistent_id": "22247ef08dba54aa1650ae4a372cc380c69a7d15b0a91df7c75cd58df3dd1bb3"
+    },
+    {
+     "category": "vehicle-crime",
+     "context": "",
+     "id": 133630290,
+     "location": {
+      "latitude": "51.385977",
+      "longitude": "-2.362026",
+      "street": {
+       "id": 2288496,
+       "name": "On or near Alfred Street"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-02",
+     "outcome_status": {
+      "category": "Investigation complete; no suspect identified",
+      "date": "2026-02"
+     },
+     "persistent_id": "0e76671f8e30010d2322048e25a44a6b0dd5e65cb055390b4ef64b3be23977d4"
+    },
+    {
+     "category": "violent-crime",
+     "context": "",
+     "id": 133630899,
+     "location": {
+      "latitude": "51.384149",
+      "longitude": "-2.368679",
+      "street": {
+       "id": 2288327,
+       "name": "On or near Parking Area"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-02",
+     "outcome_status": {
+      "category": "Unable to prosecute suspect",
+      "date": "2026-03"
+     },
+     "persistent_id": "ccd4c5e182252c951561411e5b93bdf937fa94d2ecd2cceafd5a3a1c69fa2410"
+    },
+    {
+     "category": "violent-crime",
+     "context": "",
+     "id": 133629780,
+     "location": {
+      "latitude": "51.392611",
+      "longitude": "-2.354102",
+      "street": {
+       "id": 2288667,
+       "name": "On or near Snow Hill"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-02",
+     "outcome_status": {
+      "category": "Unable to prosecute suspect",
+      "date": "2026-04"
+     },
+     "persistent_id": "55ed5a7937e3724bc85b327b1fc902fc78780517ce9fa89958a283fc8f2ecdcc"
+    },
+    {
+     "category": "violent-crime",
+     "context": "",
+     "id": 133630227,
+     "location": {
+      "latitude": "51.381036",
+      "longitude": "-2.357748",
+      "street": {
+       "id": 2288615,
+       "name": "On or near Terrace Walk"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-02",
+     "outcome_status": {
+      "category": "Investigation complete; no suspect identified",
+      "date": "2026-02"
+     },
+     "persistent_id": "baa7f8402bb179a5fb255df9368c52661676f6f5c9dcdda017b79f5334444196"
+    },
+    {
+     "category": "violent-crime",
+     "context": "",
+     "id": 133626198,
+     "location": {
+      "latitude": "51.381429",
+      "longitude": "-2.361617",
+      "street": {
+       "id": 2288487,
+       "name": "On or near Westgate Street"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-02",
+     "outcome_status": {
+      "category": "Status update unavailable",
+      "date": "2026-06"
+     },
+     "persistent_id": "71a6b221e0b0c87467860ba4559fb376e2d4d6591ae6673eb553dd23c3166a0e"
+    },
+    {
+     "category": "violent-crime",
+     "context": "",
+     "id": 133625022,
+     "location": {
+      "latitude": "51.383781",
+      "longitude": "-2.377183",
+      "street": {
+       "id": 2288105,
+       "name": "On or near Midland Road"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-02",
+     "outcome_status": {
+      "category": "Unable to prosecute suspect",
+      "date": "2026-04"
+     },
+     "persistent_id": "d425ea9e6acc7ae71d75bc4cb64ad23005cc94697a5f3843d54a0e919cecf6be"
+    },
+    {
+     "category": "violent-crime",
+     "context": "",
+     "id": 133623009,
+     "location": {
+      "latitude": "51.380857",
+      "longitude": "-2.360606",
+      "street": {
+       "id": 2288537,
+       "name": "On or near Bath Street"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-02",
+     "outcome_status": {
+      "category": "Investigation complete; no suspect identified",
+      "date": "2026-02"
+     },
+     "persistent_id": "0e6cb085609751142e10c202faf6e1bc0b39dda54bebbb64bdb3ee97eb665407"
+    },
+    {
+     "category": "violent-crime",
+     "context": "",
+     "id": 133620790,
+     "location": {
+      "latitude": "51.385340",
+      "longitude": "-2.361691",
+      "street": {
+       "id": 2288519,
+       "name": "On or near Bartlett Street"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-02",
+     "outcome_status": {
+      "category": "Investigation complete; no suspect identified",
+      "date": "2026-02"
+     },
+     "persistent_id": "b4f3989f0efdfd187e5c80e01de658ad9411d4ede74c8ea67b7992adfe898bd5"
+    },
+    {
+     "category": "violent-crime",
+     "context": "",
+     "id": 133631179,
+     "location": {
+      "latitude": "51.392496",
+      "longitude": "-2.356171",
+      "street": {
+       "id": 2288647,
+       "name": "On or near Seymour Road"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-02",
+     "outcome_status": {
+      "category": "Unable to prosecute suspect",
+      "date": "2026-06"
+     },
+     "persistent_id": "1d18d9eda54eda5a837c43d46c2b785e5236f2eae53af0a6647f6a38f4888b30"
+    },
+    {
+     "category": "violent-crime",
+     "context": "",
+     "id": 133631907,
+     "location": {
+      "latitude": "51.380679",
+      "longitude": "-2.356912",
+      "street": {
+       "id": 2288641,
+       "name": "On or near Nightclub"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-02",
+     "outcome_status": {
+      "category": "Unable to prosecute suspect",
+      "date": "2026-03"
+     },
+     "persistent_id": "3f53b1d9eb77127547f7931b6cb1fa023885d21ab435d8eb15004db61066852d"
+    },
+    {
+     "category": "violent-crime",
+     "context": "",
+     "id": 133626127,
+     "location": {
+      "latitude": "51.380679",
+      "longitude": "-2.356912",
+      "street": {
+       "id": 2288641,
+       "name": "On or near Nightclub"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-02",
+     "outcome_status": {
+      "category": "Investigation complete; no suspect identified",
+      "date": "2026-02"
+     },
+     "persistent_id": "99a887b34ed311f652cc2aeb94f2875ba972c7d05bf63385e91f8b28ca001d3b"
+    }
+   ]
+  }
+ }
+}
