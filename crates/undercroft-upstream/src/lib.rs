@@ -7,6 +7,9 @@
 //! Callers pass an absolute deadline ([`Instant`]) to every request. Nothing the
 //! client does, whether an attempt, a retry or a wait, runs past it.
 //!
+//! Bulk dataset files go through a [`Downloader`] instead, which streams them
+//! to disk with the same User-Agent.
+//!
 //! Tests never reach real upstreams: they run with `UNDERCROFT_FIXTURES=replay`,
 //! which answers from JSON fixtures under `fixtures/<source>/`, or point the
 //! client at a local wiremock server.
@@ -14,6 +17,7 @@
 mod breaker;
 mod client;
 mod deadline;
+mod download;
 mod error;
 mod fixtures;
 mod policy;
@@ -22,6 +26,7 @@ mod retry;
 
 pub use breaker::BreakerState;
 pub use client::{BuildError, USER_AGENT, UpstreamClient, UpstreamRequest, UpstreamResponse};
+pub use download::{DownloadError, Downloader};
 pub use error::{ErrorChain, UpstreamError};
 pub use fixtures::{FIXTURES_ENV, FixtureMode, InvalidFixtureMode, REDACTED, UpstreamConfig};
 pub use policy::{BreakerPolicy, RateLimit, RetryPolicy, SourcePolicy};

@@ -1,0 +1,2 @@
+# Bulk dataset samples keep the real files' CRLF line endings and byte order marks.
+fixtures/ingest/** -text

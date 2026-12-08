@@ -321,7 +321,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
 > - an Ofcom API subscription key (apply on the Ofcom API portal; approval takes time,
 >   so apply early)
 
-- [ ] **3.1 Ingest framework and UPRN points** ∥ — `feat/3.1-ingest-uprn`
+- [x] **3.1 Ingest framework and UPRN points** ∥ — `feat/3.1-ingest-uprn`
   - Depends on: 0.4, 1.4
   - Model: **Opus 5.5** (41M-row bulk load, atomic swap, spatial indexes)
   - `undercroft-ingest`:

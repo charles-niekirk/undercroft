@@ -59,6 +59,41 @@ You need Rust (stable) and Docker with Compose.
    curl http://localhost:8080/healthz   # from another terminal: ok
    ```
 
+### Bulk datasets
+
+`undercroft ingest <dataset>` downloads a dataset's current release, verifies it
+and loads it into PostGIS. It applies any pending migrations first. Building-level
+lookups (from PR 3.3) need both of these:
+
+```bash
+cargo run --release -p undercroft -- ingest os-open-uprn   # UPRN → point
+cargo run --release -p undercroft -- ingest onsud          # UPRN → postcode, LSOA21
+```
+
+Downloads go into `data/<dataset>/` (or `UNDERCROFT_DATA_DIR`), which is gitignored.
+The latest one is kept, so a rerun reuses it and skips a release that is already
+loaded; older ones are deleted after a successful load. Delete the latest too once
+it is loaded if you need the space.
+
+`--force` loads a release even if it is already loaded, older than the live one,
+or has under 90% of the live row count. Without it, those are refused and the live
+table is left alone.
+
+Measured on an Apple Silicon Mac, with PostGIS under amd64 emulation, on 2026-12-08:
+
+| Dataset | Download | Rows | Load time | Table + indexes |
+| --- | --- | --- | --- | --- |
+| `os-open-uprn` (2026-10) | 620 MB | 41.7M | 2 min 10 s (42 s download, 79 s copy, 7 s index) | 4.0 GB + 0.9 GB |
+| `onsud` (Sep 2026) | 1.2 GB | 41.6M | 2 min 5 s (69 s download, 18 s copy, 36 s index) | 2.4 GB + 1.2 GB |
+
+- **Disk:** about 10.5 GB for both: 1.8 GB of downloads and 8.5 GB in Postgres. A
+  reload builds the new table next to the old one, so allow another 5 GB of headroom
+  in Postgres.
+- **RAM:** `undercroft ingest` streams the files and stayed under 60 MB. On top of
+  its usual buffers, Postgres uses up to 256 MB (`maintenance_work_mem`) to build
+  the indexes.
+- The times are for a release build (`--release`).
+
 To geocode against a self-hosted [postcodes.io](https://postcodes.io/docs/self-host)
 instead of the public one, start the optional `postcodes` profile, then set
 `UNDERCROFT_POSTCODES_URL=http://localhost:8000`. Its database image is a download of

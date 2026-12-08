@@ -1,11 +1,12 @@
 //! The `undercroft` binary: the API server and the bulk dataset loaders.
 
 mod db;
+mod ingest;
 mod server;
 
 use std::net::SocketAddr;
+use std::path::PathBuf;
 
-use anyhow::bail;
 use clap::{Parser, Subcommand};
 use undercroft_api::Config;
 
@@ -31,10 +32,27 @@ enum Command {
         #[arg(long, env = "UNDERCROFT_DATABASE_URL", hide_env_values = true)]
         database_url: String,
     },
-    /// Load a bulk open dataset into PostGIS.
+    /// Download a bulk open dataset's current release and load it into PostGIS.
+    ///
+    /// Applies pending migrations first. The release is downloaded into the
+    /// data directory, verified, copied into a staging table and swapped in
+    /// atomically. A release that is already loaded is skipped.
     Ingest {
-        /// Name of the dataset to load, e.g. `os-open-uprn`.
+        /// The dataset to load.
+        #[arg(value_parser = ingest::dataset_names())]
         dataset: String,
+        /// Postgres connection URL.
+        #[arg(long, env = "UNDERCROFT_DATABASE_URL", hide_env_values = true)]
+        database_url: String,
+        /// Where downloads go (one directory per dataset). The latest is kept
+        /// so a rerun can skip the download; older ones are deleted after a
+        /// successful load.
+        #[arg(long, env = "UNDERCROFT_DATA_DIR", default_value = "data")]
+        data_dir: PathBuf,
+        /// Load the release even if it is already loaded, older than the live
+        /// one, or much smaller than it.
+        #[arg(long)]
+        force: bool,
     },
 }
 
@@ -47,20 +65,42 @@ async fn main() -> anyhow::Result<()> {
     match command {
         Command::Serve { listen } => server::serve(listen, config).await,
         Command::Migrate { database_url } => db::migrate(&database_url).await,
-        Command::Ingest { dataset } => {
-            bail!("ingest is not implemented yet (dataset `{dataset}`); see roadmap PR 3.1")
-        }
+        Command::Ingest {
+            dataset,
+            database_url,
+            data_dir,
+            force,
+        } => ingest::run(&dataset, &database_url, data_dir, force).await,
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use clap::CommandFactory;
+    use clap::{CommandFactory, Parser};
 
     use super::Cli;
 
     #[test]
     fn cli_definition_is_valid() {
         Cli::command().debug_assert();
+    }
+
+    #[test]
+    fn ingest_accepts_only_known_datasets() {
+        let parse = |dataset: &str| {
+            Cli::try_parse_from([
+                "undercroft",
+                "ingest",
+                dataset,
+                "--database-url",
+                "postgres://x",
+            ])
+        };
+
+        for known in ["os-open-uprn", "onsud"] {
+            assert!(parse(known).is_ok(), "{known}");
+        }
+        let error = parse("os-open-uprns").unwrap_err();
+        assert_eq!(error.kind(), clap::error::ErrorKind::InvalidValue);
     }
 }
