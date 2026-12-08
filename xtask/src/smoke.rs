@@ -55,8 +55,8 @@ pub fn run() -> anyhow::Result<bool> {
     for postcode in POSTCODES {
         let _ = writeln!(summary, "### {postcode}\n");
         match runtime.block_on(pipeline.report(postcode))? {
-            Ok(report) => {
-                for card in &report.cards {
+            Ok(run) => {
+                for card in &run.report.cards {
                     let _ = writeln!(summary, "- `{}`", describe(card));
                 }
             }

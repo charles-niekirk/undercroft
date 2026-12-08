@@ -6,8 +6,8 @@ use std::time::Duration;
 
 use anyhow::Context as _;
 use undercroft_cache::Cache;
-use undercroft_core::{PropertyReport, ReportQuery};
-use undercroft_engine::Engine;
+use undercroft_core::ReportQuery;
+use undercroft_engine::{Engine, Run};
 use undercroft_sources::{
     SourcesConfig,
     postcodes::{GeocodeError, Geocoder},
@@ -39,12 +39,11 @@ impl Pipeline {
         })
     }
 
-    /// The report for `postcode`, once every fetch it started has landed
-    /// (fetches outlive a report that stops waiting for them).
-    pub async fn report(
-        &self,
-        postcode: &str,
-    ) -> anyhow::Result<Result<PropertyReport, GeocodeError>> {
+    /// The report for `postcode` and how long it may be cached (not at all
+    /// if anything on it failed, was stale or is incomplete), once every
+    /// fetch it started has landed (fetches outlive a report that stops
+    /// waiting for them).
+    pub async fn report(&self, postcode: &str) -> anyhow::Result<Result<Run, GeocodeError>> {
         let query = ReportQuery {
             postcode: postcode
                 .parse()
@@ -58,6 +57,6 @@ impl Pipeline {
         };
         let run = self.engine.run_until(ctx, deadline).await;
         self.cache.drain(DEADLINE).await;
-        Ok(Ok(run.report))
+        Ok(Ok(run))
     }
 }
