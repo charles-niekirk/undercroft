@@ -27,8 +27,10 @@ const TABLE: TableSpec = TableSpec {
               geom geometry(Point, 27700) NOT NULL, \
               geog geography(Point, 4326) NOT NULL",
     copy_columns: "uprn, geom, geog",
-    primary_key: "uprn",
+    primary_key: Some("uprn"),
     indexes: &[],
+    // A release normally grows; losing a tenth of the rows means a broken file.
+    min_row_percent: Some(90),
 };
 
 const HEADERS: [&str; 5] = [

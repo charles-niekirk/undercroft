@@ -292,3 +292,62 @@ async fn a_missing_region_is_rejected(pool: PgPool) {
     );
     assert!(loaded_dataset(&pool, "onsud").await.unwrap().is_none());
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_far_smaller_release_is_refused_unless_forced(pool: PgPool) {
+    let dir = tempfile::tempdir().unwrap();
+    load_both(&pool, &dir).await;
+    // The next release, with Bath, Cardiff and Edinburgh emptied: 33 rows.
+    let archive = edited(&dir, |name, bytes| {
+        let name = name.replace("E128_SEP_2026", "E129_NOV_2026");
+        let big = ["_SW.csv", "_WA.csv", "_SC.csv"]
+            .iter()
+            .any(|region| name.ends_with(region));
+        let bytes = if big {
+            let header = bytes.iter().position(|&b| b == b'\n').unwrap();
+            bytes[..=header].to_vec()
+        } else {
+            bytes
+        };
+        Some((name, bytes))
+    });
+    let onsud = dataset("onsud").unwrap();
+
+    let error = load_archive(&pool, onsud, &archive, false)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(
+            error,
+            IngestError::TooFewRows {
+                rows: 33,
+                live: 1_081,
+                min: 973
+            }
+        ),
+        "{error:?}"
+    );
+    assert_eq!(
+        postcode_uprns(&pool, &postcode("BA1 1LN"))
+            .await
+            .unwrap()
+            .len(),
+        27
+    );
+
+    let forced = load_archive(&pool, onsud, &archive, true).await.unwrap();
+    assert_eq!(
+        forced,
+        Outcome::Loaded {
+            version: "2026-11 (epoch 129)".into(),
+            rows: 33
+        }
+    );
+    assert_eq!(
+        postcode_uprns(&pool, &postcode("SW1A 1BA"))
+            .await
+            .unwrap()
+            .len(),
+        8
+    );
+}

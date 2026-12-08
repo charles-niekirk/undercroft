@@ -15,7 +15,7 @@ serde.workspace = true
 sqlx.workspace = true
 thiserror.workspace = true
 time.workspace = true
-tokio = { workspace = true, features = ["fs", "rt", "sync"] }
+tokio = { workspace = true, features = ["fs", "rt", "sync", "time"] }
 tracing.workspace = true
 undercroft-core = { path = "../undercroft-core" }
 undercroft-upstream = { path = "../undercroft-upstream" }

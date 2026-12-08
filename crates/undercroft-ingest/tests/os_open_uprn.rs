@@ -250,3 +250,91 @@ async fn a_truncated_archive_is_rejected(pool: PgPool) {
 
     assert!(matches!(error, IngestError::Archive { .. }), "{error:?}");
 }
+
+/// The sample's first `rows` rows, as release `stamp` (`YYYYMM`).
+fn release_of_rows(dir: &tempfile::TempDir, stamp: &str, rows: usize) -> std::path::PathBuf {
+    let archive = dir.path().join(format!("osopenuprn_{stamp}_csv.zip"));
+    let stamp = stamp.to_owned();
+    zip_fixture("os-open-uprn", &archive, move |name, bytes| {
+        Some(if name == "osopenuprn_202610.csv" {
+            let kept: Vec<u8> = bytes
+                .split_inclusive(|&b| b == b'\n')
+                .take(rows + 1)
+                .flatten()
+                .copied()
+                .collect();
+            (format!("osopenuprn_{stamp}.csv"), kept)
+        } else {
+            (name.to_owned(), bytes)
+        })
+    });
+    archive
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_far_smaller_release_is_refused_unless_forced(pool: PgPool) {
+    let dir = tempfile::tempdir().unwrap();
+    load_sample(&pool, &dir).await.unwrap();
+    let archive = release_of_rows(&dir, "202611", 900);
+    let os = dataset("os-open-uprn").unwrap();
+
+    let error = load_archive(&pool, os, &archive, false).await.unwrap_err();
+    assert!(
+        matches!(
+            error,
+            IngestError::TooFewRows {
+                rows: 900,
+                live: 1_081,
+                min: 973
+            }
+        ),
+        "{error:?}"
+    );
+    assert_2026_10_live(&pool).await;
+
+    let forced = load_archive(&pool, os, &archive, true).await.unwrap();
+    assert_eq!(
+        forced,
+        Outcome::Loaded {
+            version: "2026-11".into(),
+            rows: 900
+        }
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_release_just_inside_the_threshold_loads(pool: PgPool) {
+    let dir = tempfile::tempdir().unwrap();
+    load_sample(&pool, &dir).await.unwrap();
+    let archive = release_of_rows(&dir, "202611", 973);
+
+    let outcome = load_archive(&pool, dataset("os-open-uprn").unwrap(), &archive, false)
+        .await
+        .unwrap();
+
+    assert!(
+        matches!(outcome, Outcome::Loaded { rows: 973, .. }),
+        "{outcome:?}"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_older_release_is_refused_unless_forced(pool: PgPool) {
+    let dir = tempfile::tempdir().unwrap();
+    load_sample(&pool, &dir).await.unwrap();
+    let archive = release_of_rows(&dir, "202609", 1_081);
+    let os = dataset("os-open-uprn").unwrap();
+
+    let error = load_archive(&pool, os, &archive, false).await.unwrap_err();
+    assert!(
+        matches!(&error, IngestError::OlderRelease { version, live } if version == "2026-09" && live == "2026-10"),
+        "{error:?}"
+    );
+    assert_2026_10_live(&pool).await;
+
+    let forced = load_archive(&pool, os, &archive, true).await.unwrap();
+    assert!(
+        matches!(&forced, Outcome::Loaded { version, .. } if version == "2026-09"),
+        "{forced:?}"
+    );
+}

@@ -9,7 +9,7 @@
 //! back and leaves no trace.
 
 use std::mem;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use sqlx::{AssertSqlSafe, PgPool, Postgres, Transaction};
 use time::OffsetDateTime;
@@ -47,10 +47,14 @@ pub struct TableSpec {
     pub columns: &'static str,
     /// The columns each row supplies, in order, as in `COPY ... (columns)`.
     pub copy_columns: &'static str,
-    /// The primary key's columns.
-    pub primary_key: &'static str,
+    /// The primary key's columns, if rows have a unique key.
+    pub primary_key: Option<&'static str>,
     /// Secondary indexes, built after the data is in.
     pub indexes: &'static [IndexSpec],
+    /// Refuse to swap in a release with fewer rows than this percentage of
+    /// the live one's (`90` for 90%), unless forced. It stops a truncated or
+    /// partial release from silently replacing a complete one.
+    pub min_row_percent: Option<u8>,
 }
 
 /// A secondary index on a dataset's table.
@@ -102,6 +106,15 @@ pub async fn loaded_dataset(
 /// Memory for building the indexes, for this transaction only.
 const MAINTENANCE_WORK_MEM: &str = "256MB";
 
+/// How long each swap attempt waits for readers to let go of the live table.
+pub const SWAP_LOCK_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// How many times the swap is tried before the load gives up.
+pub const SWAP_ATTEMPTS: u32 = 3;
+
+/// The pause between swap attempts.
+const SWAP_RETRY_PAUSE: Duration = Duration::from_millis(500);
+
 /// One load of one table, from [`Load::begin`] to [`Load::commit`].
 ///
 /// Dropping it before `commit` rolls everything back.
@@ -110,6 +123,8 @@ pub struct Load<'a> {
     dataset: &'a DatasetMeta,
     table: &'a TableSpec,
     rows: Option<u64>,
+    swap_lock_timeout: Duration,
+    swap_attempts: u32,
 }
 
 impl<'a> Load<'a> {
@@ -129,7 +144,29 @@ impl<'a> Load<'a> {
             dataset,
             table,
             rows: None,
+            swap_lock_timeout: SWAP_LOCK_TIMEOUT,
+            swap_attempts: SWAP_ATTEMPTS,
         })
+    }
+
+    /// Changes how long each swap attempt waits for the live table's lock,
+    /// and how many attempts are made. The defaults are [`SWAP_LOCK_TIMEOUT`]
+    /// and [`SWAP_ATTEMPTS`].
+    #[must_use]
+    pub fn swap_lock_timeout(mut self, timeout: Duration, attempts: u32) -> Self {
+        self.swap_lock_timeout = timeout;
+        self.swap_attempts = attempts.max(1);
+        self
+    }
+
+    /// The row count `datasets` records for the live table.
+    async fn live_rows(&mut self) -> Result<Option<i64>, IngestError> {
+        Ok(
+            sqlx::query_scalar("SELECT row_count FROM datasets WHERE name = $1")
+                .bind(self.dataset.name)
+                .fetch_optional(&mut *self.tx)
+                .await?,
+        )
     }
 
     /// The version `datasets` records as live, read under the load's lock.
@@ -216,19 +253,37 @@ impl<'a> Load<'a> {
 
     /// Indexes the staging table, swaps it in for the live one, records
     /// `release` in `datasets` and commits. Returns the number of rows loaded.
-    pub async fn commit(mut self, release: &Release) -> Result<u64, IngestError> {
+    ///
+    /// Unless `force` is set, a release with fewer rows than the table's
+    /// [`TableSpec::min_row_percent`] allows is refused. The swap waits for
+    /// readers of the live table for a bounded time (see
+    /// [`Load::swap_lock_timeout`]); if they don't let go, the load fails and
+    /// the live table stays.
+    pub async fn commit(mut self, release: &Release, force: bool) -> Result<u64, IngestError> {
         let rows = self.rows.ok_or(IngestError::CopyAbandoned)?;
         let name = self.table.name;
         let staging = self.table.staging();
 
+        if let Some(percent) = self.table.min_row_percent
+            && !force
+            && let Some(live) = self.live_rows().await?
+        {
+            let live = u64::try_from(live).unwrap_or(0);
+            let min = (live * u64::from(percent)).div_ceil(100);
+            if rows < min {
+                return Err(IngestError::TooFewRows { rows, live, min });
+            }
+        }
+
         let started = Instant::now();
-        let mut statements = vec![
-            format!("SET LOCAL maintenance_work_mem = '{MAINTENANCE_WORK_MEM}'"),
-            format!(
-                "ALTER TABLE {staging} ADD CONSTRAINT {staging}_pkey PRIMARY KEY ({})",
-                self.table.primary_key
-            ),
-        ];
+        let mut statements = vec![format!(
+            "SET LOCAL maintenance_work_mem = '{MAINTENANCE_WORK_MEM}'"
+        )];
+        if let Some(key) = self.table.primary_key {
+            statements.push(format!(
+                "ALTER TABLE {staging} ADD CONSTRAINT {staging}_pkey PRIMARY KEY ({key})"
+            ));
+        }
         for index in self.table.indexes {
             statements.push(format!(
                 "CREATE INDEX {staging}_{} ON {staging} {}",
@@ -245,21 +300,7 @@ impl<'a> Load<'a> {
             "indexed staging"
         );
 
-        let mut swap = vec![
-            format!("DROP TABLE IF EXISTS {name}"),
-            format!("ALTER TABLE {staging} RENAME TO {name}"),
-            // Renaming the constraint renames its index too.
-            format!("ALTER TABLE {name} RENAME CONSTRAINT {staging}_pkey TO {name}_pkey"),
-        ];
-        for index in self.table.indexes {
-            swap.push(format!(
-                "ALTER INDEX {staging}_{suffix} RENAME TO {name}_{suffix}",
-                suffix = index.suffix
-            ));
-        }
-        for statement in swap {
-            execute(&mut self.tx, statement).await?;
-        }
+        self.swap().await?;
 
         sqlx::query(
             "INSERT INTO datasets (name, version, licence, attribution, loaded_at, row_count) \
@@ -283,6 +324,81 @@ impl<'a> Load<'a> {
         tracing::info!(table = name, version = release.version, rows, "swapped in");
         Ok(rows)
     }
+
+    /// Drops the live table and renames the staging one into its place.
+    ///
+    /// `DROP` needs an exclusive lock, so it waits for readers of the live
+    /// table, and new readers queue behind it. A reader left idle in a
+    /// transaction would block everyone indefinitely, so each attempt gives up
+    /// after the lock timeout, rolls back to a savepoint (keeping the staged
+    /// table) and lets the queue drain before trying again.
+    async fn swap(&mut self) -> Result<(), IngestError> {
+        let name = self.table.name;
+        let staging = self.table.staging();
+        let mut statements = vec![
+            format!("DROP TABLE IF EXISTS {name}"),
+            format!("ALTER TABLE {staging} RENAME TO {name}"),
+        ];
+        if self.table.primary_key.is_some() {
+            // Renaming the constraint renames its index too.
+            statements.push(format!(
+                "ALTER TABLE {name} RENAME CONSTRAINT {staging}_pkey TO {name}_pkey"
+            ));
+        }
+        for index in self.table.indexes {
+            statements.push(format!(
+                "ALTER INDEX {staging}_{suffix} RENAME TO {name}_{suffix}",
+                suffix = index.suffix
+            ));
+        }
+
+        let timeout_ms = self.swap_lock_timeout.as_millis();
+        execute(
+            &mut self.tx,
+            format!("SET LOCAL lock_timeout = '{timeout_ms}ms'"),
+        )
+        .await?;
+        for attempt in 1..=self.swap_attempts {
+            execute(&mut self.tx, "SAVEPOINT swap".to_owned()).await?;
+            let mut result = Ok(());
+            for statement in &statements {
+                result = execute(&mut self.tx, statement.clone()).await;
+                if result.is_err() {
+                    break;
+                }
+            }
+            match result {
+                Ok(()) => {
+                    execute(&mut self.tx, "RELEASE SAVEPOINT swap".to_owned()).await?;
+                    return Ok(());
+                }
+                Err(error) if is_lock_timeout(&error) => {
+                    execute(&mut self.tx, "ROLLBACK TO SAVEPOINT swap".to_owned()).await?;
+                    tracing::warn!(
+                        table = name,
+                        attempt,
+                        attempts = self.swap_attempts,
+                        "readers held the live table past the lock timeout"
+                    );
+                    if attempt < self.swap_attempts {
+                        tokio::time::sleep(SWAP_RETRY_PAUSE).await;
+                    }
+                }
+                Err(error) => return Err(error.into()),
+            }
+        }
+        Err(IngestError::SwapBlocked {
+            table: name.to_owned(),
+            attempts: self.swap_attempts,
+        })
+    }
+}
+
+/// 55P03: `lock_not_available`, which `lock_timeout` raises.
+fn is_lock_timeout(error: &sqlx::Error) -> bool {
+    error
+        .as_database_error()
+        .is_some_and(|db| db.code().as_deref() == Some("55P03"))
 }
 
 /// Runs a statement built from a [`TableSpec`], whose names all come from code.

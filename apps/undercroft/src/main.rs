@@ -44,11 +44,13 @@ enum Command {
         /// Postgres connection URL.
         #[arg(long, env = "UNDERCROFT_DATABASE_URL", hide_env_values = true)]
         database_url: String,
-        /// Where downloads go (one directory per dataset). Kept after the load,
-        /// so a rerun can skip the download; delete them to free the space.
+        /// Where downloads go (one directory per dataset). The latest is kept
+        /// so a rerun can skip the download; older ones are deleted after a
+        /// successful load.
         #[arg(long, env = "UNDERCROFT_DATA_DIR", default_value = "data")]
         data_dir: PathBuf,
-        /// Load the release even if it is already loaded.
+        /// Load the release even if it is already loaded, older than the live
+        /// one, or much smaller than it.
         #[arg(long)]
         force: bool,
     },

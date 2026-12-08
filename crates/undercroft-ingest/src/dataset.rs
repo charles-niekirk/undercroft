@@ -160,7 +160,9 @@ async fn prune(dir: &Path, keep: &Path) {
 /// Loads the release in `archive` into `dataset`'s table and swaps it in.
 ///
 /// If `datasets` already records this release, nothing is loaded unless
-/// `force` is set, so reruns are cheap and idempotent.
+/// `force` is set, so reruns are cheap and idempotent. `force` also allows a
+/// release older than the live one, and one with far fewer rows (see
+/// [`TableSpec::min_row_percent`]).
 pub async fn load_archive(
     pool: &PgPool,
     dataset: &'static dyn Dataset,
@@ -172,22 +174,46 @@ pub async fn load_archive(
     let name = dataset.meta().name;
 
     let mut load = Load::begin(pool, dataset.meta(), dataset.table()).await?;
-    if !force && load.live_version().await?.as_ref() == Some(&release.version) {
-        tracing::info!(dataset = name, version = release.version, "already loaded");
-        return Ok(Outcome::AlreadyLoaded {
-            version: release.version,
-        });
+    if !force && let Some(live) = load.live_version().await? {
+        if live == release.version {
+            tracing::info!(dataset = name, version = release.version, "already loaded");
+            return Ok(Outcome::AlreadyLoaded {
+                version: release.version,
+            });
+        }
+        if is_older(&release.version, &live) {
+            return Err(IngestError::OlderRelease {
+                version: release.version,
+                live,
+            });
+        }
     }
 
     tracing::info!(dataset = name, version = release.version, "loading");
     let path: PathBuf = archive.to_path_buf();
     load.copy(move |out| dataset.write_rows(&mut Archive::open(&path)?, out))
         .await?;
-    let rows = load.commit(&release).await?;
+    let rows = load.commit(&release, force).await?;
     Ok(Outcome::Loaded {
         version: release.version,
         rows,
     })
+}
+
+/// Whether release `version` comes before `live`. Versions start `YYYY-MM`,
+/// optionally followed by ` (epoch <n>)` as ONSUD's are.
+fn is_older(version: &str, live: &str) -> bool {
+    fn key(version: &str) -> (&str, u64) {
+        let (month, rest) = version.split_at(version.len().min(7));
+        let epoch = rest
+            .trim()
+            .strip_prefix("(epoch ")
+            .and_then(|e| e.strip_suffix(')'))
+            .and_then(|e| e.parse().ok())
+            .unwrap_or(0);
+        (month, epoch)
+    }
+    key(version) < key(live)
 }
 
 async fn blocking<T: Send + 'static>(
@@ -196,4 +222,20 @@ async fn blocking<T: Send + 'static>(
     tokio::task::spawn_blocking(work)
         .await
         .unwrap_or(Err(IngestError::Panicked))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_older;
+
+    #[test]
+    fn orders_releases_by_month_then_epoch() {
+        assert!(is_older("2026-09", "2026-10"));
+        assert!(is_older("2025-12", "2026-01"));
+        assert!(!is_older("2026-10", "2026-10"));
+        assert!(!is_older("2026-11", "2026-10"));
+        assert!(is_older("2026-09 (epoch 99)", "2026-09 (epoch 128)"));
+        assert!(is_older("2026-09 (epoch 128)", "2026-11 (epoch 129)"));
+        assert!(!is_older("2026-11 (epoch 129)", "2026-09 (epoch 128)"));
+    }
 }

@@ -27,6 +27,40 @@ pub enum IngestError {
         reason: String,
     },
 
+    /// The new release has far fewer rows than the live one, so it was not
+    /// swapped in. Pass `force` to load it anyway.
+    #[error(
+        "the new release has {rows} rows, fewer than the {min} required against the \
+         {live} live; not swapping it in (use --force to override)"
+    )]
+    TooFewRows {
+        /// Rows in the new release.
+        rows: u64,
+        /// Rows in the live table.
+        live: u64,
+        /// The fewest rows allowed.
+        min: u64,
+    },
+
+    /// The release is older than the live one. Pass `force` to load it anyway.
+    #[error("release {version} is older than the live {live} (use --force to load it anyway)")]
+    OlderRelease {
+        /// The release found.
+        version: String,
+        /// The release that is live.
+        live: String,
+    },
+
+    /// Readers kept the live table locked through every swap attempt, so the
+    /// load was abandoned and the live table left in place.
+    #[error("could not swap {table} in: readers held it through {attempts} attempts")]
+    SwapBlocked {
+        /// The table.
+        table: String,
+        /// How many attempts were made.
+        attempts: u32,
+    },
+
     /// A database statement failed, including a `COPY` that rejected a row.
     #[error("database error")]
     Database(#[from] sqlx::Error),

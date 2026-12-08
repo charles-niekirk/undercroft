@@ -29,11 +29,14 @@ const TABLE: TableSpec = TableSpec {
     // A UPRN with no postcode (about 1 in 140) is kept, for its LSOA.
     columns: "uprn bigint NOT NULL, postcode text, lsoa21 text",
     copy_columns: "uprn, postcode, lsoa21",
-    primary_key: "uprn",
+    primary_key: Some("uprn"),
     indexes: &[IndexSpec {
         suffix: "postcode_idx",
         definition: "(postcode)",
     }],
+    // A release normally grows; losing a tenth of the rows means a missing
+    // region or a broken file.
+    min_row_percent: Some(90),
 };
 
 const MONTHS: [&str; 12] = [
