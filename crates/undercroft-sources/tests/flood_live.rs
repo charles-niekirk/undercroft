@@ -19,7 +19,7 @@ use undercroft_core::{
 use undercroft_engine::{Engine, ReportContext};
 use undercroft_sources::SourcesConfig;
 use undercroft_sources::flood_live::FloodLive;
-use undercroft_upstream::{FixtureMode, UpstreamConfig, Url};
+use undercroft_upstream::{FixtureMode, Instant as UpstreamInstant, UpstreamConfig, Url};
 use wiremock::matchers::{method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -718,4 +718,64 @@ async fn simplifying_a_big_boundary_never_turns_a_rated_card_into_a_timeout() {
     if cfg!(debug_assertions) {
         assert!(card.geometry().is_none());
     }
+}
+
+#[tokio::test]
+async fn a_stale_area_boundary_is_caveated_and_the_report_not_cached() {
+    let server = MockServer::start().await;
+    // The warnings list always answers; the areas and the boundary answer
+    // once, then fail.
+    Mock::given(method("GET"))
+        .and(path("/id/floods"))
+        .respond_with(json_body(&list(&[flood("A1", 3)])))
+        .mount(&server)
+        .await;
+    for (url_path, body) in [
+        ("/id/floodAreas", list(&[area("A1")])),
+        ("/id/floodAreas/A1/polygon", polygon(SQUARE)),
+    ] {
+        Mock::given(method("GET"))
+            .and(path(url_path))
+            .respond_with(json_body(&body))
+            .up_to_n_times(1)
+            .with_priority(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path(url_path))
+            .respond_with(ResponseTemplate::new(500))
+            .with_priority(2)
+            .mount(&server)
+            .await;
+    }
+    // The areas and boundaries expire at once; the warnings list does not.
+    let base = Url::parse(&server.uri()).unwrap();
+    let source = FloodLive::with_base_url(&config(FixtureMode::Off), &base)
+        .unwrap()
+        .with_areas_ttl(Duration::ZERO);
+    let engine = Engine::builder(Cache::builder().build())
+        .source(source)
+        .build()
+        .unwrap();
+    let deadline = || UpstreamInstant::now() + engine.deadline();
+
+    let fresh = engine.run_until(inside_the_square(), deadline()).await;
+    let refreshed = engine.run_until(inside_the_square(), deadline()).await;
+
+    let stale_caveat = |report: &PropertyReport| {
+        card(report)
+            .caveats()
+            .iter()
+            .any(|caveat| caveat.contains("could not be refreshed"))
+    };
+    assert!(!stale_caveat(&fresh.report));
+    assert!(fresh.cache_for.is_some());
+
+    // The cached warnings are rated against the stale boundary, which the
+    // card owns up to; the report is not cached.
+    let card = card(&refreshed.report);
+    assert_eq!(card.severity(), Severity::Amber);
+    assert_eq!(card.provenance().unwrap().freshness, Freshness::Cached);
+    assert!(stale_caveat(&refreshed.report), "{:#?}", card.caveats());
+    assert_eq!(refreshed.cache_for, None);
 }

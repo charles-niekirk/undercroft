@@ -17,7 +17,7 @@
 mod config;
 mod registry;
 
-pub use config::{ConfigError, POSTCODES_URL_ENV, SourcesConfig};
+pub use config::{ConfigError, Overrides, POSTCODES_URL_ENV, SourcesConfig};
 pub use registry::{SourcesError, register};
 
 // Source modules, in roadmap order. Add yours under its marker.

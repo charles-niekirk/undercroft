@@ -11,7 +11,9 @@
 //! - **TTL ceilings.** A source's terms may cap how long its data is kept
 //!   ([`DEFAULT_MAX_TTLS`]). The ceiling is hard: a longer TTL is clamped, and
 //!   an entry is never served, fresh or stale, past it.
-//! - **Single flight.** Concurrent calls for the same key share one fetch.
+//! - **Single flight.** Concurrent calls for the same key share one fetch,
+//!   which runs on its own task: a caller that gives up does not cancel it,
+//!   so a slow upstream still warms the cache for the next caller.
 //! - **Stale-if-error.** An expired entry is kept for a stale window and served,
 //!   marked [`Freshness::Stale`], only when the upstream fetch fails.
 //! - **Purge.** [`Cache::spawn_purge_job`] deletes L2 rows that can no longer
@@ -24,6 +26,7 @@ mod l2;
 mod policy;
 
 pub use cache::{
-    Cache, CacheBuilder, CacheError, Cached, DEFAULT_L1_CAPACITY, DEFAULT_L2_TIMEOUT, Fetched,
+    Cache, CacheBuilder, CacheError, Cached, DEFAULT_L1_CAPACITY, DEFAULT_L2_TIMEOUT,
+    DEFAULT_MAX_FLIGHT, Fetched,
 };
 pub use policy::{DEFAULT_MAX_TTLS, DEFAULT_STALE_WINDOW};

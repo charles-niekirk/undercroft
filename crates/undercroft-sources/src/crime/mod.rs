@@ -23,7 +23,10 @@
 //! The requests are paced at 3 a second for the whole service (the API's real
 //! limit is far below the 15 it documents, see SOURCES.md), so a cold report
 //! takes about 4 s. One that runs out of time shows the months it did finish
-//! (see below), and they stay cached, so a repeat finishes the rest.
+//! (see below). They stay cached, and the months still in flight at its
+//! deadline carry on (each cache flight has the engine's flight timeout, 30 s
+//! by default, which covers queueing for the pace and a dense month's slow
+//! answer) and are cached when they land, so a repeat finishes the rest.
 //!
 //! What is cached for a month is its tally by category and outcome, not its
 //! crimes: a busy cell has thousands a month.
@@ -184,6 +187,10 @@ impl Source for PoliceUk {
         Duration::from_secs(6)
     }
 
+    fn breakers(&self) -> Vec<undercroft_upstream::BreakerState> {
+        vec![self.client.breaker_state()]
+    }
+
     fn stand_in(&self) -> StandIn {
         StandIn::new(
             CRIME_CARD,
@@ -287,6 +294,11 @@ impl Source for PoliceUk {
         // first: without it there is nothing to show.
         if counted.last().is_none_or(|tally| tally.month != latest) {
             return Err(first_shortfall.unwrap_or_else(|| UpstreamError::Timeout.into()));
+        }
+        // Months that ran out of time are named on the card; the next report
+        // can count them, so this one must not be cached.
+        if !missing.is_empty() {
+            fx.mark_incomplete();
         }
         Ok(Crimes {
             latest,

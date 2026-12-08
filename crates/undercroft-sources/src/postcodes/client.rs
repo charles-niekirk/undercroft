@@ -31,6 +31,11 @@ pub(super) struct PostcodesClient {
 }
 
 impl PostcodesClient {
+    /// Where this client's circuit breaker is.
+    pub(super) fn breaker_state(&self) -> undercroft_upstream::BreakerState {
+        self.http.breaker_state()
+    }
+
     pub fn new(
         config: &undercroft_upstream::UpstreamConfig,
         base_url: Option<&Url>,

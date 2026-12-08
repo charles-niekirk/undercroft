@@ -12,9 +12,12 @@ publish.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 sqlx.workspace = true
-tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread"] }
+tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "time"] }
 tracing.workspace = true
 undercroft-api = { path = "../../crates/undercroft-api" }
+undercroft-cache = { path = "../../crates/undercroft-cache" }
+undercroft-engine = { path = "../../crates/undercroft-engine" }
+undercroft-sources = { path = "../../crates/undercroft-sources" }
 
 [lints]
 workspace = true

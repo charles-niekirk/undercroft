@@ -3,6 +3,7 @@
 
 use std::fmt;
 use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -13,7 +14,7 @@ use undercroft_core::{
     Attribution, CardId, CatchCard, Category, Country, Freshness, MatchType, Provenance, SourceId,
     SourceRef, UnavailableReason,
 };
-use undercroft_upstream::{Instant, UpstreamError};
+use undercroft_upstream::{BreakerState, Instant, UpstreamError};
 
 use crate::ReportContext;
 
@@ -34,8 +35,9 @@ use crate::ReportContext;
 /// - set freshness: when the source reads through [`Fetcher::cached`] (or
 ///   reports a retrieval with [`Fetcher::record`]), the engine restamps every
 ///   card with how its data was retrieved ([`Retrieval`]). A source that does
-///   neither, such as one reading a bulk dataset it does not record, keeps
-///   the provenance it built.
+///   neither, such as one reading a bulk dataset it does not record, or one
+///   stamping each card from its own read
+///   ([`Fetcher::cached_with_retrieval`]), keeps the provenance it built.
 ///
 /// A source is constructed once at startup, with its
 /// [`UpstreamClient`](undercroft_upstream::UpstreamClient) and any key, and
@@ -49,6 +51,7 @@ use crate::ReportContext;
 ///     fn jurisdictions(&self) -> &'static [Country] { coverage::ENGLAND_WALES_AND_NI }
 ///     fn ttl(&self) -> Duration { Duration::from_days(30) }
 ///     fn timeout(&self) -> Duration { Duration::from_secs(4) }
+///     fn breakers(&self) -> Vec<BreakerState> { vec![self.client.breaker_state()] }
 ///     fn stand_in(&self) -> StandIn { StandIn::new(CRIME, Category::Neighbourhood, "Crime", source_ref()) }
 ///
 ///     async fn fetch(&self, ctx: &ReportContext, fx: &Fetcher) -> Result<Self::Payload, SourceError> {
@@ -89,10 +92,12 @@ pub trait Source: Send + Sync + 'static {
     /// impose (the cache applies those). [`Fetcher::cached`] uses it.
     fn ttl(&self) -> Duration;
 
-    /// How long the source's upstream work may take: [`Fetcher::deadline`] is
-    /// at most this far from the start of the report, and at most the report's
+    /// How long a report waits on the source: [`Fetcher::deadline`] is at
+    /// most this far from the start of the report, and at most the report's
     /// deadline less the engine's [grace](crate::EngineBuilder::grace). The
-    /// source is cancelled a grace period after that.
+    /// source is cancelled a grace period after that. Cached fetches carry on
+    /// past it, under the engine's
+    /// [flight timeout](crate::EngineBuilder::flight_timeout).
     fn timeout(&self) -> Duration;
 
     /// The card shown in place of this source's findings when it cannot
@@ -111,6 +116,15 @@ pub trait Source: Send + Sync + 'static {
     fn attributions(&self) -> Vec<Attribution> {
         Vec::new()
     }
+
+    /// Where each of the source's upstream clients' circuit breakers is now,
+    /// for `GET /v1/sources`. One per [`UpstreamClient`](undercroft_upstream::UpstreamClient)
+    /// (flood risk has one per dataset); the engine shows the worst. Empty for
+    /// a source that calls no upstream, such as one reading a bulk dataset.
+    ///
+    /// Required, so a source that calls an upstream cannot forget it and be
+    /// listed without a circuit state.
+    fn breakers(&self) -> Vec<BreakerState>;
 
     /// Fetches the source's data for the property, through `fx` so that it is
     /// cached and bounded by the source's deadline.
@@ -346,6 +360,7 @@ impl From<CacheError<Self>> for SourceError {
         match err {
             CacheError::Fetch(err) => (*err).clone(),
             CacheError::Panicked(message) => Self::Panicked(message),
+            CacheError::TimedOut => Self::from(UpstreamError::Timeout),
         }
     }
 }
@@ -410,8 +425,10 @@ pub struct Fetcher {
     source: SourceId,
     cache: Cache,
     ttl: Duration,
+    flight_timeout: Duration,
     deadline: Instant,
     retrieval: Mutex<Option<Retrieval>>,
+    incomplete: AtomicBool,
 }
 
 impl fmt::Debug for Fetcher {
@@ -425,25 +442,43 @@ impl fmt::Debug for Fetcher {
 }
 
 impl Fetcher {
-    pub(crate) fn new(source: SourceId, cache: Cache, ttl: Duration, deadline: Instant) -> Self {
+    pub(crate) fn new(
+        source: SourceId,
+        cache: Cache,
+        ttl: Duration,
+        flight_timeout: Duration,
+        deadline: Instant,
+    ) -> Self {
         Self {
             source,
             cache,
             ttl,
+            flight_timeout,
             deadline,
             retrieval: Mutex::new(None),
+            incomplete: AtomicBool::new(false),
         }
     }
 
-    /// When the source's upstream calls must stop: its own timeout or the
-    /// report's deadline less the grace period, whichever is sooner. Pass it
-    /// to every upstream request.
+    /// When the source must stop waiting on upstream work: its own timeout or
+    /// the report's deadline less the grace period, whichever is sooner. Pass
+    /// it to any upstream request made outside [`cached`](Self::cached), and
+    /// bound any other wait by it.
     pub fn deadline(&self) -> Instant {
         self.deadline
     }
 
     /// The payload cached under `key`, or fetched with `fetch` and cached for
-    /// the source's [`ttl`](Source::ttl). `fetch` is given the deadline.
+    /// the source's [`ttl`](Source::ttl).
+    ///
+    /// The fetch runs as a cache flight, shared with any other report asking
+    /// for `key` at the same time, and detached from this report: `fetch` is
+    /// given the flight's own deadline (the engine's
+    /// [flight timeout](crate::EngineBuilder::flight_timeout) from when the
+    /// flight starts), not the report's. This call waits for it only until [`deadline`](Self::deadline);
+    /// then it serves the entry the cache still holds, stale if need be, or
+    /// fails with `TIMEOUT`. The flight carries on and caches its result, so a
+    /// slow upstream still warms the cache for the next report.
     ///
     /// Put everything that changes the request into `key` (the point, the
     /// postcode, the UPRN); the source is already part of it. A key must always
@@ -470,17 +505,46 @@ impl Fetcher {
         F: FnOnce(Instant) -> Fut + Send + 'static,
         Fut: Future<Output = Result<Fetched<T>, SourceError>> + Send + 'static,
     {
-        let deadline = self.deadline;
+        let (value, retrieval) = self.cached_with_retrieval(key, ttl, fetch).await?;
+        self.record(retrieval);
+        Ok(value)
+    }
+
+    /// Like [`cached_for`](Self::cached_for), but returns how this one read
+    /// was retrieved instead of recording it, so the engine does not stamp it
+    /// on the source's cards.
+    ///
+    /// For a source whose cards come from different reads: it builds each
+    /// card's provenance from that card's own retrieval (one stale dataset
+    /// must not mark the others' cards stale), or reads supporting data this
+    /// way so that only the data a card reports dates it (a live warnings
+    /// list, not the boundary it was tested against). A source that reads
+    /// only this way keeps the provenance its `classify` builds.
+    pub async fn cached_with_retrieval<T, F, Fut>(
+        &self,
+        key: &str,
+        ttl: Duration,
+        fetch: F,
+    ) -> Result<(T, Retrieval), SourceError>
+    where
+        T: Serialize + DeserializeOwned + Clone + Send + Sync + 'static,
+        F: FnOnce(Instant) -> Fut + Send + 'static,
+        Fut: Future<Output = Result<Fetched<T>, SourceError>> + Send + 'static,
+    {
+        let flight_timeout = self.flight_timeout;
         let cached = self
             .cache
-            .get_or_fetch(self.source, key, ttl, move || fetch(deadline))
+            .get_or_fetch_until(self.source, key, ttl, self.deadline, move || {
+                // The flight's deadline, from when it starts: not this report's.
+                fetch(crate::engine::after(flight_timeout))
+            })
             .await?;
-        self.record(Retrieval {
+        let retrieval = Retrieval {
             retrieved_at: cached.retrieved_at,
             freshness: cached.freshness,
             data_as_of: cached.data_as_of,
-        });
-        Ok(cached.value)
+        };
+        Ok((cached.value, retrieval))
     }
 
     /// Records a retrieval made without [`cached`](Self::cached), e.g. a
@@ -502,6 +566,23 @@ impl Fetcher {
         });
     }
 
+    /// Says that this report's cards are built from incomplete data that a
+    /// later report may complete: crime months that ran out of time, flood
+    /// areas whose boundaries could not be checked. The cards still go out,
+    /// saying what is missing, but the report is not cached, so the next
+    /// request tries again.
+    ///
+    /// Not needed for an `UNAVAILABLE` card the source builds itself: a
+    /// report with any such card is never cached.
+    pub fn mark_incomplete(&self) {
+        self.incomplete.store(true, Ordering::Relaxed);
+    }
+
+    /// Whether [`mark_incomplete`](Self::mark_incomplete) was called.
+    pub(crate) fn is_incomplete(&self) -> bool {
+        self.incomplete.load(Ordering::Relaxed)
+    }
+
     /// The account of every cached fetch and recorded retrieval so far;
     /// `None` if there were none.
     pub(crate) fn recorded(&self) -> Option<Retrieval> {
@@ -518,6 +599,9 @@ pub(crate) type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 /// [`Source`] with its payload type erased, so sources of different types can
 /// share a list.
 pub(crate) trait DynSource: Send + Sync + 'static {
+    /// [`Source::breakers`].
+    fn breakers(&self) -> Vec<BreakerState>;
+
     /// Fetches, classifies and restamps the cards.
     fn run<'a>(
         &'a self,
@@ -527,6 +611,10 @@ pub(crate) trait DynSource: Send + Sync + 'static {
 }
 
 impl<S: Source> DynSource for S {
+    fn breakers(&self) -> Vec<BreakerState> {
+        Source::breakers(self)
+    }
+
     fn run<'a>(
         &'a self,
         ctx: &'a ReportContext,

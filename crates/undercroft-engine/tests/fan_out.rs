@@ -16,10 +16,10 @@ use undercroft_core::{
     UnavailableReason, Wgs84,
 };
 use undercroft_engine::{
-    DEFAULT_GRACE, Engine, EngineBuilder, EngineError, Fetcher, ReportContext, Requirements,
-    Retrieval, Source, SourceError, StandIn, coverage,
+    DEFAULT_GRACE, DEFAULT_MAX_REPORT_TTL, Engine, EngineBuilder, EngineError, Fetcher,
+    ReportContext, Requirements, Retrieval, Source, SourceError, StandIn, coverage,
 };
-use undercroft_upstream::{Instant, StatusCode, UpstreamError};
+use undercroft_upstream::{BreakerState, Instant, StatusCode, UpstreamError};
 
 const DEADLINE: Duration = Duration::from_secs(6);
 
@@ -127,6 +127,15 @@ enum Behaviour {
     /// hangs until the deadline it was given, then times out, as
     /// `UpstreamClient` does.
     AnswerThenHang(Vec<Answer>),
+    /// Answers through the cache, and says its findings are incomplete.
+    Incomplete(Vec<Answer>),
+    /// Answers through the cache, every time live (its TTL is zero), after a
+    /// supporting read that does not stamp the cards: it answers the first
+    /// time, then fails, so it is served stale.
+    WithSideRead(Vec<Answer>),
+    /// Answers through the cache after the upstream takes this long, or times
+    /// out at the deadline it was given if that comes first.
+    SlowUpstream(Duration, Vec<Answer>),
     /// Answers without the cache, like a read of a bulk dataset, recording
     /// this retrieval if there is one.
     Bulk(Vec<Answer>, Option<Retrieval>),
@@ -213,6 +222,10 @@ impl Source for Fake {
         self.timeout
     }
 
+    fn breakers(&self) -> Vec<BreakerState> {
+        Vec::new()
+    }
+
     fn stand_in(&self) -> StandIn {
         StandIn::new(
             self.stand_in_id().parse().unwrap(),
@@ -263,6 +276,44 @@ impl Source for Fake {
                 })
                 .await
             }
+            Behaviour::Incomplete(answers) => {
+                fx.mark_incomplete();
+                let answers = answers.clone();
+                fx.cached(
+                    "key",
+                    move |_deadline| async move { Ok(Fetched::new(answers)) },
+                )
+                .await
+            }
+            Behaviour::WithSideRead(answers) => {
+                let (side, _retrieval) = fx
+                    .cached_with_retrieval("side", Duration::ZERO, move |_| async move {
+                        if call == 0 {
+                            Ok(Fetched::new(1_u8))
+                        } else {
+                            Err(UpstreamError::Timeout.into())
+                        }
+                    })
+                    .await?;
+                assert_eq!(side, 1);
+                let answers = answers.clone();
+                fx.cached_for("key", Duration::ZERO, move |_| async move {
+                    Ok(Fetched::new(answers))
+                })
+                .await
+            }
+            Behaviour::SlowUpstream(takes, answers) => {
+                let (takes, answers) = (*takes, answers.clone());
+                fx.cached("key", move |deadline| async move {
+                    if Instant::now() + takes > deadline {
+                        tokio::time::sleep_until(deadline).await;
+                        return Err(UpstreamError::Timeout.into());
+                    }
+                    tokio::time::sleep(takes).await;
+                    Ok(Fetched::new(answers))
+                })
+                .await
+            }
             Behaviour::Sleep(duration, probe) => {
                 let _guard = DropGuard(Arc::clone(probe));
                 tokio::time::sleep(*duration).await;
@@ -299,7 +350,19 @@ impl Source for Fake {
                     0 => Rating::Red,
                     1 => Rating::Amber,
                     2 => Rating::Info,
-                    _ => Rating::Clear,
+                    3 => Rating::Clear,
+                    // A card the source itself marks unavailable, beside
+                    // its others, as flood risk does for one failed layer.
+                    _ => {
+                        return CatchCard::unavailable(
+                            answer.id.parse::<CardId>().unwrap(),
+                            Category::Neighbourhood,
+                            UnavailableReason::Timeout,
+                            self.source_ref(),
+                            "Fake",
+                            "One part of the fake failed.",
+                        );
+                    }
                 };
                 // A careless source: wrong retrieval time, freshness left
                 // live. The engine must restamp both.
@@ -694,6 +757,124 @@ async fn report_until_honours_a_deadline_already_part_spent() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_slow_upstream_warms_the_cache_for_the_next_report() {
+    // The upstream takes 3 s and the source may take 5 s, but this report has
+    // only 2 s left.
+    let police = Fake::new(
+        SourceId::PoliceUk,
+        Behaviour::SlowUpstream(
+            Duration::from_secs(3),
+            vec![answer("police-uk.main", Rating::Amber)],
+        ),
+    );
+    let engine = engine([police.clone()]);
+
+    let start = Instant::now();
+    let first = engine
+        .report_until(context(Country::England), start + Duration::from_secs(2))
+        .await;
+    assert_eq!(
+        reason(&first, SourceId::PoliceUk),
+        Some(UnavailableReason::Timeout)
+    );
+
+    // The fetch finished after the first report gave up, and was cached.
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    let (second, took) = timed_report(&engine, context(Country::England)).await;
+    assert_eq!(took, Duration::ZERO);
+    let card = card(&second, "police-uk.main");
+    assert_eq!(card.severity(), Severity::Amber);
+    assert_eq!(card.provenance().unwrap().freshness, Freshness::Cached);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_fetch_slower_than_the_source_timeout_still_lands_for_the_next_report() {
+    // The source gives up after its 5 s timeout, but the fetch takes 8 s:
+    // within the flight's own budget, so it lands in the cache.
+    let police = Fake::new(
+        SourceId::PoliceUk,
+        Behaviour::SlowUpstream(
+            Duration::from_secs(8),
+            vec![answer("police-uk.main", Rating::Amber)],
+        ),
+    );
+    let engine = builder([police])
+        .deadline(Duration::from_secs(6))
+        .flight_timeout(Duration::from_secs(10))
+        .build()
+        .unwrap();
+
+    let (first, took) = timed_report(&engine, context(Country::England)).await;
+    assert_eq!(took, Duration::from_secs(5));
+    assert_eq!(
+        reason(&first, SourceId::PoliceUk),
+        Some(UnavailableReason::Timeout)
+    );
+
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    let (second, took) = timed_report(&engine, context(Country::England)).await;
+    assert_eq!(took, Duration::ZERO);
+    assert_eq!(card(&second, "police-uk.main").severity(), Severity::Amber);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_flight_is_still_bounded_by_its_own_budget() {
+    let police = Fake::new(
+        SourceId::PoliceUk,
+        Behaviour::SlowUpstream(
+            Duration::from_secs(8),
+            vec![answer("police-uk.main", Rating::Amber)],
+        ),
+    );
+    let engine = builder([police])
+        .flight_timeout(Duration::from_secs(7))
+        .build()
+        .unwrap();
+
+    engine.report(context(Country::England)).await;
+    tokio::time::sleep(Duration::from_secs(10)).await;
+    let second = engine.report(context(Country::England)).await;
+
+    assert_eq!(
+        reason(&second, SourceId::PoliceUk),
+        Some(UnavailableReason::Timeout),
+        "the 8 s fetch ran out of its 7 s budget and was not cached"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_report_with_time_left_is_not_failed_by_a_flight_from_one_without() {
+    let police = Fake::new(
+        SourceId::PoliceUk,
+        Behaviour::SlowUpstream(
+            Duration::from_secs(3),
+            vec![answer("police-uk.main", Rating::Amber)],
+        ),
+    );
+    let engine = engine([police]);
+
+    // A report with 1 s left starts the flight; one with the full 6 s joins
+    // it. The flight has its own budget, so the second report gets the answer
+    // rather than the first report's timeout.
+    let start = Instant::now();
+    let (hurried, patient) = tokio::join!(
+        engine.report_until(context(Country::England), start + Duration::from_secs(1)),
+        async {
+            tokio::task::yield_now().await;
+            engine.report(context(Country::England)).await
+        },
+    );
+    assert_eq!(
+        reason(&hurried, SourceId::PoliceUk),
+        Some(UnavailableReason::Timeout)
+    );
+    let card = card(&patient, "police-uk.main");
+    assert_eq!(card.severity(), Severity::Amber);
+    assert_eq!(card.provenance().unwrap().freshness, Freshness::Live);
+    assert_eq!(start.elapsed(), Duration::from_secs(3));
+}
+
+#[tokio::test(start_paused = true)]
 async fn the_engine_stamps_freshness_from_the_cache() {
     let police = Fake::answering(SourceId::PoliceUk, &[("police-uk.main", Rating::Info)]);
     let engine = engine([police.clone()]);
@@ -728,6 +909,25 @@ async fn the_engine_stamps_stale_data_after_an_upstream_failure() {
     let provenance = stale.provenance().unwrap();
     assert_eq!(provenance.freshness, Freshness::Stale);
     assert_eq!(provenance.retrieved_at, live.retrieved_at);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_read_with_its_own_retrieval_is_not_stamped_on_the_cards() {
+    let flood = Fake::new(
+        SourceId::EaFloodWarnings,
+        Behaviour::WithSideRead(vec![answer("ea-flood-warnings.main", Rating::Info)]),
+    );
+    let engine = engine([flood]);
+
+    timed_report(&engine, context(Country::England)).await;
+    let (second, _) = timed_report(&engine, context(Country::England)).await;
+
+    // The side read was served stale the second time; the card is dated by
+    // the recorded read alone, which was fetched live.
+    let provenance = card(&second, "ea-flood-warnings.main")
+        .provenance()
+        .unwrap();
+    assert_eq!(provenance.freshness, Freshness::Live);
 }
 
 #[tokio::test(start_paused = true)]
@@ -944,6 +1144,9 @@ impl Source for Mislabelled {
     fn timeout(&self) -> Duration {
         Duration::ZERO
     }
+    fn breakers(&self) -> Vec<BreakerState> {
+        Vec::new()
+    }
     fn stand_in(&self) -> StandIn {
         StandIn::new(
             CardId::from_static("crime.street"),
@@ -1000,4 +1203,183 @@ fn the_builder_rejects_sources_that_do_not_fit() {
             stand_in: SourceId::Epc,
         }
     );
+}
+
+// --- how long a report may be cached ----------------------------------------
+
+async fn cache_for(engine: &Engine, ctx: ReportContext) -> Option<Duration> {
+    let start = Instant::now();
+    engine.run_until(ctx, start + DEADLINE).await.cache_for
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_report_is_cached_for_its_shortest_source_ttl() {
+    let mut live = Fake::answering(
+        SourceId::EaFloodWarnings,
+        &[("ea-flood-warnings.main", Rating::Clear)],
+    );
+    live.ttl = Duration::from_mins(15);
+    let mut crime = Fake::answering(SourceId::PoliceUk, &[("police-uk.main", Rating::Info)]);
+    crime.ttl = Duration::from_hours(30 * 24);
+    let both = engine([live, crime.clone()]);
+
+    let ttl = cache_for(&both, context(Country::England)).await.unwrap();
+    // The flood card was fetched a moment ago (wall clock), so it has just
+    // under its 15 minutes left.
+    assert!(
+        ttl <= Duration::from_mins(15) && ttl > Duration::from_mins(14),
+        "{ttl:?}"
+    );
+
+    // Alone, a long TTL is capped.
+    assert_eq!(
+        cache_for(&engine([crime]), context(Country::England)).await,
+        Some(DEFAULT_MAX_REPORT_TTL)
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_report_with_an_unavailable_card_from_an_ok_source_is_not_cached() {
+    // The source answered Ok, but one of its own cards is UNAVAILABLE.
+    let flood = Fake::answering(
+        SourceId::EaFloodRisk,
+        &[("ea-flood-risk.main", Rating::Red)],
+    );
+    let mut partial = flood.clone();
+    partial.behaviour = Behaviour::Answer(vec![
+        answer("ea-flood-risk.main", Rating::Red),
+        Answer {
+            id: "ea-flood-risk.surface".to_owned(),
+            rating: 4,
+        },
+    ]);
+    let engine = engine([partial]);
+
+    let run = engine
+        .run_until(context(Country::England), Instant::now() + DEADLINE)
+        .await;
+    assert_eq!(run.report.summary.unavailable, 1);
+    assert_eq!(run.cache_for, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_report_with_a_failed_source_is_not_cached() {
+    let engine = engine([
+        Fake::answering(
+            SourceId::PlanningData,
+            &[("planning-data.main", Rating::Clear)],
+        ),
+        Fake::new(
+            SourceId::PoliceUk,
+            Behaviour::Fail(|| UpstreamError::Timeout),
+        ),
+    ]);
+    assert_eq!(cache_for(&engine, context(Country::England)).await, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn out_of_jurisdiction_and_unconfigured_sources_do_not_stop_caching() {
+    let mut english = Fake::answering(
+        SourceId::PlanningData,
+        &[("planning-data.main", Rating::Clear)],
+    );
+    english.jurisdictions = coverage::ENGLAND;
+    let mut unconfigured = Fake::answering(SourceId::Epc, &[("epc.main", Rating::Clear)]);
+    unconfigured.requires = Requirements::coordinates().key("UNDERCROFT_EPC_TOKEN", false);
+    let mut crime = Fake::answering(SourceId::PoliceUk, &[("police-uk.main", Rating::Info)]);
+    crime.ttl = Duration::from_hours(24);
+    let engine = engine([english, unconfigured, crime]);
+
+    assert_eq!(
+        cache_for(&engine, context(Country::Wales)).await,
+        Some(DEFAULT_MAX_REPORT_TTL)
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_report_with_incomplete_or_stale_findings_is_not_cached() {
+    let incomplete = Fake::new(
+        SourceId::PoliceUk,
+        Behaviour::Incomplete(vec![answer("police-uk.main", Rating::Info)]),
+    );
+    assert_eq!(
+        cache_for(&engine([incomplete]), context(Country::England)).await,
+        None
+    );
+
+    let mut flaky = Fake::new(
+        SourceId::PoliceUk,
+        Behaviour::AnswerOnce(vec![answer("police-uk.main", Rating::Info)]),
+    );
+    flaky.ttl = Duration::ZERO;
+    let engine = engine([flaky]);
+    cache_for(&engine, context(Country::England)).await;
+    // The second time it is served stale.
+    assert_eq!(cache_for(&engine, context(Country::England)).await, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_report_on_a_stale_geocode_is_not_cached() {
+    let engine = engine([Fake::answering(
+        SourceId::PoliceUk,
+        &[("police-uk.main", Rating::Info)],
+    )]);
+    let mut ctx = context(Country::England);
+    ctx.geocode = Some(Retrieval {
+        retrieved_at: OffsetDateTime::now_utc(),
+        freshness: Freshness::Stale,
+        data_as_of: None,
+    });
+    assert_eq!(cache_for(&engine, ctx).await, None);
+
+    let mut ctx = context(Country::England);
+    ctx.geocode = Some(Retrieval {
+        freshness: Freshness::Cached,
+        ..Retrieval::live_now()
+    });
+    assert!(cache_for(&engine, ctx).await.is_some());
+}
+
+#[test]
+fn sources_are_listed_with_their_terms_and_the_worst_breaker() {
+    use undercroft_core::CircuitState;
+    use undercroft_engine::circuit;
+
+    let mut police = Fake::answering(SourceId::PoliceUk, &[("police-uk.main", Rating::Info)]);
+    police.jurisdictions = coverage::ENGLAND_WALES_AND_NI;
+    police.ttl = Duration::from_hours(24);
+    police.attributions = vec![Attribution {
+        text: "data.police.uk".to_owned(),
+        url: None,
+    }];
+    let engine = engine([police]);
+
+    let sources = engine.sources();
+    assert_eq!(sources.len(), 1);
+    let info = &sources[0];
+    assert_eq!(info.id, SourceId::PoliceUk);
+    assert_eq!(info.name, "data.police.uk");
+    assert_eq!(
+        info.coverage,
+        [Country::England, Country::Wales, Country::NorthernIreland]
+    );
+    assert_eq!(info.ttl_seconds, 24 * 3600);
+    assert_eq!(info.licence, OGL_V3);
+    assert_eq!(info.attributions.len(), 1);
+    // The fake calls no upstream, so it has no breaker to show.
+    assert_eq!(info.circuit, None);
+
+    assert_eq!(
+        circuit(&[
+            BreakerState::Closed,
+            BreakerState::Open,
+            BreakerState::HalfOpen
+        ]),
+        Some(CircuitState::Open)
+    );
+    assert_eq!(
+        circuit(&[BreakerState::Closed, BreakerState::HalfOpen]),
+        Some(CircuitState::HalfOpen)
+    );
+    assert_eq!(circuit(&[BreakerState::Closed]), Some(CircuitState::Closed));
 }

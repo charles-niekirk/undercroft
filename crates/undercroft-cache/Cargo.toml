@@ -21,7 +21,7 @@ undercroft-core = { path = "../undercroft-core" }
 
 [dev-dependencies]
 serde.workspace = true
-tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "time"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "test-util", "time"] }
 
 [lints]
 workspace = true

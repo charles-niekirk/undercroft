@@ -11,12 +11,14 @@ use time::OffsetDateTime;
 use tokio::task::JoinSet;
 use undercroft_cache::Cache;
 use undercroft_core::{
-    Attribution, CardId, CatchCard, Country, PropertyReport, SourceId, UnavailableReason,
+    Attribution, CardId, CatchCard, CircuitState, Country, Freshness, PropertyReport, SourceId,
+    SourceInfo, UnavailableReason,
 };
-use undercroft_upstream::Instant;
+use undercroft_upstream::{BreakerState, Instant};
 
 use crate::assemble::{SourcedCard, assemble};
 use crate::source::DynSource;
+use crate::ttl::{DEFAULT_MAX_REPORT_TTL, SourceRun, report_ttl};
 use crate::{CapabilityMap, Fetcher, ReportContext, Requirements, Source, StandIn};
 
 /// How long a report may take, from the start of the fan-out, unless
@@ -26,6 +28,10 @@ pub const DEFAULT_DEADLINE: Duration = Duration::from_secs(6);
 /// How long before the report deadline sources must stop calling upstream,
 /// unless configured otherwise. See [`EngineBuilder::grace`].
 pub const DEFAULT_GRACE: Duration = Duration::from_millis(150);
+
+/// How long a cached fetch may take upstream, from when its flight starts,
+/// unless configured otherwise. See [`EngineBuilder::flight_timeout`].
+pub const DEFAULT_FLIGHT_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// The report engine. Cheap to clone; clones share their sources and cache.
 ///
@@ -46,6 +52,8 @@ struct Inner {
     cache: Cache,
     deadline: Duration,
     grace: Duration,
+    flight_timeout: Duration,
+    max_report_ttl: Duration,
     sources: Vec<Registered>,
     capabilities: CapabilityMap,
 }
@@ -79,6 +87,8 @@ pub struct EngineBuilder {
     cache: Cache,
     deadline: Duration,
     grace: Duration,
+    flight_timeout: Duration,
+    max_report_ttl: Duration,
     sources: Vec<Registered>,
 }
 
@@ -140,6 +150,31 @@ impl EngineBuilder {
     #[must_use]
     pub fn grace(mut self, grace: Duration) -> Self {
         self.grace = grace;
+        self
+    }
+
+    /// How long a cached fetch may take upstream, from when its flight starts.
+    /// Default [`DEFAULT_FLIGHT_TIMEOUT`]; never less than the source's own
+    /// [`timeout`](Source::timeout).
+    ///
+    /// A flight is detached from the reports waiting on it, which stop waiting
+    /// at their own deadlines. It needs a budget of its own, longer than a
+    /// report's: it includes queueing for the client's concurrency slots and
+    /// rate-limit tokens, so a cold cell (a dense crime month, say) can still
+    /// land in the cache for the next report. The cache abandons any flight
+    /// after its [maximum](undercroft_cache::CacheBuilder::max_flight)
+    /// regardless.
+    #[must_use]
+    pub fn flight_timeout(mut self, timeout: Duration) -> Self {
+        self.flight_timeout = timeout;
+        self
+    }
+
+    /// The longest a report may be cached ([`Run::cache_for`]). Default
+    /// [`DEFAULT_MAX_REPORT_TTL`].
+    #[must_use]
+    pub fn max_report_ttl(mut self, max: Duration) -> Self {
+        self.max_report_ttl = max;
         self
     }
 
@@ -207,6 +242,8 @@ impl EngineBuilder {
                 cache: self.cache,
                 deadline: self.deadline,
                 grace: self.grace,
+                flight_timeout: self.flight_timeout,
+                max_report_ttl: self.max_report_ttl,
                 sources: self.sources,
                 capabilities,
             }),
@@ -216,8 +253,18 @@ impl EngineBuilder {
 
 /// How one source's run ended.
 enum Outcome {
-    Cards(Vec<CatchCard>),
+    /// Its cards, and whether it marked them incomplete.
+    Cards(Vec<CatchCard>, bool),
     Unavailable(UnavailableReason),
+}
+
+/// A report, and how long it may be cached.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Run {
+    pub report: PropertyReport,
+    /// How long the report may be served again, or `None` if it must not be
+    /// cached at all, decided from its cards: see [`Engine::run_until`].
+    pub cache_for: Option<Duration>,
 }
 
 impl Engine {
@@ -227,6 +274,8 @@ impl Engine {
             cache,
             deadline: DEFAULT_DEADLINE,
             grace: DEFAULT_GRACE,
+            flight_timeout: DEFAULT_FLIGHT_TIMEOUT,
+            max_report_ttl: DEFAULT_MAX_REPORT_TTL,
             sources: Vec::new(),
         }
     }
@@ -239,6 +288,30 @@ impl Engine {
     /// Which registered source covers which country.
     pub fn capabilities(&self) -> &CapabilityMap {
         &self.inner.capabilities
+    }
+
+    /// Every registered source, in registration order, as `GET /v1/sources`
+    /// lists it: what it covers, how long it is cached, its terms, and where
+    /// its circuit breaker is now (the worst of its upstream clients').
+    pub fn sources(&self) -> Vec<SourceInfo> {
+        self.inner
+            .sources
+            .iter()
+            .map(|registered| SourceInfo {
+                id: registered.id,
+                name: registered.id.name().to_owned(),
+                coverage: registered.jurisdictions.to_vec(),
+                ttl_seconds: self
+                    .inner
+                    .cache
+                    .ttl_for(registered.id, registered.ttl)
+                    .as_secs(),
+                licence: registered.stand_in.source.licence.clone(),
+                url: registered.stand_in.source.url.clone(),
+                attributions: registered.attributions.clone(),
+                circuit: circuit(&registered.source.breakers()),
+            })
+            .collect()
     }
 
     /// The report for `ctx`, ready within the engine's
@@ -276,35 +349,72 @@ impl Engine {
     ///
     /// Dropping the returned future cancels every source still running.
     pub async fn report_until(&self, ctx: ReportContext, deadline: Instant) -> PropertyReport {
+        self.run_until(ctx, deadline).await.report
+    }
+
+    /// [`report_until`](Self::report_until), with how long the report may be
+    /// cached ([`Run::cache_for`]). It is decided from the cards, not from
+    /// whether each source returned without error, because a source may answer
+    /// with an `UNAVAILABLE` card of its own beside others. The report is not
+    /// cached when:
+    ///
+    /// - any card is `UNAVAILABLE` with `UPSTREAM_ERROR`, `TIMEOUT` or
+    ///   `RATE_LIMITED`, which the next request may put right;
+    /// - any card was served stale, or the geocode was
+    ///   ([`ReportContext::geocode`]);
+    /// - a source [marked its findings incomplete](crate::Fetcher::mark_incomplete).
+    ///
+    /// Otherwise it is cached for the shortest TTL among the sources that ran
+    /// (15 minutes while live flood warnings are among them), for no longer
+    /// than any card's data has left (its `retrieved_at` plus its source's
+    /// TTL), and for at most the [maximum](EngineBuilder::max_report_ttl).
+    pub async fn run_until(&self, ctx: ReportContext, deadline: Instant) -> Run {
         let ctx = Arc::new(ctx);
         let outcomes = self.fan_out(&ctx, deadline).await;
 
         let sources = &self.inner.sources;
         let country = ctx.country;
         let mut cards: Vec<SourcedCard> = Vec::new();
+        let mut runs: Vec<SourceRun> = Vec::with_capacity(sources.len());
         for (index, (registered, outcome)) in sources.iter().zip(outcomes).enumerate() {
-            let source_cards = match outcome {
-                Some(Outcome::Cards(source_cards)) if !source_cards.is_empty() => source_cards,
-                Some(Outcome::Cards(_)) => {
+            let mut incomplete = false;
+            let (ran, source_cards) = match outcome {
+                Ran::Skipped(card) => (false, vec![*card]),
+                Ran::Finished(Outcome::Cards(source_cards, marked)) if !source_cards.is_empty() => {
+                    incomplete = marked;
+                    (true, source_cards)
+                }
+                Ran::Finished(Outcome::Cards(..)) => {
                     tracing::error!(
                         source = %registered.id,
                         "source returned no cards; a source with nothing to report must say CLEAR",
                     );
+                    (
+                        true,
+                        vec![
+                            registered
+                                .stand_in
+                                .card_for(UnavailableReason::UpstreamError, country),
+                        ],
+                    )
+                }
+                Ran::Finished(Outcome::Unavailable(reason)) => {
+                    (true, vec![registered.stand_in.card_for(reason, country)])
+                }
+                Ran::Late => (
+                    true,
                     vec![
                         registered
                             .stand_in
-                            .card_for(UnavailableReason::UpstreamError, country),
-                    ]
-                }
-                Some(Outcome::Unavailable(reason)) => {
-                    vec![registered.stand_in.card_for(reason, country)]
-                }
-                None => vec![
-                    registered
-                        .stand_in
-                        .card_for(UnavailableReason::Timeout, country),
-                ],
+                            .card_for(UnavailableReason::Timeout, country),
+                    ],
+                ),
             };
+            runs.push(SourceRun {
+                ttl: self.inner.cache.ttl_for(registered.id, registered.ttl),
+                ran,
+                incomplete,
+            });
             let in_jurisdiction = registered.jurisdictions.contains(&country);
             cards.extend(source_cards.into_iter().map(|card| SourcedCard {
                 source: index,
@@ -313,28 +423,33 @@ impl Engine {
             }));
         }
 
-        assemble(
+        let now = OffsetDateTime::now_utc();
+        let geocode_stale = ctx
+            .geocode
+            .is_some_and(|geocode| geocode.freshness == Freshness::Stale);
+        let cache_for = report_ttl(&cards, &runs, geocode_stale, self.inner.max_report_ttl, now);
+        let report = assemble(
             Arc::unwrap_or_clone(ctx),
             self.inner.capabilities.jurisdiction(country),
             cards,
             |index| &sources[index].attributions,
-            OffsetDateTime::now_utc(),
-        )
+            now,
+        );
+        Run { report, cache_for }
     }
 
     /// Runs every source that applies to `ctx` concurrently. Returns each
-    /// registered source's outcome, in registration order: `None` for one
-    /// still running at `deadline`, which has been cancelled.
-    async fn fan_out(&self, ctx: &Arc<ReportContext>, deadline: Instant) -> Vec<Option<Outcome>> {
+    /// registered source's outcome, in registration order.
+    async fn fan_out(&self, ctx: &Arc<ReportContext>, deadline: Instant) -> Vec<Ran> {
         let sources = &self.inner.sources;
-        let mut outcomes: Vec<Option<Outcome>> = sources.iter().map(|_| None).collect();
+        let mut outcomes: Vec<Ran> = sources.iter().map(|_| Ran::Late).collect();
         let mut tasks = JoinSet::new();
         let mut running = HashMap::new();
         let start = Instant::now();
 
         for (index, registered) in sources.iter().enumerate() {
             if let Some(card) = registered.precheck(ctx) {
-                outcomes[index] = Some(Outcome::Cards(vec![card]));
+                outcomes[index] = Ran::Skipped(Box::new(card));
                 continue;
             }
             // Upstream calls stop at `fetch_by`; the source is cancelled
@@ -350,12 +465,17 @@ impl Engine {
                 registered.id,
                 self.inner.cache.clone(),
                 registered.ttl,
+                self.inner.flight_timeout.max(registered.timeout),
                 fetch_by,
             );
             let source = Arc::clone(&registered.source);
             let ctx = Arc::clone(ctx);
             let task = tasks.spawn(async move {
-                tokio::time::timeout_at(cancel_at, source.run(&ctx, &fetcher)).await
+                tokio::time::timeout_at(cancel_at, async {
+                    let cards = source.run(&ctx, &fetcher).await?;
+                    Ok::<_, crate::SourceError>((cards, fetcher.is_incomplete()))
+                })
+                .await
             });
             running.insert(task.id(), index);
         }
@@ -373,7 +493,9 @@ impl Engine {
                 }
             };
             let (task, outcome) = match joined {
-                Ok((task, Ok(Ok(cards)))) => (task, Outcome::Cards(cards)),
+                Ok((task, Ok(Ok((cards, incomplete))))) => {
+                    (task, Outcome::Cards(cards, incomplete))
+                }
                 Ok((task, Ok(Err(err)))) => {
                     tracing::warn!(source = %sources[running[&task]].id, error = %err, "source failed");
                     (task, Outcome::Unavailable(err.unavailable_reason()))
@@ -397,7 +519,7 @@ impl Engine {
                     (task, Outcome::Unavailable(reason))
                 }
             };
-            outcomes[running[&task]] = Some(outcome);
+            outcomes[running[&task]] = Ran::Finished(outcome);
         }
         // Cancels whatever is still running: each late source is dropped at its
         // next await point. Nothing waits for that, so a source stuck in
@@ -405,6 +527,15 @@ impl Engine {
         tasks.abort_all();
         outcomes
     }
+}
+
+/// What became of one registered source in a report.
+enum Ran {
+    /// It must not run for this report: its stand-in card says why.
+    Skipped(Box<CatchCard>),
+    Finished(Outcome),
+    /// Still running at the report's deadline, and cancelled.
+    Late,
 }
 
 impl Registered {
@@ -422,8 +553,20 @@ impl Registered {
     }
 }
 
+/// The worst of a source's breakers, or `None` if it has none.
+pub fn circuit(breakers: &[BreakerState]) -> Option<CircuitState> {
+    breakers
+        .iter()
+        .map(|state| match state {
+            BreakerState::Closed => CircuitState::Closed,
+            BreakerState::HalfOpen => CircuitState::HalfOpen,
+            BreakerState::Open => CircuitState::Open,
+        })
+        .reduce(CircuitState::worst)
+}
+
 /// `now + wait`, saturating at a year from now.
-fn after(wait: Duration) -> Instant {
+pub(crate) fn after(wait: Duration) -> Instant {
     const FAR: Duration = Duration::from_hours(365 * 24);
     let now = Instant::now();
     now.checked_add(wait.min(FAR)).unwrap_or(now)

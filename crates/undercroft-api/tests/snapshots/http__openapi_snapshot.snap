@@ -68,6 +68,139 @@ expression: "undercroft_api::openapi()"
           }
         }
       }
+    },
+    "/v1/report": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "The Catch Cards for a property.",
+        "description": "Geocodes the postcode, then asks every source that covers its nation, all\nwithin the report deadline (6 seconds by default). A source that fails, is\nslow, or does not cover the property still contributes a card, as\n`UNAVAILABLE` with its reason, so a report is returned even when some\nsources are down. Only a postcode that cannot be geocoded fails the request.\n\nThe UPRN is echoed in the report's query; building-level precision from it\narrives in a later release.",
+        "operationId": "report",
+        "parameters": [
+          {
+            "name": "postcode",
+            "in": "query",
+            "description": "The property's postcode.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Postcode"
+            }
+          },
+          {
+            "name": "uprn",
+            "in": "query",
+            "description": "The property's UPRN, for building-level precision in Great Britain.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Uprn"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertyReport"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The postcode is unknown, terminated, or has no location yet (`postcode-not-found`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The postcode or UPRN is invalid (`invalid-postcode`, `invalid-uprn`), or the postcode is in the Channel Islands or the Isle of Man (`unsupported-territory`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error (`internal`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The postcode lookup service is down (`geocoder-unavailable`), or reports are not configured (`not-ready`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The postcode lookup did not finish in time, or the request ran past the server's time limit (`timeout`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/sources": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "The upstream sources behind reports: what each covers, how long its data\nis cached, its licence and attribution, and its circuit breaker's state.",
+        "operationId": "sources",
+        "responses": {
+          "200": {
+            "description": "The sources",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceList"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error (`internal`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Reports are not configured (`not-ready`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -199,6 +332,15 @@ expression: "undercroft_api::openapi()"
           "PRICE_HISTORY"
         ]
       },
+      "CircuitState": {
+        "type": "string",
+        "description": "Where a source's circuit breaker is. A source with several upstream\nclients (one per dataset) shows the worst of them.",
+        "enum": [
+          "CLOSED",
+          "HALF_OPEN",
+          "OPEN"
+        ]
+      },
       "Coordinates": {
         "type": "object",
         "description": "The point the report was built around, as supplied upstream. Undercroft never\nconverts between the two systems itself.",
@@ -300,7 +442,7 @@ expression: "undercroft_api::openapi()"
       },
       "Problem": {
         "type": "object",
-        "description": "An RFC 9457 problem details object.",
+        "description": "An RFC 9457 problem details object.\n\n`type` is `urn:undercroft:problem:<slug>`, where the slug is one of:\n\n- `invalid-postcode` (422): the postcode is missing or not a UK postcode.\n- `invalid-uprn` (422): the UPRN is not 1 to 12 digits.\n- `unsupported-territory` (422): the postcode is in the Channel Islands or\n  the Isle of Man.\n- `postcode-not-found` (404): the postcode is unknown, terminated, or has\n  no location yet.\n- `route-not-found` (404) and `method-not-allowed` (405).\n- `geocoder-unavailable` (503): the postcode lookup service is down.\n- `not-ready` (503): a dependency the endpoint needs is not available.\n- `timeout` (504): the postcode lookup, or the request as a whole, took too\n  long.\n- `internal` (500): an unexpected error; details stay in the server's logs.",
         "required": [
           "type",
           "title",
@@ -515,6 +657,83 @@ expression: "undercroft_api::openapi()"
           "SEPA_FLOOD"
         ]
       },
+      "SourceInfo": {
+        "type": "object",
+        "description": "One upstream source the service uses, as `GET /v1/sources` lists it.",
+        "required": [
+          "id",
+          "name",
+          "coverage",
+          "ttl_seconds",
+          "licence",
+          "url",
+          "attributions"
+        ],
+        "properties": {
+          "attributions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Attribution"
+            },
+            "description": "The attributions its licence requires whenever its data is shown."
+          },
+          "circuit": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CircuitState",
+                "description": "Where its circuit breaker is now. Absent for a source that calls no\nupstream, such as one reading a bulk dataset."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "coverage": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Country"
+            },
+            "description": "The nations the source covers. Elsewhere its cards are `UNAVAILABLE` /\n`OUT_OF_JURISDICTION`."
+          },
+          "id": {
+            "$ref": "#/components/schemas/SourceId"
+          },
+          "licence": {
+            "type": "string",
+            "description": "A short licence name, the SPDX identifier where one exists."
+          },
+          "name": {
+            "type": "string",
+            "description": "The source's name, e.g. `data.police.uk`."
+          },
+          "ttl_seconds": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How long its data is cached, in seconds, after any ceiling its terms\nimpose. Where its requests are cached for different times, the\nshortest (live flood warnings: 15 minutes, though their areas are kept\nfor a week).",
+            "minimum": 0
+          },
+          "url": {
+            "type": "string",
+            "description": "Where the source's data can be checked."
+          }
+        }
+      },
+      "SourceList": {
+        "type": "object",
+        "description": "Every upstream source the service uses.",
+        "required": [
+          "sources"
+        ],
+        "properties": {
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceInfo"
+            },
+            "description": "postcodes.io first, then the report sources in a stable order."
+          }
+        }
+      },
       "Summary": {
         "type": "object",
         "description": "Card counts by severity.",
@@ -595,6 +814,10 @@ expression: "undercroft_api::openapi()"
     {
       "name": "ops",
       "description": "Liveness and readiness probes"
+    },
+    {
+      "name": "reports",
+      "description": "Property reports and the sources behind them"
     }
   ]
 }

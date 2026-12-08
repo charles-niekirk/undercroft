@@ -3,13 +3,7 @@
 
 mod common;
 
-use std::{
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
-    time::Duration,
-};
+use std::{sync::Arc, time::Duration};
 
 use common::{Boom, Counter, DAY, Payload, assert_fetch_error};
 use time::macros::date;
@@ -278,33 +272,110 @@ async fn cancelling_the_first_caller_does_not_strand_the_others() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn abandoned_fetch_is_cancelled_and_retried() {
-    struct SetOnDrop(Arc<AtomicBool>);
-    impl Drop for SetOnDrop {
-        fn drop(&mut self) {
-            self.0.store(true, Ordering::SeqCst);
-        }
-    }
-
+async fn an_abandoned_fetch_still_finishes_and_is_cached() {
     let cache = Cache::builder().build();
-    let dropped = Arc::new(AtomicBool::new(false));
+    let fetches = Counter::default();
+    let release = Arc::new(Notify::new());
 
-    let guard = SetOnDrop(Arc::clone(&dropped));
-    let stuck = tokio::spawn({
-        let cache = cache.clone();
+    let caller = tokio::spawn({
+        let (cache, ok, release) = (cache.clone(), fetches.ok(4), Arc::clone(&release));
         async move {
             cache
                 .get_or_fetch(SOURCE, "k", DAY, move || async move {
-                    let _guard = guard;
-                    std::future::pending::<Result<Fetched<Payload>, Boom>>().await
+                    release.notified().await;
+                    ok().await
                 })
                 .await
         }
     });
     tokio::time::sleep(Duration::from_millis(50)).await;
-    stuck.abort();
-    assert!(stuck.await.unwrap_err().is_cancelled());
-    assert!(dropped.load(Ordering::SeqCst), "fetch was not cancelled");
+    caller.abort();
+    assert!(caller.await.unwrap_err().is_cancelled());
+    release.notify_one();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+
+    let next = cache
+        .get_or_fetch(SOURCE, "k", DAY, Counter::default().ok(5))
+        .await
+        .unwrap();
+    assert_eq!(
+        next.value,
+        Payload { n: 4 },
+        "the abandoned flight cached its value"
+    );
+    assert_eq!(next.freshness, Freshness::Cached);
+    assert_eq!(fetches.get(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_caller_that_stops_waiting_leaves_the_flight_to_warm_the_cache() {
+    let cache = Cache::builder().build();
+    let fetches = Counter::default();
+    let slow = |n| {
+        let ok = fetches.ok(n);
+        move || async move {
+            tokio::time::sleep(Duration::from_secs(3)).await;
+            ok().await
+        }
+    };
+
+    let until = tokio::time::Instant::now() + Duration::from_secs(1);
+    let first = cache
+        .get_or_fetch_until(SOURCE, "k", DAY, until, slow(1))
+        .await;
+    assert!(matches!(first, Err(CacheError::TimedOut)), "{first:?}");
+    assert_eq!(tokio::time::Instant::now(), until);
+
+    // A second caller joins the same flight rather than starting another.
+    let until = tokio::time::Instant::now() + Duration::from_secs(5);
+    let second = cache
+        .get_or_fetch_until(SOURCE, "k", DAY, until, slow(2))
+        .await
+        .unwrap();
+    assert_eq!(second.value, Payload { n: 1 });
+    assert_eq!(second.freshness, Freshness::Live);
+    assert_eq!(fetches.get(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_caller_that_stops_waiting_is_served_the_stale_entry() {
+    let cache = Cache::builder().build();
+    cache
+        .get_or_fetch(SOURCE, "k", Duration::ZERO, Counter::default().ok(1))
+        .await
+        .unwrap();
+
+    let until = tokio::time::Instant::now() + Duration::from_secs(1);
+    let stale = cache
+        .get_or_fetch_until(SOURCE, "k", DAY, until, || async {
+            tokio::time::sleep(Duration::from_secs(10)).await;
+            Ok::<_, Boom>(Fetched::new(Payload { n: 2 }))
+        })
+        .await
+        .unwrap();
+    assert_eq!(stale.value, Payload { n: 1 });
+    assert_eq!(stale.freshness, Freshness::Stale);
+
+    // The flight finishes on its own, and the next caller gets its value.
+    tokio::time::sleep(Duration::from_secs(10)).await;
+    let fresh = cache
+        .get_or_fetch(SOURCE, "k", DAY, Counter::default().ok(3))
+        .await
+        .unwrap();
+    assert_eq!(fresh.value, Payload { n: 2 });
+    assert_eq!(fresh.freshness, Freshness::Cached);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_fetch_that_never_ends_is_abandoned_and_frees_its_key() {
+    let cache = Cache::builder().max_flight(Duration::from_secs(30)).build();
+
+    let stuck = cache
+        .get_or_fetch(SOURCE, "k", DAY, || {
+            std::future::pending::<Result<Fetched<Payload>, Boom>>()
+        })
+        .await;
+    assert!(matches!(stuck, Err(CacheError::TimedOut)), "{stuck:?}");
 
     let fetches = Counter::default();
     let retried = cache
@@ -431,4 +502,40 @@ async fn live_value_that_does_not_round_trip_is_served_but_not_cached() {
         .unwrap();
     assert_eq!(again.freshness, Freshness::Live);
     assert_eq!(fetches.get(), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn drain_waits_for_flights_to_land_but_no_longer_than_asked() {
+    let cache = Cache::builder().build();
+    for (key, takes) in [("quick", 100), ("slow", 10_000)] {
+        let cache = cache.clone();
+        tokio::spawn(async move {
+            cache
+                .get_or_fetch_until(
+                    SOURCE,
+                    key,
+                    DAY,
+                    tokio::time::Instant::now(),
+                    move || async move {
+                        tokio::time::sleep(Duration::from_millis(takes)).await;
+                        Ok::<_, std::convert::Infallible>(Fetched::new(Payload { n: 1 }))
+                    },
+                )
+                .await
+        });
+    }
+    tokio::time::sleep(Duration::from_millis(1)).await;
+    assert_eq!(cache.flights(), 2);
+
+    let started = tokio::time::Instant::now();
+    assert_eq!(cache.drain(Duration::from_secs(1)).await, 1, "the slow one");
+    assert_eq!(started.elapsed(), Duration::from_secs(1));
+
+    tokio::time::sleep(Duration::from_secs(10)).await;
+    assert_eq!(cache.drain(Duration::from_secs(1)).await, 0);
+    assert_eq!(
+        started.elapsed(),
+        Duration::from_secs(11),
+        "returns at once"
+    );
 }

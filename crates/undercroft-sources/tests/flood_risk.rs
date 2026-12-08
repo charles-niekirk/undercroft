@@ -11,8 +11,8 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use undercroft_cache::Cache;
 use undercroft_core::{
-    CatchCard, Coordinates, Country, Freshness, Precision, PropertyReport, ReportQuery, Severity,
-    UnavailableReason, Wgs84,
+    CatchCard, CircuitState, Coordinates, Country, Freshness, Precision, PropertyReport,
+    ReportQuery, Severity, UnavailableReason, Wgs84,
 };
 use undercroft_engine::{Engine, ReportContext};
 use undercroft_sources::flood_risk::{ATTRIBUTION, FloodRisk, INDIVIDUAL_PROPERTY_CAVEAT};
@@ -585,13 +585,16 @@ async fn one_collection_served_stale_while_the_others_are_live() {
     assert_eq!(surface.severity(), Severity::Red);
     assert_eq!(surface.provenance().unwrap().freshness, Freshness::Stale);
     assert_eq!(card(&second, "flood.zone").severity(), Severity::Clear);
-    // The engine stamps one freshness per source, the stalest of its
-    // fetches, so the live cards are marked stale too. That is
-    // conservative; per-card freshness is a follow-up for the engine.
-    assert_eq!(
-        card(&second, "flood.zone").provenance().unwrap().freshness,
-        Freshness::Stale
-    );
+    // Each card carries its own dataset's freshness: the stale surface
+    // water answer does not mark the live ones stale.
+    for live in ["flood.zone", "flood.rivers-sea"] {
+        let provenance = card(&second, live).provenance().unwrap();
+        assert_eq!(provenance.freshness, Freshness::Live, "{live}");
+        assert!(
+            provenance.retrieved_at > surface.provenance().unwrap().retrieved_at,
+            "{live}"
+        );
+    }
 }
 
 #[tokio::test]
@@ -653,6 +656,7 @@ async fn a_failing_dataset_does_not_trip_the_others_breakers() {
         .await;
     empty(&server, &[ROFSW_PATH]).await;
     let engine = against(&server);
+    assert_eq!(engine.sources()[0].circuit, Some(CircuitState::Closed));
 
     // Two reports for one point: the zones and surface water answers are
     // cached after the first, so the second makes only failing rivers and
@@ -664,6 +668,8 @@ async fn a_failing_dataset_does_not_trip_the_others_breakers() {
             Some(UnavailableReason::UpstreamError)
         );
     }
+    // `GET /v1/sources` rolls the three breakers up: one open shows.
+    assert_eq!(engine.sources()[0].circuit, Some(CircuitState::Open));
 
     // A new point: the flood zones are still asked, not refused by a
     // breaker the rivers and sea failures opened.

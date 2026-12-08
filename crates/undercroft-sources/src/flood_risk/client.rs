@@ -75,6 +75,11 @@ pub(super) struct FloodRiskClient {
 }
 
 impl FloodRiskClient {
+    /// Where this client's circuit breaker is.
+    pub(super) fn breaker_state(&self) -> undercroft_upstream::BreakerState {
+        self.http.breaker_state()
+    }
+
     pub fn new(
         config: &UpstreamConfig,
         base_url: Option<&Url>,

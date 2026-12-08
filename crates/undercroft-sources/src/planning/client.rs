@@ -38,6 +38,11 @@ pub(super) struct PlanningClient {
 }
 
 impl PlanningClient {
+    /// Where this client's circuit breaker is.
+    pub(super) fn breaker_state(&self) -> undercroft_upstream::BreakerState {
+        self.http.breaker_state()
+    }
+
     pub fn new(config: &UpstreamConfig, base_url: &str) -> Result<Self, BuildError> {
         let policy = SourcePolicy {
             // Answers take 0.1–0.6 s; the report's deadline is 6 s.

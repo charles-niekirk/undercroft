@@ -6,16 +6,17 @@ use utoipa::{
 };
 use utoipa_axum::{router::OpenApiRouter, routes};
 
-use crate::{AppState, health, problem::Problem};
+use crate::{AppState, health, problem::Problem, reports};
 
 /// Static parts of the document: info, tags and schemas.
 ///
 /// The core schemas are registered here, not only through paths, so the contract is
-/// published even while `/v1` has no routes. Paths come from the router.
+/// published whatever the routes reference. Paths come from the router.
 #[derive(OpenApi)]
 #[openapi(
     tags(
         (name = "ops", description = "Liveness and readiness probes"),
+        (name = "reports", description = "Property reports and the sources behind them"),
     ),
     components(schemas(
         Problem,
@@ -26,8 +27,7 @@ use crate::{AppState, health, problem::Problem};
 )]
 struct ApiDoc;
 
-/// The routes and their OpenAPI paths, before state is attached. `/v1` is mounted
-/// but empty until the report endpoint lands.
+/// The routes and their OpenAPI paths, before state is attached.
 pub(crate) fn api_router() -> OpenApiRouter<AppState> {
     let info = InfoBuilder::new()
         .title("Undercroft API")
@@ -51,7 +51,12 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
     OpenApiRouter::with_openapi(doc)
         .routes(routes!(health::healthz))
         .routes(routes!(health::readyz))
-        .nest("/v1", OpenApiRouter::new())
+        .nest(
+            "/v1",
+            OpenApiRouter::new()
+                .routes(routes!(reports::report))
+                .routes(routes!(reports::sources)),
+        )
 }
 
 /// The complete OpenAPI document.

@@ -157,7 +157,7 @@ fn is_lsoa_code(code: &str) -> bool {
         && code[3..].bytes().all(|b| b.is_ascii_digit())
 }
 
-fn attribution(year: i32) -> Attribution {
+pub(super) fn attribution(year: i32) -> Attribution {
     Attribution {
         text: format!(
             "Contains OS data © Crown copyright and database right {year}. \

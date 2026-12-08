@@ -2,6 +2,8 @@
 
 use undercroft_core::{Attribution, Coordinates, Country, Precision, ReportQuery, Uprn};
 
+use crate::Retrieval;
+
 /// The geocoded property a report is built for. Geocoding (roadmap 2.1, and
 /// UPRN resolution in 3.3) produces it; every source reads it.
 #[derive(Debug, Clone, PartialEq)]
@@ -33,10 +35,15 @@ pub struct ReportContext {
     /// Attributions owed for the geocoding itself (e.g. OS and Royal Mail data
     /// in postcodes.io). They lead the report's `attributions`.
     pub attributions: Vec<Attribution>,
+    /// How the geocode was retrieved, where the geocoder says. A report on a
+    /// geocode served stale (postcodes.io failed and an expired record
+    /// answered) is not cached, so the next request tries again.
+    pub geocode: Option<Retrieval>,
 }
 
 impl ReportContext {
-    /// A context with no district, LSOA, UPRN or attributions.
+    /// A context with no district, LSOA, UPRN, attributions or geocode
+    /// retrieval.
     pub fn new(
         query: ReportQuery,
         precision: Precision,
@@ -52,6 +59,7 @@ impl ReportContext {
             lsoa21: None,
             uprn: None,
             attributions: Vec::new(),
+            geocode: None,
         }
     }
 }

@@ -13,7 +13,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use futures_util::future::{BoxFuture, FutureExt, Shared, WeakShared};
+use futures_util::future::{BoxFuture, FutureExt, Shared};
 use serde::{Serialize, de::DeserializeOwned};
 use sqlx::PgPool;
 use time::{Date, OffsetDateTime};
@@ -31,6 +31,12 @@ pub const DEFAULT_L1_CAPACITY: u64 = 10_000;
 /// becomes a miss). Well inside a report's deadline, so a hung database or an
 /// exhausted pool degrades the cache to L1 instead of timing out every source.
 pub const DEFAULT_L2_TIMEOUT: Duration = Duration::from_millis(250);
+
+/// The longest a flight may run before it is abandoned as failed. A flight
+/// runs on its own task, past every caller that gives up on it, so a fetch
+/// that never ends would otherwise hold its key for good. Fetches should
+/// bound themselves far sooner (an upstream request's own deadline).
+pub const DEFAULT_MAX_FLIGHT: Duration = Duration::from_secs(60);
 
 /// A successful upstream fetch: the decoded payload and the data's own date.
 #[derive(Debug, Clone, PartialEq)]
@@ -84,6 +90,11 @@ pub enum CacheError<E> {
     /// The upstream fetch panicked, with this message, and there was no stale
     /// entry to serve instead.
     Panicked(Arc<str>),
+    /// The caller stopped waiting (see [`Cache::get_or_fetch_until`]), or the
+    /// fetch ran past the cache's [maximum flight time](CacheBuilder::max_flight),
+    /// and there was no stale entry to serve instead. In the first case the
+    /// fetch carries on, and its result is cached for the next caller.
+    TimedOut,
 }
 
 impl<E> Clone for CacheError<E> {
@@ -91,6 +102,7 @@ impl<E> Clone for CacheError<E> {
         match self {
             Self::Fetch(err) => Self::Fetch(Arc::clone(err)),
             Self::Panicked(message) => Self::Panicked(Arc::clone(message)),
+            Self::TimedOut => Self::TimedOut,
         }
     }
 }
@@ -100,6 +112,7 @@ impl<E: fmt::Debug> fmt::Debug for CacheError<E> {
         match self {
             Self::Fetch(err) => f.debug_tuple("Fetch").field(err).finish(),
             Self::Panicked(message) => f.debug_tuple("Panicked").field(message).finish(),
+            Self::TimedOut => f.write_str("TimedOut"),
         }
     }
 }
@@ -112,6 +125,9 @@ impl<E> fmt::Display for CacheError<E> {
                 f,
                 "upstream fetch panicked ({message}) and no stale entry was cached"
             ),
+            Self::TimedOut => {
+                f.write_str("upstream fetch did not finish in time and no stale entry was cached")
+            }
         }
     }
 }
@@ -120,7 +136,7 @@ impl<E: Error + 'static> Error for CacheError<E> {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Fetch(err) => Some(&**err),
-            Self::Panicked(_) => None,
+            Self::Panicked(_) | Self::TimedOut => None,
         }
     }
 }
@@ -208,17 +224,16 @@ impl<T: Clone> Hit<T> {
 type FlightFuture<T, E> = BoxFuture<'static, Result<Hit<T>, CacheError<E>>>;
 type Flight<T, E> = Shared<FlightFuture<T, E>>;
 
-/// An in-flight fetch, as the in-flight map holds it: weakly, so the fetch is
-/// dropped (cancelled) once every caller waiting on it has gone.
+/// An in-flight fetch, as the in-flight map holds it until the flight's own
+/// task removes it on finishing.
 trait Slot: Send + Sync {
     fn id(&self) -> u64;
-    fn is_live(&self) -> bool;
     fn as_any(&self) -> &dyn Any;
 }
 
 struct TypedSlot<T, E> {
     id: u64,
-    flight: WeakShared<FlightFuture<T, E>>,
+    flight: Flight<T, E>,
 }
 
 impl<T: Send + Sync + 'static, E: Send + Sync + 'static> Slot for TypedSlot<T, E> {
@@ -226,34 +241,8 @@ impl<T: Send + Sync + 'static, E: Send + Sync + 'static> Slot for TypedSlot<T, E
         self.id
     }
 
-    fn is_live(&self) -> bool {
-        self.flight.upgrade().is_some()
-    }
-
     fn as_any(&self) -> &dyn Any {
         self
-    }
-}
-
-/// A caller's handle on a flight. On drop it releases its share of the flight,
-/// then removes the flight from the map if no caller is left on it.
-struct Waiter<'a, T, E> {
-    inner: &'a Inner,
-    key: Key,
-    id: u64,
-    flight: Option<Flight<T, E>>,
-}
-
-impl<T, E> Drop for Waiter<'_, T, E> {
-    fn drop(&mut self) {
-        drop(self.flight.take());
-        let mut inflight = self.inner.lock_inflight();
-        if inflight
-            .get(&self.key)
-            .is_some_and(|slot| slot.id() == self.id && !slot.is_live())
-        {
-            inflight.remove(&self.key);
-        }
     }
 }
 
@@ -261,6 +250,7 @@ pub(crate) struct Inner {
     l1: moka::future::Cache<Key, Arc<Entry>>,
     l2: Option<PgPool>,
     l2_timeout: Duration,
+    max_flight: Duration,
     policy: Policy,
     inflight: Mutex<HashMap<Key, Box<dyn Slot>>>,
     next_flight: AtomicU64,
@@ -338,6 +328,27 @@ impl Inner {
         }
     }
 
+    /// Removes flight `id` from the in-flight map, if it is still the one
+    /// there.
+    fn land(&self, key: &Key, id: u64) {
+        let mut inflight = self.lock_inflight();
+        if inflight.get(key).is_some_and(|slot| slot.id() == id) {
+            inflight.remove(key);
+        }
+    }
+
+    /// The L1 entry for `key`, if it can still be served: [`Freshness::Cached`]
+    /// while fresh, [`Freshness::Stale`] within its stale window. For a caller
+    /// that stopped waiting on a flight.
+    async fn l1_fallback<T: DeserializeOwned>(&self, key: &Key) -> Option<Hit<T>> {
+        let entry = self.l1.get(key).await?;
+        match entry.timing.age(OffsetDateTime::now_utc()) {
+            Age::Fresh => entry.hit(Freshness::Cached),
+            Age::Stale => entry.hit(Freshness::Stale),
+            Age::Dead => None,
+        }
+    }
+
     fn lock_inflight(&self) -> std::sync::MutexGuard<'_, HashMap<Key, Box<dyn Slot>>> {
         // The map stays consistent even if a holder panicked: every critical
         // section is a single get, insert or remove.
@@ -368,6 +379,7 @@ pub struct CacheBuilder {
     policy: Policy,
     l2: Option<PgPool>,
     l2_timeout: Option<Duration>,
+    max_flight: Option<Duration>,
 }
 
 impl CacheBuilder {
@@ -411,6 +423,14 @@ impl CacheBuilder {
         self
     }
 
+    /// The longest a fetch may run before it is abandoned as failed (and a
+    /// stale entry served, if there is one). Default [`DEFAULT_MAX_FLIGHT`].
+    #[must_use]
+    pub fn max_flight(mut self, max: Duration) -> Self {
+        self.max_flight = Some(max);
+        self
+    }
+
     pub fn build(self) -> Cache {
         let l1 = moka::future::Cache::builder()
             .max_capacity(self.l1_capacity.unwrap_or(DEFAULT_L1_CAPACITY))
@@ -421,6 +441,7 @@ impl CacheBuilder {
                 l1,
                 l2: self.l2,
                 l2_timeout: self.l2_timeout.unwrap_or(DEFAULT_L2_TIMEOUT),
+                max_flight: self.max_flight.unwrap_or(DEFAULT_MAX_FLIGHT),
                 policy: self.policy,
                 inflight: Mutex::default(),
                 next_flight: AtomicU64::new(0),
@@ -455,6 +476,27 @@ impl Cache {
         .await
     }
 
+    /// How many fetches are in flight now.
+    pub fn flights(&self) -> usize {
+        self.inner.lock_inflight().len()
+    }
+
+    /// Waits for the fetches in flight to land, for at most `within`. For
+    /// shutdown: flights are detached from their callers, so a server that
+    /// has stopped answering requests may still have some caching what they
+    /// fetched. Returns how many were still in flight when it gave up (0 if
+    /// they all landed).
+    pub async fn drain(&self, within: Duration) -> usize {
+        let give_up = tokio::time::Instant::now() + within;
+        loop {
+            let flights = self.flights();
+            if flights == 0 || tokio::time::Instant::now() >= give_up {
+                return flights;
+            }
+            tokio::time::sleep(Duration::from_millis(20).min(within)).await;
+        }
+    }
+
     /// Spawns a task that calls [`purge_expired`](Self::purge_expired) now and
     /// then every `every`, logging the outcome. Abort the handle to stop it.
     ///
@@ -481,9 +523,11 @@ impl Cache {
     ///   ([`Freshness::Cached`]).
     /// - Otherwise `fetch` runs, and its result is cached in both tiers for
     ///   `ttl`, clamped to the source's ceiling ([`Freshness::Live`]).
-    /// - Concurrent calls for the same key share one fetch, and the first
-    ///   caller's `ttl`. The fetch is cancelled only once every caller waiting
-    ///   on it has gone.
+    /// - Concurrent calls for the same key share one fetch (a flight), and the
+    ///   first caller's `ttl`. The flight runs on its own task: a caller that
+    ///   is dropped, or stops waiting, does not cancel it, so it still
+    ///   finishes and caches its result for the next caller. It is abandoned
+    ///   only after the [maximum flight time](CacheBuilder::max_flight).
     /// - If the fetch fails, an expired entry still within its stale window is
     ///   served instead ([`Freshness::Stale`]); failing that, the error is
     ///   returned.
@@ -495,11 +539,56 @@ impl Cache {
     /// longer decodes as `T` is treated as a miss. Live values are returned as
     /// fetched; one that would not survive the trip through JSON is served but
     /// not cached.
+    ///
+    /// Must be called within a Tokio runtime.
     pub async fn get_or_fetch<T, E, F, Fut>(
         &self,
         source: SourceId,
         key: &str,
         ttl: Duration,
+        fetch: F,
+    ) -> Result<Cached<T>, CacheError<E>>
+    where
+        T: Serialize + DeserializeOwned + Clone + Send + Sync + 'static,
+        E: Send + Sync + 'static,
+        F: FnOnce() -> Fut + Send + 'static,
+        Fut: Future<Output = Result<Fetched<T>, E>> + Send + 'static,
+    {
+        self.read(source, key, ttl, None, fetch).await
+    }
+
+    /// Like [`get_or_fetch`](Self::get_or_fetch), but waits for a flight only
+    /// until `until`. Then it serves the entry the cache still holds, stale if
+    /// need be (as when a fetch fails), or else returns
+    /// [`CacheError::TimedOut`]. Either way the flight carries on, and caches
+    /// its result for the next caller.
+    ///
+    /// The fetch's own deadline can be later than `until`: that is what lets
+    /// a slow upstream warm the cache for later callers when this one cannot
+    /// wait for it.
+    pub async fn get_or_fetch_until<T, E, F, Fut>(
+        &self,
+        source: SourceId,
+        key: &str,
+        ttl: Duration,
+        until: tokio::time::Instant,
+        fetch: F,
+    ) -> Result<Cached<T>, CacheError<E>>
+    where
+        T: Serialize + DeserializeOwned + Clone + Send + Sync + 'static,
+        E: Send + Sync + 'static,
+        F: FnOnce() -> Fut + Send + 'static,
+        Fut: Future<Output = Result<Fetched<T>, E>> + Send + 'static,
+    {
+        self.read(source, key, ttl, Some(until), fetch).await
+    }
+
+    async fn read<T, E, F, Fut>(
+        &self,
+        source: SourceId,
+        key: &str,
+        ttl: Duration,
+        until: Option<tokio::time::Instant>,
         fetch: F,
     ) -> Result<Cached<T>, CacheError<E>>
     where
@@ -520,16 +609,31 @@ impl Cache {
             return Ok(hit.into_cached());
         }
 
-        let mut waiter = self.join::<T, E, F, Fut>(key, ttl, fetch);
-        let flight = waiter.flight.as_mut().expect("set by join");
-        let hit = flight.await?;
-        drop(waiter);
-
-        Ok(hit.into_cached())
+        let flight = self.join::<T, E, F, Fut>(key.clone(), ttl, fetch);
+        let Some(until) = until else {
+            return flight.await.map(Hit::into_cached);
+        };
+        if let Ok(result) = tokio::time::timeout_at(until, flight).await {
+            return result.map(Hit::into_cached);
+        }
+        // The flight carries on without us. Serve what L1 holds: the flight
+        // copies a stale L2 entry there before it fetches.
+        match self.inner.l1_fallback::<T>(&key).await {
+            Some(hit) => {
+                tracing::warn!(
+                    source = %key.source,
+                    key = %key.key,
+                    fetched_at = %hit.retrieved_at,
+                    "upstream fetch still running at the caller's deadline; serving the cached entry",
+                );
+                Ok(hit.into_cached())
+            }
+            None => Err(CacheError::TimedOut),
+        }
     }
 
-    /// Joins the flight in progress for `key`, or starts one.
-    fn join<T, E, F, Fut>(&self, key: Key, ttl: Duration, fetch: F) -> Waiter<'_, T, E>
+    /// Joins the flight in progress for `key`, or starts one on its own task.
+    fn join<T, E, F, Fut>(&self, key: Key, ttl: Duration, fetch: F) -> Flight<T, E>
     where
         T: Serialize + DeserializeOwned + Clone + Send + Sync + 'static,
         E: Send + Sync + 'static,
@@ -540,44 +644,50 @@ impl Cache {
 
         if let Some(slot) = inflight.get(&key)
             && let Some(typed) = slot.as_any().downcast_ref::<TypedSlot<T, E>>()
-            && let Some(flight) = typed.flight.upgrade()
         {
-            return Waiter {
-                inner: &self.inner,
-                id: typed.id,
-                key,
-                flight: Some(flight),
-            };
+            return typed.flight.clone();
         }
 
         let id = self.inner.next_flight.fetch_add(1, Ordering::Relaxed);
-        // A panic inside a `Shared` future poisons it without waking the other
-        // waiters, so no panic may escape the flight. `resolve` catches the
-        // fetch's own panics; this catches any other.
-        let flight = AssertUnwindSafe(resolve::<T, E, F, Fut>(
-            Arc::clone(&self.inner),
-            key.clone(),
-            ttl,
-            fetch,
-        ))
-        .catch_unwind()
-        .map(|outcome| {
-            outcome.unwrap_or_else(|panic| Err(CacheError::Panicked(panic_message(&*panic))))
-        })
+        let inner = Arc::clone(&self.inner);
+        let task_key = key.clone();
+        let task = tokio::spawn(async move {
+            // A panic inside a `Shared` future poisons it without waking the
+            // other waiters, and a panicking task would never land, so no
+            // panic may escape. `resolve` catches the fetch's own panics; this
+            // catches any other.
+            let outcome = AssertUnwindSafe(resolve::<T, E, F, Fut>(
+                Arc::clone(&inner),
+                task_key.clone(),
+                ttl,
+                fetch,
+            ))
+            .catch_unwind()
+            .await
+            .unwrap_or_else(|panic| Err(CacheError::Panicked(panic_message(&*panic))));
+            inner.land(&task_key, id);
+            outcome
+        });
+        let flight = async move {
+            task.await.unwrap_or_else(|err| {
+                // Only a runtime shutting down cancels the task.
+                Err(CacheError::Panicked(
+                    format!("cache flight did not finish: {err}").into(),
+                ))
+            })
+        }
         .boxed()
         .shared();
-        let slot = TypedSlot::<T, E> {
-            id,
-            flight: flight.downgrade().expect("a new flight has not completed"),
-        };
-        inflight.insert(key.clone(), Box::new(slot));
-
-        Waiter {
-            inner: &self.inner,
-            id,
+        // A different payload type under the same key replaces the slot; the
+        // old flight still lands, and `land` leaves the new one alone.
+        inflight.insert(
             key,
-            flight: Some(flight),
-        }
+            Box::new(TypedSlot::<T, E> {
+                id,
+                flight: flight.clone(),
+            }),
+        );
+        flight
     }
 }
 
@@ -611,15 +721,36 @@ where
         inner.l1.insert(key, Arc::clone(entry)).await;
         return Ok(hit);
     }
-
-    // A panicking fetch is a failed fetch: it falls through to stale-if-error.
-    let fetched = match AssertUnwindSafe(async move { fetch().await })
-        .catch_unwind()
-        .await
+    // A stale L2 entry newer than L1's goes into L1 too, so a caller that
+    // stops waiting on this flight can still be served it.
+    if let Some(entry) = &l2
+        && l1
+            .as_ref()
+            .is_none_or(|old| old.timing.fetched_at < entry.timing.fetched_at)
     {
-        Ok(Ok(fetched)) => Ok(fetched),
-        Ok(Err(err)) => Err(Failure::Error(err)),
-        Err(panic) => Err(Failure::Panic(panic_message(&*panic))),
+        inner.l1.insert(key.clone(), Arc::clone(entry)).await;
+    }
+
+    // A panicking fetch is a failed fetch: it falls through to stale-if-error,
+    // and so is one that outlives the maximum flight time.
+    let fetched = match tokio::time::timeout(
+        inner.max_flight,
+        AssertUnwindSafe(async move { fetch().await }).catch_unwind(),
+    )
+    .await
+    {
+        Ok(Ok(Ok(fetched))) => Ok(fetched),
+        Ok(Ok(Err(err))) => Err(Failure::Error(err)),
+        Ok(Err(panic)) => Err(Failure::Panic(panic_message(&*panic))),
+        Err(_) => {
+            tracing::error!(
+                source = %key.source,
+                key = %key.key,
+                max_flight = ?inner.max_flight,
+                "upstream fetch ran past the maximum flight time; abandoned",
+            );
+            Err(Failure::TimedOut)
+        }
     };
     match fetched {
         Ok(Fetched { value, data_as_of }) => {
@@ -665,6 +796,7 @@ where
                 None => Err(match failure {
                     Failure::Error(err) => CacheError::Fetch(Arc::new(err)),
                     Failure::Panic(message) => CacheError::Panicked(message),
+                    Failure::TimedOut => CacheError::TimedOut,
                 }),
             }
         }
@@ -675,6 +807,7 @@ where
 enum Failure<E> {
     Error(E),
     Panic(Arc<str>),
+    TimedOut,
 }
 
 /// The message of a caught panic, logged as an error.

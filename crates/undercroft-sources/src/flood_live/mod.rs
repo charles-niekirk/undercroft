@@ -38,7 +38,9 @@ use geo::Point;
 use serde_json::Value;
 use time::OffsetDateTime;
 use undercroft_cache::Fetched;
-use undercroft_core::{Attribution, CardId, Category, Country, OGL_V3, SourceId, SourceRef};
+use undercroft_core::{
+    Attribution, CardId, Category, Country, Freshness, OGL_V3, SourceId, SourceRef,
+};
 use undercroft_engine::{
     Fetcher, ReportContext, Retrieval, Source, SourceError, StandIn, coverage,
 };
@@ -84,6 +86,7 @@ const DOC_URL: &str = "https://environment.data.gov.uk/flood-monitoring/doc/refe
 #[derive(Debug, Clone)]
 pub struct FloodLive {
     client: EaClient,
+    areas_ttl: Duration,
 }
 
 impl FloodLive {
@@ -99,7 +102,16 @@ impl FloodLive {
     fn build(config: &SourcesConfig, base_url: Option<&Url>) -> Result<Self, SourcesError> {
         Ok(Self {
             client: EaClient::new(&config.upstream, base_url)?,
+            areas_ttl: AREAS_TTL,
         })
+    }
+
+    /// Keeps warning areas and their boundaries for `ttl` instead of
+    /// [`AREAS_TTL`]. For tests that need them to expire before the warnings.
+    #[must_use]
+    pub fn with_areas_ttl(mut self, ttl: Duration) -> Self {
+        self.areas_ttl = ttl;
+        self
     }
 
     async fn warnings(&self, fx: &Fetcher, cell: GridKey) -> Result<Floods, SourceError> {
@@ -112,23 +124,35 @@ impl FloodLive {
         .await
     }
 
-    async fn areas(&self, fx: &Fetcher, cell: GridKey) -> Result<Areas, SourceError> {
+    /// The areas near `cell`, and whether they were served stale.
+    async fn areas(&self, fx: &Fetcher, cell: GridKey) -> Result<(Areas, bool), SourceError> {
         let client = self.client.clone();
         let key = format!("areas/d{AREAS_RADIUS_KM}/{cell}");
-        fx.cached_for(&key, AREAS_TTL, move |deadline| async move {
-            Ok(Fetched::new(client.areas(cell.centre(), deadline).await?))
-        })
-        .await
+        // Not stamped on the card: see `fetch`.
+        let (areas, retrieval) = fx
+            .cached_with_retrieval(&key, self.areas_ttl, move |deadline| async move {
+                Ok(Fetched::new(client.areas(cell.centre(), deadline).await?))
+            })
+            .await?;
+        Ok((areas, retrieval.freshness == Freshness::Stale))
     }
 
-    async fn boundary(&self, fx: &Fetcher, notation: &str) -> Result<Boundary, SourceError> {
+    /// An area's boundary, and whether it was served stale.
+    async fn boundary(
+        &self,
+        fx: &Fetcher,
+        notation: &str,
+    ) -> Result<(Boundary, bool), SourceError> {
         let client = self.client.clone();
         let owned = notation.to_owned();
         let key = format!("boundary/{notation}");
-        fx.cached_for(&key, AREAS_TTL, move |deadline| async move {
-            Ok(Fetched::new(client.boundary(&owned, deadline).await?))
-        })
-        .await
+        // Not stamped on the card: see `fetch`.
+        let (boundary, retrieval) = fx
+            .cached_with_retrieval(&key, self.areas_ttl, move |deadline| async move {
+                Ok(Fetched::new(client.boundary(&owned, deadline).await?))
+            })
+            .await?;
+        Ok((boundary, retrieval.freshness == Freshness::Stale))
     }
 
     /// `boundary`, simplified to fit on a card (`None` if it cannot be).
@@ -144,8 +168,8 @@ impl FloodLive {
         boundary: Value,
     ) -> Result<Option<Value>, SourceError> {
         let key = format!("display/b{GEOMETRY_BUDGET_BYTES}/{notation}");
-        let display: Display = fx
-            .cached_for(&key, AREAS_TTL, move |_| async move {
+        let (display, _): (Display, _) = fx
+            .cached_with_retrieval(&key, self.areas_ttl, move |_| async move {
                 let simplified = tokio::task::spawn_blocking(move || {
                     convert::from_geojson(&boundary)
                         .and_then(|g| simplify::to_geojson_within_budget(&g, GEOMETRY_BUDGET_BYTES))
@@ -161,27 +185,32 @@ impl FloodLive {
         Ok(display.geometry)
     }
 
-    /// Tests the point against `candidate`'s boundary. A boundary that cannot
-    /// be had is an error, so the caller can tell why.
+    /// Tests the point against `candidate`'s boundary, and says whether the
+    /// boundary was stale. A boundary that cannot be had is an error, so the
+    /// caller can tell why.
     async fn check(
         &self,
         fx: &Fetcher,
         point: Point<f64>,
         candidate: Candidate,
-    ) -> (Checked, Option<SourceError>) {
+    ) -> (Checked, bool, Option<SourceError>) {
         match self.boundary(fx, &candidate.notation).await {
-            Ok(boundary) => {
+            Ok((boundary, stale)) => {
                 let status = check::test(&boundary, point, candidate.active);
                 let error = matches!(status, Status::Unchecked).then(|| {
                     SourceError::from(UpstreamError::decode(
                         "a cached flood area boundary is unusable",
                     ))
                 });
-                (Checked::new(candidate, status), error)
+                (Checked::new(candidate, status), stale, error)
             }
             Err(error) => {
                 tracing::warn!(area = %candidate.notation, %error, "flood area boundary not checked");
-                (Checked::new(candidate, Status::Unchecked), Some(error))
+                (
+                    Checked::new(candidate, Status::Unchecked),
+                    false,
+                    Some(error),
+                )
             }
         }
     }
@@ -207,6 +236,10 @@ impl Source for FloodLive {
         TIMEOUT
     }
 
+    fn breakers(&self) -> Vec<undercroft_upstream::BreakerState> {
+        vec![self.client.breaker_state()]
+    }
+
     fn stand_in(&self) -> StandIn {
         StandIn::new(LIVE_CARD, Category::FloodRisk, CARD_TITLE, source_ref())
     }
@@ -220,12 +253,20 @@ impl Source for FloodLive {
         }]
     }
 
+    /// Only the warnings list is read with [`Fetcher::cached_for`], so only
+    /// its retrieval is stamped on the card: the card reports what is in
+    /// force, and when that was fetched. The areas and their boundaries,
+    /// cached for a week, are read without stamping; their age says nothing
+    /// about how current the warnings are. If one of them had to be served
+    /// stale, though, the card says so in a caveat and the report is not
+    /// cached.
     async fn fetch(&self, ctx: &ReportContext, fx: &Fetcher) -> Result<Payload, SourceError> {
         let wgs84 = ctx.coordinates.wgs84;
         let point = Point::new(wgs84.longitude, wgs84.latitude);
         let cell = grid_key(point).map_err(UpstreamError::decode)?;
 
-        let (floods, areas) = try_join(self.warnings(fx, cell), self.areas(fx, cell)).await?;
+        let (floods, (areas, mut areas_stale)) =
+            try_join(self.warnings(fx, cell), self.areas(fx, cell)).await?;
 
         ensure_live(floods.fetched_at, OffsetDateTime::now_utc())?;
 
@@ -235,7 +276,8 @@ impl Source for FloodLive {
         let mut checked = Vec::with_capacity(candidates.len() + over_cap.len());
         let mut active_error: Option<SourceError> = None;
         let results = join_all(candidates.into_iter().map(|c| self.check(fx, point, c))).await;
-        for (area, error) in results {
+        for (area, stale, error) in results {
+            areas_stale |= stale;
             if area.active && active_error.is_none() {
                 active_error = error;
             }
@@ -248,11 +290,23 @@ impl Source for FloodLive {
             checked.push(Checked::new(candidate, Status::Unchecked));
         }
 
+        // An area left unchecked is named on the card, and one tested against
+        // a stale copy of the areas says so; the next report may do better,
+        // so this one must not be cached.
+        if areas_stale
+            || checked
+                .iter()
+                .any(|area| matches!(area.status, Status::Unchecked))
+        {
+            fx.mark_incomplete();
+        }
+
         let mut payload = Payload {
             warnings_as_of: floods.fetched_at,
             warnings: floods.warnings,
             areas: checked,
             display: None,
+            areas_stale,
         };
 
         // A warning in force whose area could not be tested might cover the

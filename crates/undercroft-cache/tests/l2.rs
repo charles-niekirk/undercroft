@@ -124,6 +124,29 @@ async fn failed_fetch_serves_expired_l2_entry_as_stale(pool: PgPool) {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_caller_that_stops_waiting_is_served_the_stale_l2_entry(pool: PgPool) {
+    let live = cache(&pool)
+        .get_or_fetch(SOURCE, "k", Duration::ZERO, Counter::default().ok(1))
+        .await
+        .unwrap();
+
+    // A fresh instance: its flight finds the stale row in L2, then hangs on
+    // the upstream; the caller gives up and is served that row.
+    let until = tokio::time::Instant::now() + Duration::from_millis(500);
+    let stale = cache(&pool)
+        .get_or_fetch_until(SOURCE, "k", DAY, until, || async {
+            tokio::time::sleep(Duration::from_secs(5)).await;
+            Ok::<_, common::Boom>(Fetched::new(Payload { n: 2 }))
+        })
+        .await
+        .unwrap();
+
+    assert_eq!(stale.freshness, Freshness::Stale);
+    assert_eq!(stale.value, Payload { n: 1 });
+    assert_eq!(stale.retrieved_at, live.retrieved_at);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn refetch_replaces_the_l2_entry(pool: PgPool) {
     let fetches = Counter::default();
 

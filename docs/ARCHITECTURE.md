@@ -34,12 +34,16 @@ GET /v1/report?postcode=BA1 1LN[&uprn=…]
         │            overall deadline (default 6 s): late sources → UNAVAILABLE / TIMEOUT
         ▼
  4. Assemble ────── order cards, count the summary, collect attributions,
-                     cache the report (TTL = shortest TTL among the sources used)
+                     cache the report (TTL = shortest TTL among the sources used,
+                     at most 1 h; not cached while a card is stale or a source
+                     failed in a way the next request may put right)
 ```
 
 Stage 1 is the only blocking dependency. If geocoding fails, the request fails with a
-problem+json error: 422 for an invalid postcode, 404 for an unknown or terminated one,
-502/504 if postcodes.io itself is down. Every later failure is per-source and shows up
+problem+json error: 422 for an invalid postcode (`invalid-postcode`) or one in the
+Channel Islands or the Isle of Man (`unsupported-territory`), 404 for an unknown or
+terminated one, 503 (`geocoder-unavailable`) if postcodes.io itself is down, and 504
+if it does not answer in time. Every later failure is per-source and shows up
 as a card.
 
 ## Crates
