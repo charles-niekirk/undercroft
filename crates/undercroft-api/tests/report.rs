@@ -321,8 +321,21 @@ async fn a_report_is_served_again_from_the_cache() {
     let asked = server.received_requests().await.unwrap().len();
     let second = body(get(&reports, "/v1/report?postcode=BA11LN").await).await;
 
-    assert_eq!(second, first, "the same report, generated_at included");
     assert_eq!(server.received_requests().await.unwrap().len(), asked);
+    assert_eq!(second["generated_at"], first["generated_at"]);
+    for card in first["cards"].as_array().unwrap() {
+        assert_eq!(card["provenance"]["cached"], false, "{card:#}");
+    }
+    for card in second["cards"].as_array().unwrap() {
+        assert_eq!(card["provenance"]["cached"], true, "{card:#}");
+        assert_eq!(card["provenance"]["stale"], false, "{card:#}");
+    }
+    // Apart from the cached flags, the very same report, retrieval times included.
+    let mut as_live = second.clone();
+    for card in as_live["cards"].as_array_mut().unwrap() {
+        card["provenance"]["cached"] = json!(false);
+    }
+    assert_eq!(as_live, first);
 }
 
 #[tokio::test]

@@ -88,6 +88,10 @@ impl Reports {
 
     /// The report for `query`: a cached one if it is still good, else a new
     /// one, ready within the engine's deadline from now.
+    ///
+    /// A cached report keeps its `generated_at` and each card's
+    /// `retrieved_at`, but every card fetched live for it is served as
+    /// `cached`.
     pub async fn report(&self, query: ReportQuery) -> Result<Arc<PropertyReport>, ApiError> {
         if let Some(cached) = self.cache.get(&query).await {
             return Ok(cached.report);
@@ -96,15 +100,15 @@ impl Reports {
         let deadline = Instant::now() + self.engine.deadline();
         let ctx = self.geocoder.geocode(query.clone(), deadline).await?;
         let Run { report, cache_for } = self.engine.run_until(ctx, deadline).await;
-        let report = Arc::new(report);
         if let Some(ttl) = cache_for.filter(|ttl| !ttl.is_zero()) {
+            // Kept as it will be served again: what was live now is cached.
             let cached = Cached {
-                report: Arc::clone(&report),
+                report: Arc::new(report.clone().served_from_cache()),
                 ttl,
             };
             self.cache.insert(query, cached).await;
         }
-        Ok(report)
+        Ok(Arc::new(report))
     }
 
     /// Every upstream source: postcodes.io first, then the engine's sources

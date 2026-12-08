@@ -252,6 +252,19 @@ impl CatchCard {
         self
     }
 
+    /// The card as served again from a cache of assembled reports: a `Live`
+    /// finding becomes `Cached`, keeping its `retrieved_at`. `Cached` and
+    /// `Stale` findings, and `UNAVAILABLE` cards, are returned unchanged.
+    #[must_use]
+    pub fn served_from_cache(mut self) -> Self {
+        if let Finding::Rated { provenance, .. } = &mut self.finding
+            && provenance.freshness == Freshness::Live
+        {
+            provenance.freshness = Freshness::Cached;
+        }
+        self
+    }
+
     pub fn id(&self) -> &CardId {
         &self.id
     }
@@ -591,6 +604,23 @@ mod tests {
             "Crime",
             "data.police.uk did not answer in time.",
         )
+    }
+
+    #[test]
+    fn served_from_cache_marks_live_findings_cached_and_keeps_their_time() {
+        let freshness = |card: &CatchCard| card.provenance().unwrap().freshness;
+        let at = datetime!(2026-12-01 08:00 UTC);
+
+        let live = crime_card(Rating::Amber).with_retrieval(at, Freshness::Live, None);
+        let served = live.served_from_cache();
+        assert_eq!(freshness(&served), Freshness::Cached);
+        assert_eq!(served.provenance().unwrap().retrieved_at, at);
+
+        for kept in [Freshness::Cached, Freshness::Stale] {
+            let card = crime_card(Rating::Amber).with_retrieval(at, kept, None);
+            assert_eq!(freshness(&card.served_from_cache()), kept);
+        }
+        assert_eq!(timeout_card().served_from_cache(), timeout_card());
     }
 
     #[test]

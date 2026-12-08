@@ -137,6 +137,22 @@ pub struct PropertyReport {
     pub attributions: Vec<Attribution>,
 }
 
+impl PropertyReport {
+    /// The report as served again from a cache of assembled reports: every
+    /// card fetched live for it is marked cached ([`CatchCard::served_from_cache`]).
+    /// `generated_at` and each card's `retrieved_at` are kept, so a reader can
+    /// tell how old it is.
+    #[must_use]
+    pub fn served_from_cache(mut self) -> Self {
+        self.cards = self
+            .cards
+            .into_iter()
+            .map(CatchCard::served_from_cache)
+            .collect();
+        self
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use time::macros::datetime;
