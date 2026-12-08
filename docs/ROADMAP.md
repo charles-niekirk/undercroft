@@ -263,6 +263,26 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
       Give the flight the latest deadline of its waiters, or detach it from caller
       deadlines.
     - Wire `Cache`, the purge job and `UpstreamConfig::from_env` into `serve`.
+  - Known gaps from the 2.1–2.4 reviews, to fix here:
+    - Map `GeocodeError` onto problem+json as each variant's doc comment says. Add
+      the `unsupported-territory` (422) problem type for GY/JE/IM postcodes.
+    - Freshness is stamped once per source, from the earliest `retrieved_at` and
+      the stalest freshness across all of its `cached_for` reads. As a result:
+      - live flood cards (15-minute TTL) show a boundary's retrieval time, which
+        can be days old;
+      - one stale flood-risk collection marks all three cards stale.
+      Let sources stamp freshness per card, or give `Fetcher` a read that does not
+      stamp.
+    - Decide whether to cache the report from its cards' severities, not from
+      whether each source returned `Ok`. Some sources (flood risk) return `Ok` with
+      one `UNAVAILABLE` card. Don't cache a report that has an `UNAVAILABLE` card,
+      or cap its TTL.
+    - `/v1/sources` circuit state: flood risk has one breaker per collection (three
+      `UpstreamClient`s), so roll them up per source.
+    - Geocode staleness isn't carried into `ReportContext`.
+    - `undercroft-upstream`'s `retries_never_run_past_the_deadline` failed once
+      locally under full-workspace load (it passed on rerun). Check it for timing
+      flakiness.
 - [ ] **2.7 Contract tests and live smoke** — `test/2.7-contract-suite`
   - Depends on: 2.6
   - Model: **Opus 5.5** (fixture recording design and the contract scenarios)
