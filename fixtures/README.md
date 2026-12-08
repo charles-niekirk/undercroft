@@ -63,3 +63,13 @@ miss, replay fails with the key and the path it looked for: record that request.
   query string are redacted too.
 - A JSON body is stored as JSON (`"json"`), anything else as text (`"text"`).
   Binary bodies are not supported.
+
+## EPC fixtures
+
+`fixtures/epc/` holds the **shapes** of the EPC API's responses, recorded live in
+December 2026 and then rewritten: every address, certificate number and UPRN is made
+up. The EPC address fields are licensed for energy-efficiency purposes only and are
+personal data under UK GDPR, so no real one goes in the repository. The postcode
+(`BA1 1LN`) is the one asked for, and the rest of each certificate is trimmed to the
+fields the client reads plus a few it ignores. Never record over them with real
+data: `the_fixtures_hold_no_token_and_only_made_up_addresses` checks.

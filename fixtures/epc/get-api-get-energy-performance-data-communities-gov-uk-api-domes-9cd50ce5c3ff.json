@@ -1,0 +1,88 @@
+{
+ "key": "GET https://api.get-energy-performance-data.communities.gov.uk/api/domestic/search?current_page=1&page_size=5000&uprn=010000000002",
+ "recorded_at": "2026-12-08T16:01:26Z",
+ "request": {
+  "method": "GET",
+  "url": "https://api.get-energy-performance-data.communities.gov.uk/api/domestic/search?current_page=1&page_size=5000&uprn=010000000002"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json"
+  },
+  "body": {
+   "json": {
+    "data": [
+     {
+      "certificateNumber": "2222-2222-2222-2222-0002",
+      "addressLine1": "Flat 1",
+      "addressLine2": "8 Example Street",
+      "addressLine3": null,
+      "addressLine4": null,
+      "postcode": "BA1 1LN",
+      "postTown": "BATH",
+      "council": "Example Council",
+      "constituency": "Example",
+      "currentEnergyEfficiencyBand": "D",
+      "registrationDate": "2026-03-16",
+      "uprn": 10000000002,
+      "schemaType": "RdSAP-Schema-21.0.1"
+     },
+     {
+      "certificateNumber": "2222-2222-2222-2222-0003",
+      "addressLine1": "Flat 1",
+      "addressLine2": "6 Example Street",
+      "addressLine3": "Example Quarter",
+      "addressLine4": null,
+      "postcode": "BA1 1LN",
+      "postTown": "BATH",
+      "council": "Example Council",
+      "constituency": "Example",
+      "currentEnergyEfficiencyBand": "F",
+      "registrationDate": "2026-01-28",
+      "uprn": 10000000002,
+      "schemaType": "RdSAP-Schema-21.0.1"
+     },
+     {
+      "certificateNumber": "2222-2222-2222-2222-0004",
+      "addressLine1": "Flat 1",
+      "addressLine2": "8 example street",
+      "addressLine3": null,
+      "addressLine4": null,
+      "postcode": "BA1 1LN",
+      "postTown": "BATH",
+      "council": "Example Council",
+      "constituency": "Example",
+      "currentEnergyEfficiencyBand": "E",
+      "registrationDate": "2025-09-08",
+      "uprn": 10000000002,
+      "schemaType": "RdSAP-Schema-21.0.1"
+     },
+     {
+      "certificateNumber": "2222-2222-2222-2222-0005",
+      "addressLine1": "Flat 1",
+      "addressLine2": "8 example street",
+      "addressLine3": null,
+      "addressLine4": null,
+      "postcode": "BA1 1LN",
+      "postTown": "BATH",
+      "council": "Example Council",
+      "constituency": "Example",
+      "currentEnergyEfficiencyBand": "F",
+      "registrationDate": "2010-11-17",
+      "uprn": 10000000002,
+      "schemaType": "SAP-Schema-14.2"
+     }
+    ],
+    "pagination": {
+     "totalRecords": 4,
+     "currentPage": 1,
+     "totalPages": 1,
+     "nextPage": null,
+     "prevPage": null,
+     "pageSize": 5000
+    }
+   }
+  }
+ }
+}

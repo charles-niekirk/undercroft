@@ -1,0 +1,79 @@
+{
+ "key": "GET https://api.get-energy-performance-data.communities.gov.uk/api/certificate?certificate_number=1111-1111-1111-1111-0002",
+ "recorded_at": "2026-12-08T16:01:26Z",
+ "request": {
+  "method": "GET",
+  "url": "https://api.get-energy-performance-data.communities.gov.uk/api/certificate?certificate_number=1111-1111-1111-1111-0002"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json"
+  },
+  "body": {
+   "json": {
+    "data": {
+     "uprn": 10000000004,
+     "uprn_source": "Energy Assessor",
+     "post_town": "BATH",
+     "postcode": "BA1 1LN",
+     "current_energy_efficiency_band": "D",
+     "potential_energy_efficiency_band": "D",
+     "energy_rating_current": 65,
+     "energy_rating_potential": 66,
+     "total_floor_area": 92,
+     "registration_date": "2011-05-17",
+     "assessment_type": "RdSAP",
+     "schema_type": "SAP-Schema-15.0",
+     "country_code": "EAW",
+     "dwelling_type": "Ground-floor maisonette",
+     "walls": [
+      {
+       "description": "Solid brick, as built, no insulation (assumed)",
+       "energy_efficiency_rating": 1,
+       "environmental_efficiency_rating": 1
+      }
+     ],
+     "roofs": [
+      {
+       "description": "Pitched, no insulation(assumed)",
+       "energy_efficiency_rating": 1,
+       "environmental_efficiency_rating": 1
+      },
+      {
+       "description": "Roof room(s), insulated",
+       "energy_efficiency_rating": 3,
+       "environmental_efficiency_rating": 3
+      }
+     ],
+     "floors": [
+      {
+       "description": "(other premises below)",
+       "energy_efficiency_rating": 0,
+       "environmental_efficiency_rating": 0
+      }
+     ],
+     "main_heating": [
+      {
+       "description": "Boiler and radiators, mains gas",
+       "energy_efficiency_rating": 4,
+       "environmental_efficiency_rating": 4
+      }
+     ],
+     "hot_water": {
+      "description": "From main system",
+      "energy_efficiency_rating": 4,
+      "environmental_efficiency_rating": 4
+     },
+     "status": "entered",
+     "built_form": 3,
+     "heating_cost_current": 614,
+     "sap_heating": {
+      "water_heating_code": 901
+     },
+     "address_line_1": "1 Example Street"
+    }
+   }
+  }
+ }
+}

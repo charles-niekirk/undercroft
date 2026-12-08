@@ -1,0 +1,104 @@
+{
+ "key": "GET https://api.get-energy-performance-data.communities.gov.uk/api/certificate?certificate_number=1111-1111-1111-1111-0003",
+ "recorded_at": "2026-12-08T16:01:26Z",
+ "request": {
+  "method": "GET",
+  "url": "https://api.get-energy-performance-data.communities.gov.uk/api/certificate?certificate_number=1111-1111-1111-1111-0003"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json"
+  },
+  "body": {
+   "json": {
+    "data": {
+     "uprn": null,
+     "uprn_source": "",
+     "post_town": "BATH",
+     "postcode": "BA1 1LN",
+     "current_energy_efficiency_band": "D",
+     "potential_energy_efficiency_band": "B",
+     "energy_rating_current": 65,
+     "energy_rating_potential": 81,
+     "total_floor_area": 22,
+     "registration_date": "2025-06-10",
+     "assessment_type": "RdSAP",
+     "schema_type": "RdSAP-Schema-20.0.0",
+     "country_code": "EAW",
+     "dwelling_type": {
+      "value": "Top-floor flat",
+      "language": "1"
+     },
+     "walls": [
+      {
+       "description": {
+        "value": "Sandstone or limestone, as built, no insulation (assumed)",
+        "language": "1"
+       },
+       "energy_efficiency_rating": 1,
+       "environmental_efficiency_rating": 1
+      }
+     ],
+     "roofs": [
+      {
+       "description": {
+        "value": "Pitched, 250 mm loft insulation",
+        "language": "1"
+       },
+       "energy_efficiency_rating": 4,
+       "environmental_efficiency_rating": 4
+      }
+     ],
+     "floors": [
+      {
+       "description": {
+        "value": "(another dwelling below)",
+        "language": "1"
+       },
+       "energy_efficiency_rating": 0,
+       "environmental_efficiency_rating": 0
+      }
+     ],
+     "window": {
+      "description": {
+       "value": "Single glazed",
+       "language": "1"
+      },
+      "energy_efficiency_rating": 1,
+      "environmental_efficiency_rating": 1
+     },
+     "main_heating": [
+      {
+       "description": {
+        "value": "Room heaters, electric",
+        "language": "1"
+       },
+       "energy_efficiency_rating": 1,
+       "environmental_efficiency_rating": 2
+      }
+     ],
+     "hot_water": {
+      "description": {
+       "value": "Electric instantaneous at point of use",
+       "language": "1"
+      },
+      "energy_efficiency_rating": 1,
+      "environmental_efficiency_rating": 2
+     },
+     "status": "entered",
+     "built_form": 4,
+     "heating_cost_current": {
+      "value": 492,
+      "currency": "GBP"
+     },
+     "sap_heating": {
+      "water_heating_code": 909
+     },
+     "address_line_1": "Flat 5",
+     "address_line_2": "8 Example Street"
+    }
+   }
+  }
+ }
+}

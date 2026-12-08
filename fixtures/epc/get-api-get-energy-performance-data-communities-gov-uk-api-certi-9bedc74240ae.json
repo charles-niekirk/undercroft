@@ -1,0 +1,83 @@
+{
+ "key": "GET https://api.get-energy-performance-data.communities.gov.uk/api/certificate?certificate_number=1111-1111-1111-1111-0001",
+ "recorded_at": "2026-12-08T16:01:26Z",
+ "request": {
+  "method": "GET",
+  "url": "https://api.get-energy-performance-data.communities.gov.uk/api/certificate?certificate_number=1111-1111-1111-1111-0001"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json"
+  },
+  "body": {
+   "json": {
+    "data": {
+     "uprn": 10000000001,
+     "uprn_source": "Address Matched",
+     "post_town": "BATH",
+     "postcode": "BA1 1LN",
+     "current_energy_efficiency_band": "D",
+     "potential_energy_efficiency_band": "C",
+     "energy_rating_current": 68,
+     "energy_rating_potential": 76,
+     "total_floor_area": 24,
+     "registration_date": "2026-03-16",
+     "assessment_type": "RdSAP",
+     "schema_type": "RdSAP-Schema-21.0.1",
+     "country_code": "ENG",
+     "dwelling_type": "Mid-floor flat",
+     "walls": [
+      {
+       "description": "Sandstone, as built, no insulation (assumed)",
+       "energy_efficiency_rating": 2,
+       "environmental_efficiency_rating": 2
+      }
+     ],
+     "roofs": [
+      {
+       "description": "(another dwelling above)",
+       "energy_efficiency_rating": 0,
+       "environmental_efficiency_rating": 0
+      }
+     ],
+     "floors": [
+      {
+       "description": "(other premises below)",
+       "energy_efficiency_rating": 0,
+       "environmental_efficiency_rating": 0
+      }
+     ],
+     "window": {
+      "description": "Single glazed",
+      "energy_efficiency_rating": 1,
+      "environmental_efficiency_rating": 1
+     },
+     "main_heating": [
+      {
+       "description": "Electric storage heaters",
+       "energy_efficiency_rating": 4,
+       "environmental_efficiency_rating": 5
+      }
+     ],
+     "hot_water": {
+      "description": "Electric instantaneous at point of use",
+      "energy_efficiency_rating": 1,
+      "environmental_efficiency_rating": 5
+     },
+     "status": "entered",
+     "built_form": 4,
+     "heating_cost_current": {
+      "value": 503,
+      "currency": "GBP"
+     },
+     "sap_heating": {
+      "water_heating_code": 909
+     },
+     "address_line_1": "Flat 3",
+     "address_line_2": "8 Example Street"
+    }
+   }
+  }
+ }
+}
