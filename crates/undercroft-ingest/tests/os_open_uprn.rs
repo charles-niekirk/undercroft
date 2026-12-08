@@ -1,4 +1,4 @@
-//! OS Open UPRN, loaded from the 1,048-row sample of the 2026-10 release.
+//! OS Open UPRN, loaded from the 1,081-row sample of the 2026-10 release.
 
 mod common;
 
@@ -9,7 +9,7 @@ use undercroft_ingest::{
     IngestError, LookupError, Outcome, dataset, load_archive, loaded_dataset, uprn_point,
 };
 
-const SAMPLE_ROWS: u64 = 1_048;
+const SAMPLE_ROWS: u64 = 1_081;
 
 fn uprn(value: u64) -> Uprn {
     Uprn::new(value).unwrap()
@@ -46,7 +46,7 @@ async fn loads_the_sample_and_records_the_release(pool: PgPool) {
         .unwrap()
         .unwrap();
     assert_eq!(record.version, "2026-10");
-    assert_eq!(record.row_count, 1_048);
+    assert_eq!(record.row_count, 1_081);
     assert_eq!(
         record.attribution,
         "Contains OS data © Crown copyright and database right 2026"
@@ -55,7 +55,7 @@ async fn loads_the_sample_and_records_the_release(pool: PgPool) {
         record.licence,
         "OS OpenData, under the Open Government Licence v3.0"
     );
-    assert_eq!(row_count(&pool).await, 1_048);
+    assert_eq!(row_count(&pool).await, 1_081);
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -134,7 +134,7 @@ async fn rerunning_the_same_release_is_a_no_op_unless_forced(pool: PgPool) {
             rows: SAMPLE_ROWS
         }
     );
-    assert_eq!(row_count(&pool).await, 1_048);
+    assert_eq!(row_count(&pool).await, 1_081);
 }
 
 /// The sample with its data file renamed to the next release and `line`
@@ -152,11 +152,11 @@ fn next_release_with(dir: &tempfile::TempDir, line: &'static str) -> std::path::
 }
 
 async fn assert_2026_10_live(pool: &PgPool) {
-    assert_eq!(row_count(pool).await, 1_048);
+    assert_eq!(row_count(pool).await, 1_081);
     let record = loaded_dataset(pool, "os-open-uprn").await.unwrap().unwrap();
     assert_eq!(
         (record.version.as_str(), record.row_count),
-        ("2026-10", 1_048)
+        ("2026-10", 1_081)
     );
 }
 
@@ -173,7 +173,7 @@ async fn a_bad_row_fails_the_load_and_keeps_the_old_release(pool: PgPool) {
     match error {
         IngestError::Row { file, line, reason } => {
             assert_eq!(file, "osopenuprn_202611.csv");
-            assert_eq!(line, 1_050);
+            assert_eq!(line, 1_083);
             assert!(reason.contains("Y_COORDINATE"), "{reason}");
         }
         other => panic!("unexpected {other:?}"),

@@ -118,7 +118,7 @@ async fn downloads_verifies_and_loads_then_reuses_the_download(pool: PgPool) {
         first,
         Outcome::Loaded {
             version: "2026-10".into(),
-            rows: 1_048
+            rows: 1_081
         }
     );
     assert_eq!(
@@ -174,7 +174,7 @@ async fn a_corrupt_earlier_download_is_replaced(pool: PgPool) {
         .await
         .unwrap();
 
-    assert!(matches!(outcome, Outcome::Loaded { rows: 1_048, .. }));
+    assert!(matches!(outcome, Outcome::Loaded { rows: 1_081, .. }));
     assert_eq!(std::fs::read(&stale).unwrap(), zip);
 }
 
@@ -241,7 +241,7 @@ async fn loads_onsud_from_its_arcgis_item(pool: PgPool) {
         outcome,
         Outcome::Loaded {
             version: "2026-09 (epoch 128)".into(),
-            rows: 1_048
+            rows: 1_081
         }
     );
     // Named for when the item changed, since every release is ONSUD_LATEST.zip.
@@ -360,7 +360,7 @@ async fn concurrent_runs_take_turns_and_download_once(pool: PgPool) {
         [
             Outcome::Loaded {
                 version: "2026-10".into(),
-                rows: 1_048
+                rows: 1_081
             },
             Outcome::AlreadyLoaded {
                 version: "2026-10".into()

@@ -40,14 +40,20 @@ const MONTHS: [&str; 12] = [
     "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC",
 ];
 
-/// The release a data file's name gives: `2026-09 (epoch 128)` for
-/// `Data/ONSUD_E128_SEP_2026_EE.csv`.
-fn release_of(name: &str) -> Option<String> {
+/// The region codes of ONSUD's data files: the nine English regions, Scotland
+/// and Wales. A release must have one file for each.
+const REGIONS: [&str; 11] = [
+    "EE", "EM", "LN", "NE", "NW", "SC", "SE", "SW", "WA", "WM", "YH",
+];
+
+/// The release and region a data file's name gives: `2026-09 (epoch 128)`
+/// and `EE` for `Data/ONSUD_E128_SEP_2026_EE.csv`.
+fn release_of(name: &str) -> Option<(String, &str)> {
     let stem = name.strip_prefix("Data/ONSUD_")?.strip_suffix(".csv")?;
     let parts: Vec<&str> = stem.split('_').collect();
-    let (epoch, month, year) = match parts.as_slice() {
-        [epoch, month, year, _region] => (Some(epoch.strip_prefix('E')?), *month, *year),
-        [month, year, _region] => (None, *month, *year),
+    let (epoch, month, year, region) = match parts.as_slice() {
+        [epoch, month, year, region] => (Some(epoch.strip_prefix('E')?), *month, *year, *region),
+        [month, year, region] => (None, *month, *year, *region),
         _ => return None,
     };
     let month = MONTHS.iter().position(|m| m.eq_ignore_ascii_case(month))? + 1;
@@ -59,10 +65,11 @@ fn release_of(name: &str) -> Option<String> {
     if let Some(epoch) = epoch {
         write!(version, " (epoch {epoch})").expect("writing to a String");
     }
-    Some(version)
+    Some((version, region))
 }
 
 /// The archive's data files, sorted, and the one release they all belong to.
+/// Every region in [`REGIONS`] must have exactly one file.
 fn data_files(archive: &Archive) -> Result<(Vec<String>, String), IngestError> {
     let layout = |reason: String| IngestError::Layout {
         file: archive.path().display().to_string(),
@@ -81,9 +88,17 @@ fn data_files(archive: &Archive) -> Result<(Vec<String>, String), IngestError> {
     files.sort();
 
     let mut version: Option<String> = None;
+    let mut regions = Vec::new();
     for file in &files {
-        let this = release_of(file)
+        let (this, region) = release_of(file)
             .ok_or_else(|| layout(format!("unexpected data file name `{file}`")))?;
+        if !REGIONS.contains(&region) {
+            return Err(layout(format!("unknown region `{region}` in `{file}`")));
+        }
+        if regions.contains(&region) {
+            return Err(layout(format!("two data files for region {region}")));
+        }
+        regions.push(region);
         match &version {
             Some(seen) if *seen != this => {
                 return Err(layout(format!(
@@ -95,6 +110,13 @@ fn data_files(archive: &Archive) -> Result<(Vec<String>, String), IngestError> {
         }
     }
     let version = version.ok_or_else(|| layout("no Data/ONSUD_*.csv files".to_owned()))?;
+    let missing: Vec<&str> = REGIONS
+        .into_iter()
+        .filter(|region| !regions.contains(region))
+        .collect();
+    if !missing.is_empty() {
+        return Err(layout(format!("no data file for regions {missing:?}")));
+    }
     Ok((files, version))
 }
 
@@ -206,12 +228,12 @@ mod tests {
     #[test]
     fn reads_the_release_from_data_file_names() {
         assert_eq!(
-            release_of("Data/ONSUD_E128_SEP_2026_EE.csv").as_deref(),
-            Some("2026-09 (epoch 128)")
+            release_of("Data/ONSUD_E128_SEP_2026_EE.csv"),
+            Some(("2026-09 (epoch 128)".to_owned(), "EE"))
         );
         assert_eq!(
-            release_of("Data/ONSUD_NOV_2025_WA.csv").as_deref(),
-            Some("2025-11")
+            release_of("Data/ONSUD_NOV_2025_WA.csv"),
+            Some(("2025-11".to_owned(), "WA"))
         );
     }
 

@@ -1,5 +1,6 @@
-//! ONSUD, loaded from the 1,048-row sample of the September 2026 release
-//! (epoch 128): Bath (BA1 1), Cardiff (CF10 1) and Edinburgh (EH1 1).
+//! ONSUD, loaded from the 1,081-row sample of the September 2026 release
+//! (epoch 128): Bath (BA1 1), Cardiff (CF10 1) and Edinburgh (EH1 1), plus one
+//! postcode from each of the other eight regions.
 
 mod common;
 
@@ -47,12 +48,12 @@ async fn loads_every_region_file_and_records_the_release(pool: PgPool) {
         outcome,
         Outcome::Loaded {
             version: VERSION.into(),
-            rows: 1_048
+            rows: 1_081
         }
     );
     let record = loaded_dataset(&pool, "onsud").await.unwrap().unwrap();
     assert_eq!(record.version, VERSION);
-    assert_eq!(record.row_count, 1_048);
+    assert_eq!(record.row_count, 1_081);
     assert_eq!(record.licence, "Open Government Licence v3.0");
     assert!(record.attribution.starts_with(
         "Contains OS data © Crown copyright and database right 2026; \
@@ -227,7 +228,7 @@ async fn a_bad_postcode_fails_the_load_and_keeps_the_old_release(pool: PgPool) {
     let record = loaded_dataset(&pool, "onsud").await.unwrap().unwrap();
     assert_eq!(
         (record.version.as_str(), record.row_count),
-        (VERSION, 1_048)
+        (VERSION, 1_081)
     );
 }
 
@@ -274,4 +275,20 @@ async fn an_archive_without_data_files_is_rejected(pool: PgPool) {
     let error = load(&pool, "onsud", &archive).await.unwrap_err();
 
     assert!(matches!(error, IngestError::Layout { .. }), "{error:?}");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_missing_region_is_rejected(pool: PgPool) {
+    let dir = tempfile::tempdir().unwrap();
+    let archive = edited(&dir, |name, bytes| {
+        (!name.ends_with("_LN.csv")).then(|| (name.to_owned(), bytes))
+    });
+
+    let error = load(&pool, "onsud", &archive).await.unwrap_err();
+
+    assert!(
+        matches!(&error, IngestError::Layout { reason, .. } if reason.contains("[\"LN\"]")),
+        "{error:?}"
+    );
+    assert!(loaded_dataset(&pool, "onsud").await.unwrap().is_none());
 }
