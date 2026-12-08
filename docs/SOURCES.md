@@ -467,6 +467,9 @@ Loaded by `undercroft ingest os-open-uprn` and `undercroft ingest onsud` (PR 3.1
 - **No free source returns full address text for every UPRN.** OS Places and OS GB
   Address are premium. Addresses for the picker come from EPC, which covers only
   properties that have a certificate.
+- **Use (3.3):** `?uprn=` reports look the UPRN up in `postcode_uprns` (ONSUD) for the
+  requested postcode, then `uprn_point` (OS Open UPRN). The address picker lists
+  every ONSUD UPRN in the postcode. Both add the attributions of the loaded releases.
 
 ## EPC (Get energy performance of buildings data)
 
@@ -555,6 +558,20 @@ Loaded by `undercroft ingest os-open-uprn` and `undercroft ingest onsud` (PR 3.1
     when the API is down, an expired entry is not served.
   - One `Epc` for the deployment (`Epc::new(&config)` hands out clones of one), because
     it holds the rate limit.
+- **Use (3.3):**
+  - `epc.certificate` (`EpcCertificates`): with a UPRN, `search_uprn` and the latest
+    certificate's band as an `INFO` card, `UPRN_MATCH`. No certificates is
+    `NO_PROPERTY_MATCH`, never `CLEAR`. An unknown UPRN returns 404 like a UPRN with no
+    certificates.
+  - The address picker: `search_postcode`, `latest_per_address` (one entry per
+    address, so flats sharing an address-matched UPRN both appear), and the full
+    certificate for up to 100 unshared UPRNs to read `uprn_source`. All reads go
+    through the cache with the 30-day TTL.
+  - The picker returns only the address lines, UPRN, band and `uprn_confidence`.
+  - **Full notice:** `epc::ADDRESS_NOTICE_FULL` is the notice from the licensing page,
+    verbatim. The licence says those sharing the address data "must include a copy of
+    this copyright and database right notice with the data", so the picker returns it
+    whole (`address_notice`) next to the condensed attribution.
 - **Coverage:** England and Wales. **Scotland has its own register, whose terms forbid
   automated scraping. Never scrape it.** NI has its own register too and is not
   supported.
