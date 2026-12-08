@@ -18,7 +18,9 @@ use undercroft_core::{
 use undercroft_engine::{Engine, ReportContext};
 use undercroft_geo::grid::grid_key;
 use undercroft_sources::crime::{AREA_CAVEAT, PoliceUk, RADIUS_METRES, UNRATED_CAVEAT};
-use undercroft_upstream::{FixtureMode, RateLimit, UpstreamConfig, Url};
+use undercroft_upstream::{
+    FixtureMode, Instant as UpstreamInstant, RateLimit, UpstreamConfig, Url,
+};
 use wiremock::matchers::{method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -602,7 +604,12 @@ async fn a_month_still_in_flight_at_the_deadline_is_named_then_warms_the_next_re
     let engine = hurried(&server);
 
     let started = Instant::now();
-    let first = engine.report(bath()).await;
+    let run = engine
+        .run_until(bath(), UpstreamInstant::now() + engine.deadline())
+        .await;
+    // A report with a month missing is not cached: the next one can count it.
+    assert_eq!(run.cache_for, None);
+    let first = run.report;
 
     assert!(
         started.elapsed() < Duration::from_secs(3),
@@ -633,7 +640,11 @@ async fn a_month_still_in_flight_at_the_deadline_is_named_then_warms_the_next_re
     );
 
     let_the_slow_month_land().await;
-    let second = engine.report(bath()).await;
+    let run = engine
+        .run_until(bath(), UpstreamInstant::now() + engine.deadline())
+        .await;
+    assert!(run.cache_for.is_some());
+    let second = run.report;
     let card = crime_card(&second);
     assert_eq!(card.details().unwrap()["total"], 60);
     assert_eq!(card.details().unwrap()["period"]["months_covered"], 12);

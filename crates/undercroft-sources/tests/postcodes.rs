@@ -5,7 +5,7 @@
 use std::time::{Duration, Instant as StdInstant};
 
 use undercroft_cache::Cache;
-use undercroft_core::{Bng, Country, Precision, ReportQuery};
+use undercroft_core::{Bng, Country, Freshness, Precision, ReportQuery};
 use undercroft_engine::ReportContext;
 use undercroft_sources::SourcesConfig;
 use undercroft_sources::postcodes::{GeocodeError, Geocoder};
@@ -49,6 +49,12 @@ fn against(server: &MockServer, base_path: &str) -> Geocoder {
         ..SourcesConfig::default()
     };
     Geocoder::new(Cache::builder().build(), &config).unwrap()
+}
+
+/// The context without how it was retrieved: where the postcode is.
+fn place(mut ctx: ReportContext) -> ReportContext {
+    ctx.geocode = None;
+    ctx
 }
 
 async fn geocode(geocoder: &Geocoder, postcode: &str) -> Result<ReportContext, GeocodeError> {
@@ -199,7 +205,8 @@ async fn a_found_postcode_is_cached() {
     let first = geocode(&geocoder, "BA1 1LN").await.unwrap();
     let second = geocode(&geocoder, "ba11ln").await.unwrap();
 
-    assert_eq!(first, second);
+    assert_eq!(second.geocode.unwrap().freshness, Freshness::Cached);
+    assert_eq!(place(first), place(second));
     // `expect(1)` is checked when the server drops.
 }
 
@@ -474,7 +481,8 @@ async fn an_expired_record_without_a_location_is_replaced_by_the_stale_one() {
     let first = geocode(&geocoder, "BA1 1LN").await.unwrap();
     let second = geocode(&geocoder, "BA1 1LN").await.unwrap();
 
-    assert_eq!(first, second);
+    assert_eq!(second.geocode.unwrap().freshness, Freshness::Stale);
+    assert_eq!(place(first), place(second));
     assert_eq!(server.received_requests().await.unwrap().len(), 2);
 }
 
@@ -500,7 +508,13 @@ async fn an_expired_record_is_served_stale_when_the_refetch_gets_a_5xx() {
     let first = geocode(&geocoder, "BA1 1LN").await.unwrap();
     let second = geocode(&geocoder, "BA1 1LN").await.unwrap();
 
-    assert_eq!(first, second);
+    // The context says the record was served stale, so the report built on
+    // it is not cached.
+    let (live, stale) = (first.geocode.unwrap(), second.geocode.unwrap());
+    assert_eq!(live.freshness, Freshness::Live);
+    assert_eq!(stale.freshness, Freshness::Stale);
+    assert_eq!(stale.retrieved_at, live.retrieved_at);
+    assert_eq!(place(first), place(second));
     assert!(server.received_requests().await.unwrap().len() >= 2);
 }
 

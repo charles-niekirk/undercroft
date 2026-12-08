@@ -3,6 +3,7 @@
 
 use std::fmt;
 use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -415,6 +416,7 @@ pub struct Fetcher {
     timeout: Duration,
     deadline: Instant,
     retrieval: Mutex<Option<Retrieval>>,
+    incomplete: AtomicBool,
 }
 
 impl fmt::Debug for Fetcher {
@@ -442,6 +444,7 @@ impl Fetcher {
             timeout,
             deadline,
             retrieval: Mutex::new(None),
+            incomplete: AtomicBool::new(false),
         }
     }
 
@@ -549,6 +552,23 @@ impl Fetcher {
             Some(seen) => seen.merge(retrieval),
             None => retrieval,
         });
+    }
+
+    /// Says that this report's cards are built from incomplete data that a
+    /// later report may complete: crime months that ran out of time, flood
+    /// areas whose boundaries could not be checked. The cards still go out,
+    /// saying what is missing, but the report is not cached, so the next
+    /// request tries again.
+    ///
+    /// Not needed for an `UNAVAILABLE` card the source builds itself: a
+    /// report with any such card is never cached.
+    pub fn mark_incomplete(&self) {
+        self.incomplete.store(true, Ordering::Relaxed);
+    }
+
+    /// Whether [`mark_incomplete`](Self::mark_incomplete) was called.
+    pub(crate) fn is_incomplete(&self) -> bool {
+        self.incomplete.load(Ordering::Relaxed)
     }
 
     /// The account of every cached fetch and recorded retrieval so far;

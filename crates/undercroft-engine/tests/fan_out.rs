@@ -16,8 +16,8 @@ use undercroft_core::{
     UnavailableReason, Wgs84,
 };
 use undercroft_engine::{
-    DEFAULT_GRACE, Engine, EngineBuilder, EngineError, Fetcher, ReportContext, Requirements,
-    Retrieval, Source, SourceError, StandIn, coverage,
+    DEFAULT_GRACE, DEFAULT_MAX_REPORT_TTL, Engine, EngineBuilder, EngineError, Fetcher,
+    ReportContext, Requirements, Retrieval, Source, SourceError, StandIn, coverage,
 };
 use undercroft_upstream::{Instant, StatusCode, UpstreamError};
 
@@ -127,6 +127,8 @@ enum Behaviour {
     /// hangs until the deadline it was given, then times out, as
     /// `UpstreamClient` does.
     AnswerThenHang(Vec<Answer>),
+    /// Answers through the cache, and says its findings are incomplete.
+    Incomplete(Vec<Answer>),
     /// Answers through the cache, every time live (its TTL is zero), after a
     /// supporting read that does not stamp the cards: it answers the first
     /// time, then fails, so it is served stale.
@@ -270,6 +272,15 @@ impl Source for Fake {
                 })
                 .await
             }
+            Behaviour::Incomplete(answers) => {
+                fx.mark_incomplete();
+                let answers = answers.clone();
+                fx.cached(
+                    "key",
+                    move |_deadline| async move { Ok(Fetched::new(answers)) },
+                )
+                .await
+            }
             Behaviour::WithSideRead(answers) => {
                 let (side, _retrieval) = fx
                     .cached_with_retrieval("side", Duration::ZERO, move |_| async move {
@@ -335,7 +346,19 @@ impl Source for Fake {
                     0 => Rating::Red,
                     1 => Rating::Amber,
                     2 => Rating::Info,
-                    _ => Rating::Clear,
+                    3 => Rating::Clear,
+                    // A card the source itself marks unavailable, beside
+                    // its others, as flood risk does for one failed layer.
+                    _ => {
+                        return CatchCard::unavailable(
+                            answer.id.parse::<CardId>().unwrap(),
+                            Category::Neighbourhood,
+                            UnavailableReason::Timeout,
+                            self.source_ref(),
+                            "Fake",
+                            "One part of the fake failed.",
+                        );
+                    }
                 };
                 // A careless source: wrong retrieval time, freshness left
                 // live. The engine must restamp both.
@@ -1118,4 +1141,139 @@ fn the_builder_rejects_sources_that_do_not_fit() {
             stand_in: SourceId::Epc,
         }
     );
+}
+
+// --- how long a report may be cached ----------------------------------------
+
+async fn cache_for(engine: &Engine, ctx: ReportContext) -> Option<Duration> {
+    let start = Instant::now();
+    engine.run_until(ctx, start + DEADLINE).await.cache_for
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_report_is_cached_for_its_shortest_source_ttl() {
+    let mut live = Fake::answering(
+        SourceId::EaFloodWarnings,
+        &[("ea-flood-warnings.main", Rating::Clear)],
+    );
+    live.ttl = Duration::from_mins(15);
+    let mut crime = Fake::answering(SourceId::PoliceUk, &[("police-uk.main", Rating::Info)]);
+    crime.ttl = Duration::from_hours(30 * 24);
+    let both = engine([live, crime.clone()]);
+
+    let ttl = cache_for(&both, context(Country::England)).await.unwrap();
+    // The flood card was fetched a moment ago (wall clock), so it has just
+    // under its 15 minutes left.
+    assert!(
+        ttl <= Duration::from_mins(15) && ttl > Duration::from_mins(14),
+        "{ttl:?}"
+    );
+
+    // Alone, a long TTL is capped.
+    assert_eq!(
+        cache_for(&engine([crime]), context(Country::England)).await,
+        Some(DEFAULT_MAX_REPORT_TTL)
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_report_with_an_unavailable_card_from_an_ok_source_is_not_cached() {
+    // The source answered Ok, but one of its own cards is UNAVAILABLE.
+    let flood = Fake::answering(
+        SourceId::EaFloodRisk,
+        &[("ea-flood-risk.main", Rating::Red)],
+    );
+    let mut partial = flood.clone();
+    partial.behaviour = Behaviour::Answer(vec![
+        answer("ea-flood-risk.main", Rating::Red),
+        Answer {
+            id: "ea-flood-risk.surface".to_owned(),
+            rating: 4,
+        },
+    ]);
+    let engine = engine([partial]);
+
+    let run = engine
+        .run_until(context(Country::England), Instant::now() + DEADLINE)
+        .await;
+    assert_eq!(run.report.summary.unavailable, 1);
+    assert_eq!(run.cache_for, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_report_with_a_failed_source_is_not_cached() {
+    let engine = engine([
+        Fake::answering(
+            SourceId::PlanningData,
+            &[("planning-data.main", Rating::Clear)],
+        ),
+        Fake::new(
+            SourceId::PoliceUk,
+            Behaviour::Fail(|| UpstreamError::Timeout),
+        ),
+    ]);
+    assert_eq!(cache_for(&engine, context(Country::England)).await, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn out_of_jurisdiction_and_unconfigured_sources_do_not_stop_caching() {
+    let mut english = Fake::answering(
+        SourceId::PlanningData,
+        &[("planning-data.main", Rating::Clear)],
+    );
+    english.jurisdictions = coverage::ENGLAND;
+    let mut unconfigured = Fake::answering(SourceId::Epc, &[("epc.main", Rating::Clear)]);
+    unconfigured.requires = Requirements::coordinates().key("UNDERCROFT_EPC_TOKEN", false);
+    let mut crime = Fake::answering(SourceId::PoliceUk, &[("police-uk.main", Rating::Info)]);
+    crime.ttl = Duration::from_hours(24);
+    let engine = engine([english, unconfigured, crime]);
+
+    assert_eq!(
+        cache_for(&engine, context(Country::Wales)).await,
+        Some(DEFAULT_MAX_REPORT_TTL)
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_report_with_incomplete_or_stale_findings_is_not_cached() {
+    let incomplete = Fake::new(
+        SourceId::PoliceUk,
+        Behaviour::Incomplete(vec![answer("police-uk.main", Rating::Info)]),
+    );
+    assert_eq!(
+        cache_for(&engine([incomplete]), context(Country::England)).await,
+        None
+    );
+
+    let mut flaky = Fake::new(
+        SourceId::PoliceUk,
+        Behaviour::AnswerOnce(vec![answer("police-uk.main", Rating::Info)]),
+    );
+    flaky.ttl = Duration::ZERO;
+    let engine = engine([flaky]);
+    cache_for(&engine, context(Country::England)).await;
+    // The second time it is served stale.
+    assert_eq!(cache_for(&engine, context(Country::England)).await, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_report_on_a_stale_geocode_is_not_cached() {
+    let engine = engine([Fake::answering(
+        SourceId::PoliceUk,
+        &[("police-uk.main", Rating::Info)],
+    )]);
+    let mut ctx = context(Country::England);
+    ctx.geocode = Some(Retrieval {
+        retrieved_at: OffsetDateTime::now_utc(),
+        freshness: Freshness::Stale,
+        data_as_of: None,
+    });
+    assert_eq!(cache_for(&engine, ctx).await, None);
+
+    let mut ctx = context(Country::England);
+    ctx.geocode = Some(Retrieval {
+        freshness: Freshness::Cached,
+        ..Retrieval::live_now()
+    });
+    assert!(cache_for(&engine, ctx).await.is_some());
 }

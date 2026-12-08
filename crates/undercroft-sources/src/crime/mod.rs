@@ -290,6 +290,11 @@ impl Source for PoliceUk {
         if counted.last().is_none_or(|tally| tally.month != latest) {
             return Err(first_shortfall.unwrap_or_else(|| UpstreamError::Timeout.into()));
         }
+        // Months that ran out of time are named on the card; the next report
+        // can count them, so this one must not be cached.
+        if !missing.is_empty() {
+            fx.mark_incomplete();
+        }
         Ok(Crimes {
             latest,
             months: counted,

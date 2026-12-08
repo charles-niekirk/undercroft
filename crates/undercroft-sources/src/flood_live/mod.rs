@@ -259,6 +259,15 @@ impl Source for FloodLive {
             checked.push(Checked::new(candidate, Status::Unchecked));
         }
 
+        // An area left unchecked is named on the card; the next report may
+        // check it, so this one must not be cached.
+        if checked
+            .iter()
+            .any(|area| matches!(area.status, Status::Unchecked))
+        {
+            fx.mark_incomplete();
+        }
+
         let mut payload = Payload {
             warnings_as_of: floods.fetched_at,
             warnings: floods.warnings,
