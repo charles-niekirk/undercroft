@@ -17,6 +17,7 @@ mod dataset;
 mod error;
 mod load;
 mod lookup;
+mod onsud;
 mod os_open_uprn;
 
 pub use archive::{Archive, CsvFile, Row};
@@ -25,4 +26,4 @@ pub use error::IngestError;
 pub use load::{
     DatasetMeta, IndexSpec, Load, LoadedDataset, Release, RowWriter, TableSpec, loaded_dataset,
 };
-pub use lookup::{LookupError, UprnPoint, uprn_point};
+pub use lookup::{LookupError, PostcodeUprn, UprnPoint, postcode_uprns, uprn_point};

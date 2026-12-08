@@ -1,7 +1,7 @@
 //! Lookups against the loaded datasets.
 
 use sqlx::PgPool;
-use undercroft_core::{Bng, Coordinates, Uprn, Wgs84};
+use undercroft_core::{Bng, Coordinates, Postcode, Uprn, Wgs84};
 
 /// A lookup that could not be answered.
 #[derive(Debug, thiserror::Error)]
@@ -45,31 +45,14 @@ pub struct UprnPoint {
     pub coordinates: Coordinates,
 }
 
-type PointRow = (i64, f64, f64, f64, f64);
-
-/// Selects a [`PointRow`] from `os_open_uprn` aliased `p`.
-const POINT_COLUMNS: &str =
-    "p.uprn, ST_Y(p.geog::geometry), ST_X(p.geog::geometry), ST_X(p.geom), ST_Y(p.geom)";
-
-fn point(
-    (uprn, latitude, longitude, easting, northing): PointRow,
-) -> Result<UprnPoint, LookupError> {
-    let uprn = u64::try_from(uprn)
-        .ok()
-        .and_then(|value| Uprn::new(value).ok())
-        .ok_or_else(|| {
-            LookupError::Database(sqlx::Error::Decode(format!("bad UPRN {uprn}").into()))
-        })?;
-    Ok(UprnPoint {
-        uprn,
-        coordinates: Coordinates {
-            wgs84: Wgs84 {
-                latitude,
-                longitude,
-            },
-            bng: Some(Bng { easting, northing }),
+fn coordinates(latitude: f64, longitude: f64, easting: f64, northing: f64) -> Coordinates {
+    Coordinates {
+        wgs84: Wgs84 {
+            latitude,
+            longitude,
         },
-    })
+        bng: Some(Bng { easting, northing }),
+    }
 }
 
 fn db_uprn(uprn: Uprn) -> i64 {
@@ -77,13 +60,82 @@ fn db_uprn(uprn: Uprn) -> i64 {
     i64::try_from(uprn.get()).expect("a UPRN fits in i64")
 }
 
+fn db_to_uprn(uprn: i64) -> Result<Uprn, LookupError> {
+    u64::try_from(uprn)
+        .ok()
+        .and_then(|value| Uprn::new(value).ok())
+        .ok_or_else(|| {
+            LookupError::Database(sqlx::Error::Decode(format!("bad UPRN {uprn}").into()))
+        })
+}
+
 /// The point OS Open UPRN gives for `uprn`, if it lists it.
 pub async fn uprn_point(pool: &PgPool, uprn: Uprn) -> Result<Option<UprnPoint>, LookupError> {
-    let row: Option<PointRow> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {POINT_COLUMNS} FROM os_open_uprn p WHERE p.uprn = $1"
-    )))
+    let row: Option<(f64, f64, f64, f64)> = sqlx::query_as(
+        "SELECT ST_Y(geog::geometry), ST_X(geog::geometry), ST_X(geom), ST_Y(geom) \
+         FROM os_open_uprn WHERE uprn = $1",
+    )
     .bind(db_uprn(uprn))
     .fetch_optional(pool)
     .await?;
-    row.map(point).transpose()
+    Ok(
+        row.map(|(latitude, longitude, easting, northing)| UprnPoint {
+            uprn,
+            coordinates: coordinates(latitude, longitude, easting, northing),
+        }),
+    )
+}
+
+/// A UPRN that ONSUD places in a postcode.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PostcodeUprn {
+    /// The UPRN.
+    pub uprn: Uprn,
+    /// Its LSOA21 (or, in Scotland, its 2022 data zone), as ONSUD gives it.
+    /// A postcode can straddle LSOAs, so this is per UPRN.
+    pub lsoa21: Option<String>,
+    /// Its point from OS Open UPRN, if OS Open UPRN lists it.
+    pub coordinates: Option<Coordinates>,
+}
+
+type PostcodeRow = (
+    i64,
+    Option<String>,
+    Option<f64>,
+    Option<f64>,
+    Option<f64>,
+    Option<f64>,
+);
+
+/// Every UPRN ONSUD places in `postcode`, in UPRN order, with its point from
+/// OS Open UPRN. Needs both datasets loaded.
+///
+/// ONSUD has no address text, so these are buildings to pick on a map.
+pub async fn postcode_uprns(
+    pool: &PgPool,
+    postcode: &Postcode,
+) -> Result<Vec<PostcodeUprn>, LookupError> {
+    let rows: Vec<PostcodeRow> = sqlx::query_as(
+        "SELECT o.uprn, o.lsoa21, \
+                ST_Y(p.geog::geometry), ST_X(p.geog::geometry), ST_X(p.geom), ST_Y(p.geom) \
+         FROM onsud o LEFT JOIN os_open_uprn p ON p.uprn = o.uprn \
+         WHERE o.postcode = $1 \
+         ORDER BY o.uprn",
+    )
+    .bind(postcode.as_str())
+    .fetch_all(pool)
+    .await?;
+
+    rows.into_iter()
+        .map(|(uprn, lsoa21, latitude, longitude, easting, northing)| {
+            Ok(PostcodeUprn {
+                uprn: db_to_uprn(uprn)?,
+                lsoa21,
+                coordinates: match (latitude, longitude, easting, northing) {
+                    (Some(lat), Some(lon), Some(e), Some(n)) => Some(coordinates(lat, lon, e, n)),
+                    _ => None,
+                },
+            })
+        })
+        .collect()
 }

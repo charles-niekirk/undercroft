@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use sqlx::PgPool;
 
 use crate::archive::Archive;
-use crate::{DatasetMeta, IngestError, Load, Release, RowWriter, TableSpec, os_open_uprn};
+use crate::{DatasetMeta, IngestError, Load, Release, RowWriter, TableSpec, onsud, os_open_uprn};
 
 /// A bulk dataset: where its table goes and how to read its releases.
 pub trait Dataset: Send + Sync + 'static {
@@ -26,7 +26,7 @@ pub trait Dataset: Send + Sync + 'static {
 
 /// Every dataset, in the order to load them.
 pub fn datasets() -> &'static [&'static dyn Dataset] {
-    static DATASETS: &[&dyn Dataset] = &[&os_open_uprn::OsOpenUprn];
+    static DATASETS: &[&dyn Dataset] = &[&os_open_uprn::OsOpenUprn, &onsud::Onsud];
     DATASETS
 }
 
