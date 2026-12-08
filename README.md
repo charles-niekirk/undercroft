@@ -71,8 +71,13 @@ cargo run --release -p undercroft -- ingest onsud          # UPRN → postcode, 
 ```
 
 Downloads go into `data/<dataset>/` (or `UNDERCROFT_DATA_DIR`), which is gitignored.
-They are kept, so a rerun reuses them and skips a release that is already loaded
-(`--force` loads it again). Delete them once loaded if you need the space.
+The latest one is kept, so a rerun reuses it and skips a release that is already
+loaded; older ones are deleted after a successful load. Delete the latest too once
+it is loaded if you need the space.
+
+`--force` loads a release even if it is already loaded, older than the live one,
+or has under 90% of the live row count. Without it, those are refused and the live
+table is left alone.
 
 Measured on an Apple Silicon Mac, with PostGIS under amd64 emulation, on 2026-12-08:
 

@@ -429,6 +429,7 @@ Loaded by `undercroft ingest os-open-uprn` and `undercroft ingest onsud` (PR 3.1
   - **Archive:** about 1.1 GB zipped and 10.9 GB unzipped.
     - `Data/ONSUD_E<epoch>_<MON>_<YYYY>_<region>.csv`: 11 regional files (EE, EM,
       LN, NE, NW, SC, SE, SW, WA, WM, YH). Older releases have no `E<epoch>_`.
+      Undercroft refuses an archive that lacks any of the 11.
     - `Documents/`: code lists. `User Guide/`: the user guide (PDF and ODT).
   - **CSV:** UTF-8 with a byte order mark, CRLF line endings, 30 columns: `UPRN`,
     `GRIDGB1E`, `GRIDGB1N`, `PCDS`, then statistical areas including `OA21CD`,
@@ -437,13 +438,22 @@ Loaded by `undercroft ingest os-open-uprn` and `undercroft ingest onsud` (PR 3.1
       change between releases, so Undercroft finds `UPRN`, `PCDS` and `LSOA21CD`
       by name.
     - In Scotland, `LSOA21CD` holds 2022 data zones (`S01…`).
+  - **Postcodes are current ones only.** The user guide says each release
+    "contains postcodes as included in" one Code-Point Open release (May 2026 for
+    the September 2026 release), and that `PCDS` is null when the postcode is not
+    in Code-Point Open. Code-Point Open lists live postcodes only, so a terminated
+    postcode has no UPRNs, and a new one appears only months later. The UPRNs, by
+    contrast, "include both current and previous UPRNs".
   - **Gaps:** some UPRNs have no postcode (534,569 across GB, 1.3%).
     Undercroft keeps them with a NULL postcode. A postcode can straddle LSOAs:
     BA1 1LN has 23 UPRNs in E01014370 and 4 in E01014371.
+  - **Strict rows.** Undercroft checks every `PCDS` is a valid postcode. One bad
+    postcode (or UPRN) anywhere fails the whole ONSUD load, naming the file and
+    line, and the old release stays live.
   - **Release September 2026, epoch 128** (verified 2026-12-08): 41,593,127 rows
     and 1,735,815 distinct postcodes. 8,553 of its UPRNs are not in OS Open UPRN
     2026-10, so `postcode_uprns` returns those without a point.
-  - Refreshed every ~6 weeks; postcodes can lag.
+  - Refreshed every ~6 weeks.
   - This is the free way to list UPRNs for a postcode.
   - **Licence:** OGL, under the ONS terms for UPRN products
     (https://www.ons.gov.uk/methodology/geography/licences). All four attributions

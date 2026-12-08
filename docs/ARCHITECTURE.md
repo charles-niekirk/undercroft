@@ -81,6 +81,17 @@ See the crate map in [CLAUDE.md](../CLAUDE.md#crate-map). The key design choices
   - **`datasets` table:** records each dataset's live version, licence, attribution,
     load time and row count, written in the swap's transaction. Rerunning a release
     that is already live does nothing unless `--force` is given.
+  - **Guards:** without `--force`, a release older than the live one is refused,
+    and so is one with fewer rows than the dataset's threshold allows (90% of the
+    live `row_count` for both UPRN datasets), so a truncated or partial release is
+    never swapped in. ONSUD also needs all 11 regional files.
+  - **Short swap:** the swap takes its exclusive lock with a 5 s `lock_timeout`,
+    retried 3 times, so a long-running reader cannot queue every other reader
+    behind it. If it never gets the lock the load fails and the old table stays.
+  - **Downloads:** one run per dataset at a time, by a lock on
+    `<data_dir>/<dataset>/.ingest.lock` taken before the download. A body larger
+    than the publisher's stated size is abandoned, a partial download is never
+    left behind, and older downloads are deleted after a successful load.
   - **Lookups:** `uprn_point(uprn)` and `postcode_uprns(postcode)` read the loaded
     tables, and report `NotLoaded` until the first load.
 
