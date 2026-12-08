@@ -8,8 +8,9 @@
 //!   distance to one nearby, so theirs is [wide](WIDE_METRES). An area with
 //!   nothing in any box shrinks to a speck at its first vertex, which is
 //!   outside every box.
-//! - **data.police.uk months** keep [`MAX_CRIMES`] crimes, each with only what
-//!   is counted: its category, month and outcome. The list of months keeps
+//! - **data.police.uk months** keep [`MAX_CRIMES`] crimes, picked evenly
+//!   through the month's list (which runs category by category), each with
+//!   only what is counted: its category, month and outcome. The list of months keeps
 //!   only the months, not the forces beside each.
 //! - **Number arrays** (coordinates, bboxes) are written on one line.
 //!
@@ -94,10 +95,10 @@ pub fn trim(fixture: &mut Value, boxes: &Boxes) {
     };
     let body = &mut fixture["response"]["body"]["json"];
     if police && let Some(crimes) = body.as_array_mut() {
-        crimes.truncate(MAX_CRIMES);
-        for crime in crimes {
-            *crime = counted(crime);
-        }
+        let all = crimes.len();
+        *crimes = (0..all.min(MAX_CRIMES))
+            .map(|i| counted(&crimes[i * all / all.min(MAX_CRIMES)]))
+            .collect();
     }
     if dates && let Some(months) = body.as_array_mut() {
         for month in months {
@@ -235,7 +236,7 @@ mod tests {
 
     fn crime(n: usize) -> Value {
         json!({
-            "category": "burglary",
+            "category": format!("category-{n}"),
             "location": { "latitude": "51.38", "street": { "id": n, "name": "On or near X" } },
             "month": "2026-09",
             "outcome_status": { "category": "Under investigation", "date": "2026-09" },
@@ -248,7 +249,7 @@ mod tests {
     }
 
     #[test]
-    fn police_months_keep_a_few_crimes_and_only_what_is_counted() {
+    fn police_months_keep_a_few_crimes_from_across_the_month_and_only_what_is_counted() {
         let mut month = fixture(
             "https://data.police.uk/api/crimes-street/all-crime?date=2026-09",
             &(0..100).map(crime).collect(),
@@ -258,10 +259,11 @@ mod tests {
 
         let crimes = month["response"]["body"]["json"].as_array().unwrap();
         assert_eq!(crimes.len(), MAX_CRIMES);
+        assert_eq!(crimes[1]["category"], "category-4");
         assert_eq!(
             crimes[0],
             json!({
-                "category": "burglary",
+                "category": "category-0",
                 "month": "2026-09",
                 "outcome_status": { "category": "Under investigation" },
             })
