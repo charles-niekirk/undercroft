@@ -3177,6 +3177,13 @@ dependencies = [
 [[package]]
 name = "undercroft-ingest"
 version = "0.1.0"
+dependencies = [
+ "sqlx",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "tracing",
+]
 
 [[package]]
 name = "undercroft-sources"
