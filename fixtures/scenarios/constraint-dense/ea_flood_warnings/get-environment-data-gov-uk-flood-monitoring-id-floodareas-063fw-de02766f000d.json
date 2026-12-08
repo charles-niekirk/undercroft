@@ -1,6 +1,6 @@
 {
   "key": "GET https://environment.data.gov.uk/flood-monitoring/id/floodAreas/063FWT23BermE/polygon",
-  "recorded_at": "2026-12-08T15:19:52.722182Z",
+  "recorded_at": "2026-12-08T15:23:14.567163Z",
   "request": {
     "method": "GET",
     "url": "https://environment.data.gov.uk/flood-monitoring/id/floodAreas/063FWT23BermE/polygon"

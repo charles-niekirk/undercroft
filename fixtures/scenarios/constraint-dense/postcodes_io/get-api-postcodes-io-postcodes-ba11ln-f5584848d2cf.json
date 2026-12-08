@@ -1,6 +1,6 @@
 {
   "key": "GET https://api.postcodes.io/postcodes/BA11LN",
-  "recorded_at": "2026-12-08T15:19:48.358968Z",
+  "recorded_at": "2026-12-08T15:23:10.183805Z",
   "request": {
     "method": "GET",
     "url": "https://api.postcodes.io/postcodes/BA11LN"

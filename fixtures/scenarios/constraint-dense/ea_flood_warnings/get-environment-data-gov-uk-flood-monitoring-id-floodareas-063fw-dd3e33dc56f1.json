@@ -1,6 +1,6 @@
 {
   "key": "GET https://environment.data.gov.uk/flood-monitoring/id/floodAreas/063FWT23City/polygon",
-  "recorded_at": "2026-12-08T15:19:52.666341Z",
+  "recorded_at": "2026-12-08T15:23:14.518158Z",
   "request": {
     "method": "GET",
     "url": "https://environment.data.gov.uk/flood-monitoring/id/floodAreas/063FWT23City/polygon"

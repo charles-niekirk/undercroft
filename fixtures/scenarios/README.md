@@ -46,7 +46,8 @@ Trimming keeps the fixtures to about a megabyte in all:
   everything else (flood warning areas). An area with nothing in the box
   shrinks to a speck at its first vertex, outside every box. So the cards'
   geometries are clipped too.
-- **data.police.uk months** keep 25 crimes each, with only the fields that are
-  counted, so the crime card's totals are not the real ones. The month list
+- **data.police.uk months** keep 25 crimes each, picked evenly through the
+  month, with only the fields that are counted, so the crime card's totals
+  are not the real ones. The month list
   keeps only the months.
 - Coordinate pairs and other number arrays are written on one line.

@@ -1,6 +1,6 @@
 {
   "key": "GET https://environment.data.gov.uk/flood-monitoring/id/floodAreas/112FWFAVN60A/polygon",
-  "recorded_at": "2026-12-08T15:19:48.582472Z",
+  "recorded_at": "2026-12-08T15:23:10.644901Z",
   "request": {
     "method": "GET",
     "url": "https://environment.data.gov.uk/flood-monitoring/id/floodAreas/112FWFAVN60A/polygon"

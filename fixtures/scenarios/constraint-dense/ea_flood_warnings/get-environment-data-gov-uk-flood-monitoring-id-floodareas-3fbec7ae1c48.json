@@ -1,6 +1,6 @@
 {
   "key": "GET https://environment.data.gov.uk/flood-monitoring/id/floodAreas?dist=2&lat=51.382125&long=-2.357828",
-  "recorded_at": "2026-12-08T15:19:48.470984Z",
+  "recorded_at": "2026-12-08T15:23:10.322919Z",
   "request": {
     "method": "GET",
     "url": "https://environment.data.gov.uk/flood-monitoring/id/floodAreas?dist=2&lat=51.382125&long=-2.357828"

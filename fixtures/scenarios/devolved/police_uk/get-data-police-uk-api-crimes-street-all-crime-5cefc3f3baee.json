@@ -1,6 +1,6 @@
 {
   "key": "GET https://data.police.uk/api/crimes-street/all-crime?date=2026-09&lat=51.481125&lng=-3.180452",
-  "recorded_at": "2026-12-08T15:19:28.325106Z",
+  "recorded_at": "2026-12-08T15:23:20.339531Z",
   "request": {
     "method": "GET",
     "url": "https://data.police.uk/api/crimes-street/all-crime?date=2026-09&lat=51.481125&lng=-3.180452"
@@ -24,114 +24,158 @@
           "outcome_status": null
         },
         {
-          "category": "anti-social-behaviour",
+          "category": "bicycle-theft",
           "month": "2026-09",
-          "outcome_status": null
+          "outcome_status": {
+            "category": "Under investigation"
+          }
         },
         {
-          "category": "anti-social-behaviour",
+          "category": "criminal-damage-arson",
           "month": "2026-09",
-          "outcome_status": null
+          "outcome_status": {
+            "category": "Investigation complete; no suspect identified"
+          }
         },
         {
-          "category": "anti-social-behaviour",
+          "category": "criminal-damage-arson",
           "month": "2026-09",
-          "outcome_status": null
+          "outcome_status": {
+            "category": "Under investigation"
+          }
         },
         {
-          "category": "anti-social-behaviour",
+          "category": "other-theft",
           "month": "2026-09",
-          "outcome_status": null
+          "outcome_status": {
+            "category": "Under investigation"
+          }
         },
         {
-          "category": "anti-social-behaviour",
+          "category": "other-theft",
           "month": "2026-09",
-          "outcome_status": null
+          "outcome_status": {
+            "category": "Investigation complete; no suspect identified"
+          }
         },
         {
-          "category": "anti-social-behaviour",
+          "category": "public-order",
           "month": "2026-09",
-          "outcome_status": null
+          "outcome_status": {
+            "category": "Under investigation"
+          }
         },
         {
-          "category": "anti-social-behaviour",
+          "category": "public-order",
           "month": "2026-09",
-          "outcome_status": null
+          "outcome_status": {
+            "category": "Under investigation"
+          }
         },
         {
-          "category": "anti-social-behaviour",
+          "category": "robbery",
           "month": "2026-09",
-          "outcome_status": null
+          "outcome_status": {
+            "category": "Under investigation"
+          }
         },
         {
-          "category": "anti-social-behaviour",
+          "category": "shoplifting",
           "month": "2026-09",
-          "outcome_status": null
+          "outcome_status": {
+            "category": "Awaiting court outcome"
+          }
         },
         {
-          "category": "anti-social-behaviour",
+          "category": "shoplifting",
           "month": "2026-09",
-          "outcome_status": null
+          "outcome_status": {
+            "category": "Under investigation"
+          }
         },
         {
-          "category": "anti-social-behaviour",
+          "category": "shoplifting",
           "month": "2026-09",
-          "outcome_status": null
+          "outcome_status": {
+            "category": "Under investigation"
+          }
         },
         {
-          "category": "anti-social-behaviour",
+          "category": "shoplifting",
           "month": "2026-09",
-          "outcome_status": null
+          "outcome_status": {
+            "category": "Investigation complete; no suspect identified"
+          }
         },
         {
-          "category": "anti-social-behaviour",
+          "category": "shoplifting",
           "month": "2026-09",
-          "outcome_status": null
+          "outcome_status": {
+            "category": "Investigation complete; no suspect identified"
+          }
         },
         {
-          "category": "anti-social-behaviour",
+          "category": "vehicle-crime",
           "month": "2026-09",
-          "outcome_status": null
+          "outcome_status": {
+            "category": "Under investigation"
+          }
         },
         {
-          "category": "anti-social-behaviour",
+          "category": "vehicle-crime",
           "month": "2026-09",
-          "outcome_status": null
+          "outcome_status": {
+            "category": "Investigation complete; no suspect identified"
+          }
         },
         {
-          "category": "anti-social-behaviour",
+          "category": "violent-crime",
           "month": "2026-09",
-          "outcome_status": null
+          "outcome_status": {
+            "category": "Under investigation"
+          }
         },
         {
-          "category": "anti-social-behaviour",
+          "category": "violent-crime",
           "month": "2026-09",
-          "outcome_status": null
+          "outcome_status": {
+            "category": "Under investigation"
+          }
         },
         {
-          "category": "anti-social-behaviour",
+          "category": "violent-crime",
           "month": "2026-09",
-          "outcome_status": null
+          "outcome_status": {
+            "category": "Under investigation"
+          }
         },
         {
-          "category": "anti-social-behaviour",
+          "category": "violent-crime",
           "month": "2026-09",
-          "outcome_status": null
+          "outcome_status": {
+            "category": "Investigation complete; no suspect identified"
+          }
         },
         {
-          "category": "anti-social-behaviour",
+          "category": "violent-crime",
           "month": "2026-09",
-          "outcome_status": null
+          "outcome_status": {
+            "category": "Under investigation"
+          }
         },
         {
-          "category": "anti-social-behaviour",
+          "category": "violent-crime",
           "month": "2026-09",
-          "outcome_status": null
+          "outcome_status": {
+            "category": "Under investigation"
+          }
         },
         {
-          "category": "anti-social-behaviour",
+          "category": "violent-crime",
           "month": "2026-09",
-          "outcome_status": null
+          "outcome_status": {
+            "category": "Under investigation"
+          }
         }
       ]
     },

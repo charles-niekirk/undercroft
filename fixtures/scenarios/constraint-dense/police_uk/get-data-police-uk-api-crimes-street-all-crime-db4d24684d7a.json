@@ -1,6 +1,6 @@
 {
   "key": "GET https://data.police.uk/api/crimes-street/all-crime?date=2026-04&lat=51.382125&lng=-2.357828",
-  "recorded_at": "2026-12-08T15:19:49.824367Z",
+  "recorded_at": "2026-12-08T15:23:12.057143Z",
   "request": {
     "method": "GET",
     "url": "https://data.police.uk/api/crimes-street/all-crime?date=2026-04&lat=51.382125&lng=-2.357828"
@@ -39,99 +39,137 @@
           "outcome_status": null
         },
         {
-          "category": "anti-social-behaviour",
+          "category": "burglary",
           "month": "2026-04",
-          "outcome_status": null
+          "outcome_status": {
+            "category": "Status update unavailable"
+          }
         },
         {
-          "category": "anti-social-behaviour",
+          "category": "criminal-damage-arson",
           "month": "2026-04",
-          "outcome_status": null
+          "outcome_status": {
+            "category": "Investigation complete; no suspect identified"
+          }
         },
         {
-          "category": "anti-social-behaviour",
+          "category": "drugs",
           "month": "2026-04",
-          "outcome_status": null
+          "outcome_status": {
+            "category": "Further action is not in the public interest"
+          }
         },
         {
-          "category": "anti-social-behaviour",
+          "category": "other-theft",
           "month": "2026-04",
-          "outcome_status": null
+          "outcome_status": {
+            "category": "Investigation complete; no suspect identified"
+          }
         },
         {
-          "category": "anti-social-behaviour",
+          "category": "public-order",
           "month": "2026-04",
-          "outcome_status": null
+          "outcome_status": {
+            "category": "Awaiting court outcome"
+          }
         },
         {
-          "category": "anti-social-behaviour",
+          "category": "public-order",
           "month": "2026-04",
-          "outcome_status": null
+          "outcome_status": {
+            "category": "Investigation complete; no suspect identified"
+          }
         },
         {
-          "category": "anti-social-behaviour",
+          "category": "robbery",
           "month": "2026-04",
-          "outcome_status": null
+          "outcome_status": {
+            "category": "Investigation complete; no suspect identified"
+          }
         },
         {
-          "category": "anti-social-behaviour",
+          "category": "shoplifting",
           "month": "2026-04",
-          "outcome_status": null
+          "outcome_status": {
+            "category": "Investigation complete; no suspect identified"
+          }
         },
         {
-          "category": "anti-social-behaviour",
+          "category": "shoplifting",
           "month": "2026-04",
-          "outcome_status": null
+          "outcome_status": {
+            "category": "Unable to prosecute suspect"
+          }
         },
         {
-          "category": "anti-social-behaviour",
+          "category": "shoplifting",
           "month": "2026-04",
-          "outcome_status": null
+          "outcome_status": {
+            "category": "Awaiting court outcome"
+          }
         },
         {
-          "category": "anti-social-behaviour",
+          "category": "shoplifting",
           "month": "2026-04",
-          "outcome_status": null
+          "outcome_status": {
+            "category": "Investigation complete; no suspect identified"
+          }
         },
         {
-          "category": "anti-social-behaviour",
+          "category": "shoplifting",
           "month": "2026-04",
-          "outcome_status": null
+          "outcome_status": {
+            "category": "Investigation complete; no suspect identified"
+          }
         },
         {
-          "category": "anti-social-behaviour",
+          "category": "vehicle-crime",
           "month": "2026-04",
-          "outcome_status": null
+          "outcome_status": {
+            "category": "Investigation complete; no suspect identified"
+          }
         },
         {
-          "category": "anti-social-behaviour",
+          "category": "violent-crime",
           "month": "2026-04",
-          "outcome_status": null
+          "outcome_status": {
+            "category": "Unable to prosecute suspect"
+          }
         },
         {
-          "category": "anti-social-behaviour",
+          "category": "violent-crime",
           "month": "2026-04",
-          "outcome_status": null
+          "outcome_status": {
+            "category": "Unable to prosecute suspect"
+          }
         },
         {
-          "category": "anti-social-behaviour",
+          "category": "violent-crime",
           "month": "2026-04",
-          "outcome_status": null
+          "outcome_status": {
+            "category": "Investigation complete; no suspect identified"
+          }
         },
         {
-          "category": "anti-social-behaviour",
+          "category": "violent-crime",
           "month": "2026-04",
-          "outcome_status": null
+          "outcome_status": {
+            "category": "Unable to prosecute suspect"
+          }
         },
         {
-          "category": "anti-social-behaviour",
+          "category": "violent-crime",
           "month": "2026-04",
-          "outcome_status": null
+          "outcome_status": {
+            "category": "Unable to prosecute suspect"
+          }
         },
         {
-          "category": "anti-social-behaviour",
+          "category": "violent-crime",
           "month": "2026-04",
-          "outcome_status": null
+          "outcome_status": {
+            "category": "Status update unavailable"
+          }
         }
       ]
     },

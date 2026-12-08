@@ -1,6 +1,6 @@
 {
   "key": "GET https://environment.data.gov.uk/geoservices/datasets/96ab4342-82c1-4095-87f1-0082e8d84ef1/ogc/features/v1/collections/rofrs_4band/items?bbox=-0.128097%2C51.498754%2C-0.128067%2C51.498772&bbox-crs=http%3A%2F%2Fwww.opengis.net%2Fdef%2Fcrs%2FOGC%2F1.3%2FCRS84&crs=http%3A%2F%2Fwww.opengis.net%2Fdef%2Fcrs%2FOGC%2F1.3%2FCRS84&limit=25&startIndex=0",
-  "recorded_at": "2026-12-08T15:19:52.813382Z",
+  "recorded_at": "2026-12-08T15:23:14.515275Z",
   "request": {
     "headers": {
       "accept": "application/geo+json, application/json;q=0.9"
@@ -68,7 +68,7 @@
             "type": "application/x-gpkg"
           },
           {
-            "href": "https://api-k8s-dsp-prod.agrimetrics.co.uk/geoservices/datasets/96ab4342-82c1-4095-87f1-0082e8d84ef1/ogc/features/v1/collections/rofrs_4band/items?f=application%2Fgeopackage%2Bsqlite3",
+            "href": "https://environment.data.gov.uk/geoservices/datasets/96ab4342-82c1-4095-87f1-0082e8d84ef1/ogc/features/v1/collections/rofrs_4band/items?f=application%2Fgeopackage%2Bsqlite3",
             "rel": "alternate",
             "title": "This document as application/geopackage+sqlite3",
             "type": "application/geopackage+sqlite3"
@@ -112,7 +112,7 @@
         ],
         "numberMatched": 1,
         "numberReturned": 1,
-        "timeStamp": "2026-12-08T15:19:52.736Z",
+        "timeStamp": "2026-12-08T15:23:14.454Z",
         "type": "FeatureCollection"
       }
     },

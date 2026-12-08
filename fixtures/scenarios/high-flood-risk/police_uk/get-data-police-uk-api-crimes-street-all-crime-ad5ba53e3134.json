@@ -1,6 +1,6 @@
 {
   "key": "GET https://data.police.uk/api/crimes-street/all-crime?date=2026-07&lat=51.991875&lng=-2.159388",
-  "recorded_at": "2026-12-08T15:20:02.761245Z",
+  "recorded_at": "2026-12-08T15:23:27.903463Z",
   "request": {
     "method": "GET",
     "url": "https://data.police.uk/api/crimes-street/all-crime?date=2026-07&lat=51.991875&lng=-2.159388"

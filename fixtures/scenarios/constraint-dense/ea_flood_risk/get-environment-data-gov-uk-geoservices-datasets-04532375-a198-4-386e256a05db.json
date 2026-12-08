@@ -1,6 +1,6 @@
 {
   "key": "GET https://environment.data.gov.uk/geoservices/datasets/04532375-a198-476e-985e-0579a0a11b47/ogc/features/v1/collections/Flood_Zones_2_3_Rivers_and_Sea/items?bbox=-2.357878%2C51.381141%2C-2.357848%2C51.381159&bbox-crs=http%3A%2F%2Fwww.opengis.net%2Fdef%2Fcrs%2FOGC%2F1.3%2FCRS84&crs=http%3A%2F%2Fwww.opengis.net%2Fdef%2Fcrs%2FOGC%2F1.3%2FCRS84&limit=25&startIndex=0",
-  "recorded_at": "2026-12-08T15:19:48.582426Z",
+  "recorded_at": "2026-12-08T15:23:10.41366Z",
   "request": {
     "headers": {
       "accept": "application/geo+json, application/json;q=0.9"
@@ -257,7 +257,7 @@
         ],
         "numberMatched": 7,
         "numberReturned": 7,
-        "timeStamp": "2026-12-08T15:19:48.516Z",
+        "timeStamp": "2026-12-08T15:23:10.354Z",
         "type": "FeatureCollection"
       }
     },

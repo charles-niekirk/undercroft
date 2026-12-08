@@ -1,6 +1,6 @@
 {
   "key": "GET https://environment.data.gov.uk/geoservices/datasets/b5aaa28d-6eb9-460e-8d6f-43caa71fbe0e/ogc/features/v1/collections/rofsw/items?bbox=-2.159345%2C51.992075%2C-2.159315%2C51.992093&bbox-crs=http%3A%2F%2Fwww.opengis.net%2Fdef%2Fcrs%2FOGC%2F1.3%2FCRS84&crs=http%3A%2F%2Fwww.opengis.net%2Fdef%2Fcrs%2FOGC%2F1.3%2FCRS84&limit=25&startIndex=0",
-  "recorded_at": "2026-12-08T15:19:59.22775Z",
+  "recorded_at": "2026-12-08T15:23:27.945709Z",
   "request": {
     "headers": {
       "accept": "application/geo+json, application/json;q=0.9"
@@ -529,7 +529,7 @@
         ],
         "numberMatched": 3,
         "numberReturned": 3,
-        "timeStamp": "2026-12-08T15:19:59.023Z",
+        "timeStamp": "2026-12-08T15:23:27.750Z",
         "type": "FeatureCollection"
       }
     },
