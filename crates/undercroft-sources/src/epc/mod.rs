@@ -5,9 +5,11 @@
 //!
 //! - [`EpcCertificates`], the report source: at building precision it shows
 //!   the latest certificate registered for the property's UPRN (the
-//!   `epc.certificate` card). Without a UPRN, or with no certificate for it,
-//!   the card is `UNAVAILABLE` / `NO_PROPERTY_MATCH`. The energy and fabric
-//!   catches (3.4) extend its classifier.
+//!   `epc.certificate` card) and the catches drawn from it (3.4):
+//!   `epc.rental-minimum`, `epc.solid-walls` and `epc.fabric`, from the
+//!   certificate's full record. Without a UPRN, or with no certificate for
+//!   it, the card is `UNAVAILABLE` / `NO_PROPERTY_MATCH`. The rules for what
+//!   each card rates are in the `classify` module's docs.
 //! - The address picker (`GET /v1/postcodes/{postcode}/addresses`, in the API
 //!   crate), which lists the register's addresses for a postcode through
 //!   [`Engine::fetcher`](undercroft_engine::Engine::fetcher).
@@ -70,7 +72,6 @@
 
 mod classify;
 mod client;
-#[allow(dead_code, reason = "read by the classifier in the next commit")]
 mod fabric;
 mod model;
 mod token;
@@ -88,12 +89,14 @@ use undercroft_engine::{
 };
 use undercroft_upstream::{BreakerState, UpstreamError, Url};
 
-pub use classify::{CARD_TITLE, CERTIFICATE_CARD};
+pub use classify::{
+    CARD_TITLE, CERTIFICATE_CARD, FABRIC_CARD, RENTAL_MINIMUM_CARD, SOLID_WALLS_CARD,
+};
 pub use client::{DEFAULT_BASE_URL, DEFAULT_RATE_LIMIT};
 pub use model::{
-    Address, Certificate, CertificateNumber, CertificateSummary, Element, EnergyBand,
-    InvalidCertificateNumber, SearchResults, UprnConfidence, UprnSource, latest_per_address,
-    latest_per_uprn,
+    Address, Certificate, CertificateNumber, CertificateSummary, Detail, Element, EnergyBand,
+    InvalidCertificateNumber, Property, SearchResults, UprnConfidence, UprnSource,
+    latest_per_address, latest_per_uprn,
 };
 use model::{RawCertificate, RawSearch};
 pub use token::{EpcToken, InvalidToken};
@@ -471,7 +474,7 @@ impl EpcCertificates {
 }
 
 impl Source for EpcCertificates {
-    type Payload = SearchResults;
+    type Payload = Property;
 
     fn id(&self) -> SourceId {
         SourceId::Epc
@@ -510,7 +513,7 @@ impl Source for EpcCertificates {
         attributions()
     }
 
-    async fn fetch(&self, ctx: &ReportContext, fx: &Fetcher) -> Result<SearchResults, SourceError> {
+    async fn fetch(&self, ctx: &ReportContext, fx: &Fetcher) -> Result<Property, SourceError> {
         // The engine runs this source only with a UPRN.
         let uprn = ctx.uprn.ok_or(SourceError::NoPropertyMatch)?;
         let results = self.epc.search_uprn(fx, uprn).await?;
@@ -528,18 +531,30 @@ impl Source for EpcCertificates {
             // register. Not a CLEAR.
             return Err(SourceError::NoPropertyMatch);
         }
-        Ok(results)
+        // The full record of the latest, for its fabric and the pre-2030
+        // catches. A failure here fails the source: the search is cached, so
+        // the retry is cheap.
+        let latest = &results.certificates[0];
+        let detail = match self.epc.certificate(fx, &latest.certificate_number).await? {
+            Some(certificate) => Detail::Read(Box::new(certificate)),
+            None => Detail::NotFound,
+        };
+        Ok(Property { results, detail })
     }
 
     fn classify(
         &self,
-        _ctx: &ReportContext,
-        results: SearchResults,
+        ctx: &ReportContext,
+        property: Property,
         retrieval: &Retrieval,
     ) -> Vec<CatchCard> {
-        classify::certificate(&results, retrieval)
-            .into_iter()
-            .collect()
+        classify::cards(
+            &property.results,
+            &property.detail,
+            ctx.uprn,
+            retrieval,
+            time::OffsetDateTime::now_utc().date(),
+        )
     }
 }
 

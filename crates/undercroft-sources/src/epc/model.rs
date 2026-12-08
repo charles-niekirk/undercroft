@@ -700,6 +700,27 @@ impl Certificate {
     }
 }
 
+/// What the report source fetches for a property: the register's certificates
+/// for its UPRN, and the full record of the latest.
+///
+/// It has no `Serialize`: see [`Address`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct Property {
+    /// Not empty.
+    pub results: SearchResults,
+    /// The full record of `results.certificates[0]`.
+    pub detail: Detail,
+}
+
+/// The full record of the latest certificate.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Detail {
+    Read(Box<Certificate>),
+    /// The register listed the certificate in the search but no longer has
+    /// it (a certificate can be withdrawn between the two requests).
+    NotFound,
+}
+
 /// The body of an error: `{ "data": { "error": "..." } }`.
 #[derive(Debug, Deserialize)]
 pub(super) struct ErrorPage {

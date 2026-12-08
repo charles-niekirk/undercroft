@@ -55,6 +55,41 @@ expression: stable(report)
   ],
   "cards": [
     {
+      "category": "RUNNING_COSTS",
+      "caveats": [],
+      "details": {
+        "band": "E",
+        "certificate_number": "1111-1111-1111-1111-0009",
+        "expired": false,
+        "registration_date": "2021-06-01",
+        "valid_until": "2031-06-01",
+        "verdict": "uninsulated",
+        "walls": [
+          {
+            "assumed": true,
+            "construction": "solid",
+            "description": "Solid brick, as built, no insulation (assumed)",
+            "insulation": "none"
+          }
+        ]
+      },
+      "id": "epc.solid-walls",
+      "provenance": {
+        "cached": false,
+        "data_as_of": "2021-06-01",
+        "licence": "OGL-UK-3.0",
+        "match_type": "UPRN_MATCH",
+        "retrieved_at": "[timestamp]",
+        "source_dataset": "Energy Performance of Buildings Register (domestic)",
+        "source_id": "EPC",
+        "source_url": "https://get-energy-performance-data.communities.gov.uk",
+        "stale": false
+      },
+      "severity": "RED",
+      "summary": "The certificate records solid walls with no insulation (the assessor assumed this from the property's age rather than seeing it), and the property is band E. Solid walls are expensive to insulate, and band E is below the EPC C planned for private rentals from 1 October 2030.",
+      "title": "Solid wall insulation"
+    },
+    {
       "category": "FLOOD_RISK",
       "caveats": [
         "These are live warnings and alerts only. They say nothing about long-term flood risk: a property can be at high risk of flooding with no warning in force today.",
@@ -129,6 +164,49 @@ expression: stable(report)
       "severity": "RED",
       "summary": "A Flood Warning (flooding is expected) is in force for River Avon at Bath. This property lies inside this area.",
       "title": "Live flood warnings"
+    },
+    {
+      "category": "RUNNING_COSTS",
+      "caveats": [],
+      "details": {
+        "certificate_number": "1111-1111-1111-1111-0009",
+        "expired": false,
+        "legacy_rating": {
+          "band": "E",
+          "points": null,
+          "potential_band": null,
+          "potential_points": null
+        },
+        "meets_minimum_on_current_band": false,
+        "registration_date": "2021-06-01",
+        "standard": {
+          "applies_from": "2030-10-01",
+          "applies_to": "all private rented tenancies",
+          "basis": "energy_efficiency_band",
+          "cost_cap_gbp": 10000,
+          "current_minimum_band": "E",
+          "minimum_band": "C",
+          "source": "https://www.gov.uk/government/consultations/improving-the-energy-performance-of-privately-rented-homes-2025-update/outcome/improving-the-energy-performance-of-privately-rented-homes-government-response-html",
+          "status": "subject_to_parliamentary_approval",
+          "text": "The UK Government has said that privately rented homes in England and Wales must reach EPC C from 1 October 2030, for all tenancies, with landlords' spending capped at £10,000 per property (GOV.UK, \"Improving the energy performance of privately rented homes: government response\", 21 January 2026). It is not yet law: it is subject to parliamentary approval, and the test is expected to use the reformed EPC metrics rather than today's band."
+        },
+        "valid_until": "2031-06-01"
+      },
+      "id": "epc.rental-minimum",
+      "provenance": {
+        "cached": false,
+        "data_as_of": "2021-06-01",
+        "licence": "OGL-UK-3.0",
+        "match_type": "UPRN_MATCH",
+        "retrieved_at": "[timestamp]",
+        "source_dataset": "Energy Performance of Buildings Register (domestic)",
+        "source_id": "EPC",
+        "source_url": "https://get-energy-performance-data.communities.gov.uk",
+        "stale": false
+      },
+      "severity": "AMBER",
+      "summary": "The certificate is band E on today's rating, below the EPC C that the UK Government plans to require of every private tenancy from 1 October 2030 (subject to parliamentary approval). A rented home at this band would need improving first; the plan caps landlords' spending at £10,000 per property.",
+      "title": "Private rental energy minimum"
     },
     {
       "category": "NEIGHBOURHOOD",
@@ -246,7 +324,9 @@ expression: stable(report)
         "band": "E",
         "certificate_number": "1111-1111-1111-1111-0009",
         "certificates_for_uprn": 1,
-        "registration_date": "2021-06-01"
+        "expired": false,
+        "registration_date": "2021-06-01",
+        "valid_until": "2031-06-01"
       },
       "id": "epc.certificate",
       "provenance": {
@@ -263,6 +343,36 @@ expression: stable(report)
       "severity": "INFO",
       "summary": "The latest Energy Performance Certificate registered for this property's UPRN is band E, registered on 1 June 2021.",
       "title": "Energy Performance Certificate"
+    },
+    {
+      "category": "RUNNING_COSTS",
+      "caveats": [],
+      "details": {
+        "certificate_number": "1111-1111-1111-1111-0009",
+        "dwelling_type": null,
+        "expired": false,
+        "glazing": null,
+        "main_heating": [],
+        "registration_date": "2021-06-01",
+        "roofs": [],
+        "total_floor_area_m2": null,
+        "valid_until": "2031-06-01"
+      },
+      "id": "epc.fabric",
+      "provenance": {
+        "cached": false,
+        "data_as_of": "2021-06-01",
+        "licence": "OGL-UK-3.0",
+        "match_type": "UPRN_MATCH",
+        "retrieved_at": "[timestamp]",
+        "source_dataset": "Energy Performance of Buildings Register (domestic)",
+        "source_id": "EPC",
+        "source_url": "https://get-energy-performance-data.communities.gov.uk",
+        "stale": false
+      },
+      "severity": "INFO",
+      "summary": "From the certificate: roof insulation not recorded; glazing not recorded; main heating fuel not recorded; floor area not recorded.",
+      "title": "Roof, glazing, heating and floor area"
     },
     {
       "category": "FLOOD_RISK",
@@ -405,10 +515,10 @@ expression: stable(report)
     "uprn": "900000000001"
   },
   "summary": {
-    "amber": 0,
+    "amber": 1,
     "clear": 4,
-    "info": 2,
-    "red": 1,
+    "info": 3,
+    "red": 2,
     "unavailable": 0
   }
 }
