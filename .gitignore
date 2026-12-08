@@ -20,3 +20,6 @@
 
 # Claude Code local settings
 .claude/settings.local.json
+
+# An interrupted `cargo xtask fixtures record`.
+fixtures/scenarios/*.recording/

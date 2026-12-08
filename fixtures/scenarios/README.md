@@ -22,12 +22,15 @@ cargo xtask fixtures list
 cargo xtask fixtures record <scenario>   # or --all
 ```
 
-This calls the live APIs, so run it by hand, never in CI. It deletes the
-scenario's directory, runs each postcode's report through the real pipeline
-with the transport in `record` mode, trims what was recorded, then replays it
-and fails if the replayed cards differ from the recorded ones (apart from
-fetch times and what trimming cuts). Then update the snapshots and review
-the diff:
+This calls the live APIs, so run it by hand, never in CI. It runs each
+postcode's report through the real pipeline with the transport in `record`
+mode, into `<scenario>.recording/`, pausing 20 s between postcodes for the
+police's rate limit. It refuses the recording, leaving the scenario as it
+was, if any upstream answered 429 or 5xx, or any card is `UNAVAILABLE` (other
+than out of jurisdiction) or the report partial. Otherwise it trims what was
+recorded, replays it, fails if the replayed cards differ from the recorded
+ones (apart from fetch times and what trimming cuts), and only then replaces
+the scenario's directory. Then update the snapshots and review the diff:
 
 ```bash
 INSTA_UPDATE=always cargo test -p undercroft-api --test scenarios
@@ -35,7 +38,8 @@ git diff crates/undercroft-api/tests/snapshots
 ```
 
 Upstreams are slow at times (an EA warnings list has taken 27 s on a cold
-cache, past its 3 s timeout). If a card comes out `TIMEOUT`, record again.
+cache, past its 3 s timeout). Each postcode is asked twice, which catches
+some of these misses; if a recording is refused, record again a minute later.
 
 ## Trimming
 
