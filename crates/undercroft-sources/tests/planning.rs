@@ -397,6 +397,13 @@ async fn a_failure_is_not_cached() {
         .await;
     let first = engine.report(bath()).await;
     assert_eq!(first.cards[0].severity(), Severity::Unavailable);
+    // The report fails at the first failed query; the other two queries'
+    // flights carry on without it. Let them land, so the next report starts
+    // its own instead of joining theirs.
+    while server.received_requests().await.unwrap().len() < 3 {
+        tokio::task::yield_now().await;
+    }
+    tokio::time::sleep(Duration::from_millis(50)).await;
     drop(failing);
 
     Mock::given(method("GET"))

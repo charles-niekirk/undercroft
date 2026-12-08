@@ -346,6 +346,7 @@ impl From<CacheError<Self>> for SourceError {
         match err {
             CacheError::Fetch(err) => (*err).clone(),
             CacheError::Panicked(message) => Self::Panicked(message),
+            CacheError::TimedOut => Self::from(UpstreamError::Timeout),
         }
     }
 }

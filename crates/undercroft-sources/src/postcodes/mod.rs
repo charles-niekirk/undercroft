@@ -250,6 +250,7 @@ impl Geocoder {
                     Miss::Upstream(error) => GeocodeError::from_upstream(Arc::clone(error)),
                 },
                 CacheError::Panicked(message) => GeocodeError::Panicked(message),
+                CacheError::TimedOut => GeocodeError::Timeout,
             })?;
         let record: Record = cached.value;
 
