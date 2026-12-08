@@ -364,7 +364,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
     postcode-only (`OUTSIDE_GREAT_BRITAIN`).
   - Contract scenario 4 (EPC opt-out or missing UPRN): a clean fallback, with the EPC
     card `UNAVAILABLE` / `NO_PROPERTY_MATCH` and every other worker unaffected.
-- [ ] **3.4 Energy and fabric catches** ∥ — `feat/3.4-epc-catches`
+- [x] **3.4 Energy and fabric catches** ∥ — `feat/3.4-epc-catches`
   - Depends on: 3.3
   - Model: **Sonnet 5.5** (rules on a known model)
   - RUNNING_COSTS cards:

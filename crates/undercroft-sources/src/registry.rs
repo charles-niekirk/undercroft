@@ -105,9 +105,12 @@ pub fn register(
 
     // 3.3 EPC certificates, on the deployment's one EPC client (which the
     // address picker shares through `Epc::new(config)`)
-    let builder = builder.source(crate::epc::EpcCertificates::new(crate::epc::Epc::new(
-        config,
-    )?));
+    let epc_certificates = crate::epc::EpcCertificates::new(crate::epc::Epc::new(config)?);
+    let epc_certificates = match config.overrides.epc_today {
+        Some(today) => epc_certificates.with_today(today),
+        None => epc_certificates,
+    };
+    let builder = builder.source(epc_certificates);
 
     Ok(builder)
 }

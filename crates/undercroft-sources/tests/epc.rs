@@ -998,6 +998,25 @@ const FICTIONAL_UPRNS: &[u64] = &[
     // `epc-fallback`'s UPRN with no certificate (xtask `EPC_FALLBACK_UPRN`).
     999_000_000_001,
 ];
+/// The register's stock wording for a certificate's fabric and heating, which
+/// the catches read. Free text the assessor's software composes, so it should
+/// never name a place: a fixture whose description is not one of these has
+/// text in it that was not checked.
+const STOCK_DESCRIPTIONS: &[&str] = &[
+    "(another dwelling above)",
+    "Boiler and radiators, mains gas",
+    "Flat, limited insulation",
+    "From main system",
+    "Fully double glazed",
+    "Pitched, 100 mm loft insulation",
+    "Solid brick, as built, no insulation (assumed)",
+    "Solid, no insulation (assumed)",
+];
+const STOCK_DWELLING_TYPES: &[&str] = &[
+    "Ground-floor flat",
+    "Mid-floor flat",
+    "Top-floor maisonette",
+];
 const FICTIONAL_NUMBER_PREFIXES: &[&str] = &["1111-1111-1111-1111-", "2222-2222-2222-2222-"];
 
 /// The recorded fixtures (`fixtures/epc/` and every
@@ -1064,7 +1083,17 @@ fn the_fixtures_hold_no_token_and_only_fictional_identifying_values() {
                 "postcode" => Some(FICTIONAL_POSTCODES),
                 "council" => Some(FICTIONAL_COUNCILS),
                 "constituency" => Some(FICTIONAL_CONSTITUENCIES),
+                // The free text the catches (3.4) read.
+                "description" => Some(STOCK_DESCRIPTIONS),
+                "dwelling_type" => Some(STOCK_DWELLING_TYPES),
                 _ => None,
+            };
+            // The register sends some free text as `{ "value": ..., "language": ... }`.
+            let value = match value {
+                Value::Object(object) if matches!(name, "description" | "dwelling_type") => {
+                    object.get("value").unwrap_or(value)
+                }
+                other => other,
             };
             match (allowed, value) {
                 (_, Value::Null) | (None, _) => {}

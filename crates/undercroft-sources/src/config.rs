@@ -49,6 +49,9 @@ pub struct Overrides {
     /// The EPC register's API. [`Epc::new`](crate::epc::Epc::new) reads it,
     /// so the report source and the address picker share the mocked client.
     pub epc_url: Option<Url>,
+    /// The date the EPC certificate's age is judged against, in place of the
+    /// day of the report, so that a test's fixtures do not age out.
+    pub epc_today: Option<time::Date>,
 }
 
 /// A setting could not be read.

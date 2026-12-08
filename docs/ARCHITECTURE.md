@@ -139,8 +139,8 @@ may place elsewhere, so a 422 would refuse reports the user can still use. The n
 appears only when a UPRN was asked for. Scotland gets building precision like
 England and Wales (both datasets cover GB); only its EPC lookups are missing.
 
-The EPC certificate card (`epc.certificate`) needs a UPRN, so a report without one
-carries it as `UNAVAILABLE` / `NO_PROPERTY_MATCH`, as does a UPRN with no certificate
+The EPC cards (`epc.certificate` and the energy and fabric catches drawn from the same
+certificate) need a UPRN, so a report without one carries `epc.certificate` as `UNAVAILABLE` / `NO_PROPERTY_MATCH`, as does a UPRN with no certificate
 (contract scenario 4). When a UPRN was asked for but not used, its summary says why,
 in step with the `precision_note`, instead of asking the user to choose an address.
 

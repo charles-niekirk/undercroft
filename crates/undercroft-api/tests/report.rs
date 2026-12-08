@@ -182,6 +182,9 @@ fn reports_with(server: &MockServer, setup: Setup) -> Reports {
             // A cold report in milliseconds, not the 4 s the real pace takes.
             police_rate_limit: Some(RateLimit::per_second(1_000)),
             epc_url: Some(base),
+            // Certificates are judged against this day, so the fixtures'
+            // ages (and the snapshots) do not change as time passes.
+            epc_today: Some(time::macros::date!(2026 - 12 - 08)),
         },
         epc_token: Some(EpcToken::new("test-token").unwrap()),
         ..SourcesConfig::default()
@@ -661,6 +664,22 @@ async fn serve_certificate(server: &MockServer) {
         })))
         .mount(server)
         .await;
+    // Its full record, for the energy and fabric catches.
+    Mock::given(method("GET"))
+        .and(path("/api/certificate"))
+        .and(query_param(
+            "certificate_number",
+            "1111-1111-1111-1111-0009",
+        ))
+        .respond_with(json_body(&json!({ "data": {
+            "uprn": BUILDING, "uprn_source": "Energy Assessor",
+            "address_line_1": "1 Example Street", "postcode": "BA1 1LN",
+            "current_energy_efficiency_band": "E",
+            "registration_date": "2021-06-01",
+            "walls": [{ "description": "Solid brick, as built, no insulation (assumed)" }],
+        }})))
+        .mount(server)
+        .await;
 }
 
 async fn bath_with_uprns(server: &MockServer, pool: &PgPool) -> Reports {
@@ -737,6 +756,12 @@ async fn a_uprn_in_the_postcode_puts_every_source_at_the_building(pool: PgPool) 
     assert_eq!(epc["severity"], "INFO", "{epc:#}");
     assert_eq!(epc["details"]["band"], "E");
     assert!(!epc.to_string().contains("Example Street"), "{epc:#}");
+    // Band E with uninsulated solid walls is a catch, at the building.
+    let walls = card(&report, "epc.solid-walls");
+    assert_eq!(walls["severity"], "RED", "{walls:#}");
+    assert_eq!(walls["provenance"]["match_type"], "UPRN_MATCH");
+    assert_eq!(card(&report, "epc.rental-minimum")["severity"], "AMBER");
+    assert!(!report.to_string().contains("Example Street"), "{report:#}");
     let attributions = report["attributions"].to_string();
     for owed in [
         "Contains OS data",
@@ -864,7 +889,8 @@ async fn a_picker_on_a_cold_postcode_leaves_the_register_to_reports(pool: PgPool
     let requests = server.received_requests().await.unwrap();
     let read = requests
         .iter()
-        .filter(|r| r.url.path() == "/api/certificate")
+        // The picker's reads, not the report's own (1111-…).
+        .filter(|r| r.url.path() == "/api/certificate" && r.url.query().is_some_and(|q| q.contains("2222")))
         .count();
     let budget = undercroft_sources::epc::PICKER_BUDGET.burst().get() as usize;
     assert!((budget..=budget + 2).contains(&read), "{read}");
