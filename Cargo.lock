@@ -3663,6 +3663,8 @@ dependencies = [
  "geo",
  "serde_json",
  "tokio",
+ "tracing",
+ "tracing-subscriber",
  "undercroft-cache",
  "undercroft-core",
  "undercroft-engine",

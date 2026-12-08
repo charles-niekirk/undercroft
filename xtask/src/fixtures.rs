@@ -13,18 +13,15 @@
 use std::{
     fs,
     path::{Path, PathBuf},
-    time::Duration,
 };
 
 use anyhow::{Context as _, bail, ensure};
 use serde_json::Value;
-use undercroft_cache::Cache;
-use undercroft_core::{CatchCard, ReportQuery};
-use undercroft_engine::Engine;
-use undercroft_sources::{SourcesConfig, postcodes::Geocoder, register};
-use undercroft_upstream::{FixtureMode, Instant, UpstreamConfig};
+use undercroft_core::CatchCard;
+use undercroft_sources::SourcesConfig;
+use undercroft_upstream::{FixtureMode, UpstreamConfig};
 
-use crate::trim;
+use crate::{pipeline::Pipeline, trim};
 
 /// A contract scenario: what it covers, and the postcodes recorded for it.
 pub struct Scenario {
@@ -53,10 +50,6 @@ pub const SCENARIOS: &[Scenario] = &[
         postcodes: &["GL20 5SL"],
     },
 ];
-
-/// Long enough for a cold report at the police's pace (13 requests at 3 a
-/// second) with dense months' slow answers; recording is never in a hurry.
-const RECORD_DEADLINE: Duration = Duration::from_secs(60);
 
 pub fn list() {
     for scenario in SCENARIOS {
@@ -131,13 +124,7 @@ async fn run(
         },
         ..SourcesConfig::default()
     };
-    let cache = Cache::builder().build();
-    let engine = register(
-        Engine::builder(cache.clone()).deadline(RECORD_DEADLINE),
-        &config,
-    )?
-    .build()?;
-    let geocoder = Geocoder::new(cache.clone(), &config)?;
+    let pipeline = Pipeline::new(&config)?;
 
     // Fetches that outlive a report still land, and are recorded. A second
     // report is then assembled from the cache, so recording only ends once
@@ -145,22 +132,13 @@ async fn run(
     let passes = if mode == FixtureMode::Record { 2 } else { 1 };
     let mut reports = Vec::new();
     for postcode in scenario.postcodes {
-        let query = ReportQuery {
-            postcode: postcode
-                .parse()
-                .with_context(|| format!("postcode {postcode}"))?,
-            uprn: None,
-        };
         let mut cards = Vec::new();
         for _ in 0..passes {
-            let deadline = Instant::now() + RECORD_DEADLINE;
-            let ctx = geocoder
-                .geocode(query.clone(), deadline)
-                .await
+            let report = pipeline
+                .report(postcode)
+                .await?
                 .with_context(|| format!("geocoding {postcode}"))?;
-            let run = engine.run_until(ctx, deadline).await;
-            cache.drain(RECORD_DEADLINE).await;
-            cards = run.report.cards;
+            cards = report.cards;
         }
         reports.push(cards);
     }
@@ -168,7 +146,7 @@ async fn run(
 }
 
 /// `id SEVERITY [REASON]`.
-fn describe(card: &CatchCard) -> String {
+pub fn describe(card: &CatchCard) -> String {
     let json = serde_json::to_value(card).unwrap_or_default();
     let text = |field: &str| json[field].as_str().unwrap_or_default().to_owned();
     let mut line = format!("{} {}", text("id"), text("severity"));

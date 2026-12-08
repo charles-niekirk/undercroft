@@ -3,10 +3,13 @@
 //! - `fixtures record <scenario>|--all`: records a contract scenario's
 //!   upstream responses into `fixtures/scenarios/<scenario>/` (roadmap 2.7).
 //! - `fixtures list`: the scenarios and their postcodes.
+//! - `smoke`: the nightly live check that upstream responses still decode.
 //!
 //! `openapi` arrives in roadmap PR 5.4.
 
 mod fixtures;
+mod pipeline;
+mod smoke;
 mod trim;
 
 use std::process::ExitCode;
@@ -18,8 +21,10 @@ Tasks:
   fixtures record <scenario>   Record a scenario's fixtures from the live APIs
   fixtures record --all        Record every scenario
   fixtures list                List the scenarios and their postcodes
+  smoke                        Check that the live upstreams' responses decode
 
-Recording calls the real upstreams. Run it by hand, never in CI.";
+Both `fixtures record` and `smoke` call the real upstreams. Record by hand,
+never in CI; `smoke` runs nightly in the live-smoke workflow.";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -35,6 +40,11 @@ fn main() -> ExitCode {
         }
         ["fixtures", "record", "--all"] => fixtures::record_all(),
         ["fixtures", "record", name] => fixtures::record(name),
+        ["smoke"] => match smoke::run() {
+            Ok(true) => Ok(()),
+            Ok(false) => return ExitCode::FAILURE,
+            Err(err) => Err(err),
+        },
         _ => {
             eprintln!("unknown task `{}`\n\n{USAGE}", args.join(" "));
             return ExitCode::FAILURE;
