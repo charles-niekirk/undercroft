@@ -335,7 +335,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
   - Lookups: `uprn_point(uprn)` and `postcode_uprns(postcode)`.
   - Tests run on a 1,000-row sample committed under `fixtures/ingest/`.
   - Disk and RAM needs are documented in the README.
-- [ ] **3.2 EPC client** ∥ 🔑 — `feat/3.2-epc`
+- [x] **3.2 EPC client** ∥ 🔑 — `feat/3.2-epc`
   - Depends on: 2.6
   - Model: **Sonnet 5.5** (a typed client against a documented API)
   - Bearer token from `UNDERCROFT_EPC_TOKEN`; if it is missing the source is

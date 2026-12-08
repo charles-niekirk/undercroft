@@ -1,0 +1,86 @@
+{
+ "key": "GET https://api.get-energy-performance-data.communities.gov.uk/api/certificate?certificate_number=1111-1111-1111-1111-0001",
+ "recorded_at": "2026-12-08T16:01:26Z",
+ "request": {
+  "method": "GET",
+  "url": "https://api.get-energy-performance-data.communities.gov.uk/api/certificate?certificate_number=1111-1111-1111-1111-0001",
+  "headers": {
+   "authorization": "REDACTED"
+  }
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json"
+  },
+  "body": {
+   "json": {
+    "data": {
+     "uprn": 10000000001,
+     "uprn_source": "Address Matched",
+     "post_town": "EXAMPLETON",
+     "postcode": "ZZ1 1ZZ",
+     "current_energy_efficiency_band": "D",
+     "potential_energy_efficiency_band": "C",
+     "energy_rating_current": 61,
+     "energy_rating_potential": 79,
+     "total_floor_area": 27.5,
+     "registration_date": "2026-05-04",
+     "assessment_type": "RdSAP",
+     "schema_type": "RdSAP-Schema-21.0.1",
+     "country_code": "ENG",
+     "dwelling_type": "Ground-floor flat",
+     "walls": [
+      {
+       "description": "Solid brick, as built, no insulation (assumed)",
+       "energy_efficiency_rating": 2,
+       "environmental_efficiency_rating": 2
+      }
+     ],
+     "roofs": [
+      {
+       "description": "Pitched, 100 mm loft insulation",
+       "energy_efficiency_rating": 0,
+       "environmental_efficiency_rating": 0
+      }
+     ],
+     "floors": [
+      {
+       "description": "Solid, no insulation (assumed)",
+       "energy_efficiency_rating": 0,
+       "environmental_efficiency_rating": 0
+      }
+     ],
+     "window": {
+      "description": "Fully double glazed",
+      "energy_efficiency_rating": 1,
+      "environmental_efficiency_rating": 1
+     },
+     "main_heating": [
+      {
+       "description": "Boiler and radiators, mains gas",
+       "energy_efficiency_rating": 4,
+       "environmental_efficiency_rating": 5
+      }
+     ],
+     "hot_water": {
+      "description": "From main system",
+      "energy_efficiency_rating": 1,
+      "environmental_efficiency_rating": 5
+     },
+     "status": "entered",
+     "built_form": 4,
+     "heating_cost_current": {
+      "value": 431,
+      "currency": "GBP"
+     },
+     "sap_heating": {
+      "water_heating_code": 901
+     },
+     "address_line_1": "Flat 3",
+     "address_line_2": "8 Example Street"
+    }
+   }
+  }
+ }
+}

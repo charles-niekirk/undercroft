@@ -18,6 +18,7 @@ mod config;
 mod registry;
 
 pub use config::{ConfigError, Overrides, POSTCODES_URL_ENV, SourcesConfig};
+pub use epc::TOKEN_ENV as EPC_TOKEN_ENV;
 pub use registry::{SourcesError, register};
 
 // Source modules, in roadmap order. Add yours under its marker.
@@ -36,3 +37,6 @@ pub mod flood_risk;
 
 // 2.5 crime
 pub mod crime;
+
+// 3.2 EPC client: a client for 3.3 and 3.4 to build on, not a fan-out source
+pub mod epc;

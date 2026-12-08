@@ -1,0 +1,24 @@
+{
+ "key": "GET https://api.get-energy-performance-data.communities.gov.uk/api/certificate?certificate_number=1111-1111-1111-1111-9999",
+ "recorded_at": "2026-12-08T16:01:26Z",
+ "request": {
+  "method": "GET",
+  "url": "https://api.get-energy-performance-data.communities.gov.uk/api/certificate?certificate_number=1111-1111-1111-1111-9999",
+  "headers": {
+   "authorization": "REDACTED"
+  }
+ },
+ "response": {
+  "status": 404,
+  "headers": {
+   "content-type": "application/json"
+  },
+  "body": {
+   "json": {
+    "data": {
+     "error": "Certificate not found"
+    }
+   }
+  }
+ }
+}

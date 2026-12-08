@@ -2,11 +2,13 @@
 
 use undercroft_upstream::{InvalidFixtureMode, RateLimit, UpstreamConfig, Url};
 
+use crate::epc::{self, EpcToken, SharedEpc};
+
 /// Environment variable naming a self-hosted postcodes.io.
 pub const POSTCODES_URL_ENV: &str = "UNDERCROFT_POSTCODES_URL";
 
 /// Settings shared by the source modules. Later PRs add the keys and URLs
-/// that individual sources read (`UNDERCROFT_EPC_TOKEN` and so on).
+/// that individual sources read (`UNDERCROFT_OFCOM_KEY` and so on).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SourcesConfig {
     /// Live, record or replay transport for every upstream client.
@@ -14,6 +16,12 @@ pub struct SourcesConfig {
     /// Base URL of a self-hosted postcodes.io. `None` uses
     /// `https://api.postcodes.io`.
     pub postcodes_url: Option<Url>,
+    /// The EPC register's bearer token. `None` leaves the EPC client
+    /// `NOT_CONFIGURED`; it does not stop startup.
+    pub epc_token: Option<EpcToken>,
+    /// Where `Epc::new` keeps the deployment's one EPC client, so that its
+    /// rate limit is shared. Leave it at its default.
+    pub epc_instance: SharedEpc,
     /// Where each source's upstream is, in place of the real one. Not read
     /// from the environment: for tests that run every registered source
     /// against a mock server.
@@ -50,12 +58,16 @@ pub enum ConfigError {
 }
 
 impl SourcesConfig {
-    /// Reads `UNDERCROFT_FIXTURES` and `UNDERCROFT_POSTCODES_URL`. Unset or
-    /// empty means the default.
+    /// Reads `UNDERCROFT_FIXTURES`, `UNDERCROFT_POSTCODES_URL` and
+    /// `UNDERCROFT_EPC_TOKEN`. Unset or empty means the default (no token, for
+    /// the last). A token that cannot be sent in a header is an error, which
+    /// does not repeat it.
     pub fn from_env() -> Result<Self, ConfigError> {
         Ok(Self {
             upstream: UpstreamConfig::from_env()?,
             postcodes_url: postcodes_url(std::env::var(POSTCODES_URL_ENV).ok().as_deref())?,
+            epc_token: epc_token(std::env::var(epc::TOKEN_ENV).ok().as_deref())?,
+            epc_instance: SharedEpc::default(),
             overrides: Overrides::default(),
         })
     }
@@ -81,9 +93,39 @@ fn postcodes_url(value: Option<&str>) -> Result<Option<Url>, ConfigError> {
     Ok(Some(url))
 }
 
+fn epc_token(value: Option<&str>) -> Result<Option<EpcToken>, ConfigError> {
+    let Some(value) = value.map(str::trim).filter(|v| !v.is_empty()) else {
+        return Ok(None);
+    };
+    // The error carries no part of the value.
+    EpcToken::new(value)
+        .map(Some)
+        .map_err(|e| ConfigError::Invalid {
+            name: epc::TOKEN_ENV,
+            reason: e.to_string(),
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_epc_token_is_optional_and_never_echoed() {
+        assert_eq!(epc_token(None), Ok(None));
+        assert_eq!(epc_token(Some("  ")), Ok(None));
+        assert!(epc_token(Some(" abc.def-123 ")).unwrap().is_some());
+
+        let err = epc_token(Some("not a token")).unwrap_err();
+        assert!(matches!(err, ConfigError::Invalid { .. }));
+        assert!(!err.to_string().contains("not a token"), "{err}");
+        // A config holding one is safe to log.
+        let config = SourcesConfig {
+            epc_token: epc_token(Some("s3cr3t")).unwrap(),
+            ..SourcesConfig::default()
+        };
+        assert!(!format!("{config:?}").contains("s3cr3t"));
+    }
 
     #[test]
     fn unset_or_blank_is_the_public_instance() {
