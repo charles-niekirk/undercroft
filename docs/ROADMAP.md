@@ -235,7 +235,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
     property will flood" caveat.
   - 30-day TTL. Tolerate schema drift: unknown fields are ignored, and a missing key
     field becomes `UPSTREAM_ERROR`, not a panic.
-- [ ] **2.5 Crime** ∥ — `feat/2.5-crime`
+- [x] **2.5 Crime** ∥ — `feat/2.5-crime`
   - Depends on: 2.1, 1.6, 1.4
   - Model: **Sonnet 5.5** (monthly fan-out on existing rate limit and cache)
   - data.police.uk, covering England, Wales and NI (Scotland is `OUT_OF_JURISDICTION`):
