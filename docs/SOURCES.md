@@ -415,17 +415,37 @@ Data Services Platform, under
 - **API:** `https://api.get-energy-performance-data.communities.gov.uk`, GET only.
   - Header: `Authorization: Bearer <token>`. The token comes from your account page
     after signing in with GOV.UK One Login. An unauthenticated call returns 403.
-  - `GET /api/domestic/search`:
-    - Parameters: `postcode`, `uprn` (12-digit, zero-padded), `address`,
-      `council[]`, `constituency[]`, `efficiency_rating[]`, `date_start`, `date_end`,
-      `current_page`, page size 1–5000.
-    - Returns a **summary** only: `certificateNumber`, address lines, `postcode`,
-      `currentEnergyEfficiencyBand`, `registrationDate`, `uprn`, `schemaType`.
-    - **No coordinates.**
-  - `GET /api/certificate?certificate_number=` returns the full certificate (fabric,
-    heating, floor area and so on).
+  - `GET /api/domestic/search` (verified live, December 2026):
+    - Parameters: `postcode` (any case or spacing), `uprn` (zero-padded to 12
+      digits; unpadded works too), `address`, `council[]`, `constituency[]`,
+      `efficiency_rating[]`, `date_start`, `date_end`, `current_page` (from 1),
+      `page_size` (1–5000, default 5000). Both `postcode` and `uprn` given: the
+      UPRN wins.
+    - Returns `{ "data": [...], "pagination": { totalRecords, currentPage,
+      totalPages, nextPage, prevPage, pageSize } }`. Each entry is a **summary**:
+      `certificateNumber`, `addressLine1`–`addressLine4` (often null), `postTown`,
+      `postcode`, `council`, `constituency`, `currentEnergyEfficiencyBand`,
+      `registrationDate`, `uprn`, `schemaType`.
+    - **No coordinates**, and **no `uprn_source`** (only the full certificate says
+      where a UPRN came from).
+    - `uprn` is a JSON number, or **null** (about 1 in 12 certificates).
+    - **Every certificate ever lodged is listed**, not the latest per property (one
+      UPRN had four, 2010 to 2026), so pick the latest by `registrationDate`.
+    - The same UPRN can appear under different addresses ("Flat 1, 6 X Street" and
+      "Flat 1, 8A X Street"): the address-matching problem below, seen in the wild.
+    - Errors use `{ "data": { "error": "..." } }`:
+      - **404 "No certificates could be found for that query"** for a valid postcode
+        or UPRN with none. This is "no certificates", not a failure.
+      - 400 for a malformed postcode or UPRN, a `page_size` over 5000, or a
+        `current_page` past the last (even page 2 of 1).
+      - **403, with a plain-text body** ("Access denied. Bad authentication
+        header."), for a missing or wrong token. It comes from CloudFront, not the
+        API.
   - Also `/non-domestic`, `/display`, delta feeds, and bulk full-load files.
 - **Rate limit:** 6,000 requests per 5 minutes per IP and token; 429 when exceeded.
+  The responses carry **no rate-limit or `Retry-After` headers** (checked on 200s
+  and 4xxs; a 429 was not provoked), so the client paces itself: 5,000 per 5
+  minutes, bursts of 50. Responses are `cache-control: no-store`.
 - **Data gotchas:**
   - **`LMK_KEY` was replaced by `certificateNumber` in March 2026**, and old keys
     can't be mapped to the new ones.
@@ -449,6 +469,9 @@ Data Services Platform, under
   - The data counts as **personal data under UK GDPR**, which makes us a data
     controller. Keep retention to the cache TTL.
   - Details: https://get-energy-performance-data.communities.gov.uk/guidance/licensing-restrictions
+  - In the code, `undercroft_sources::epc::Address` holds the address and postcode
+    and nothing else does: it cannot be serialised or displayed, and its `Debug`
+    hides it. The fixtures under `fixtures/epc/` use made-up addresses.
 - **Coverage:** England and Wales. **Scotland has its own register, whose terms forbid
   automated scraping. Never scrape it.** NI has its own register too and is not
   supported.
