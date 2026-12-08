@@ -70,6 +70,8 @@
 
 mod classify;
 mod client;
+#[allow(dead_code, reason = "read by the classifier in the next commit")]
+mod fabric;
 mod model;
 mod token;
 
