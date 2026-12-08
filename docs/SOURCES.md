@@ -565,6 +565,13 @@ Loaded by `undercroft ingest os-open-uprn` and `undercroft ingest onsud` (PR 3.1
     "understanding energy efficiency in the sale and rental markets". PR 5.6
     (privacy and licences) should revisit this. If it does not hold, the picker can
     list ONSUD's UPRNs alone.
+  - **Decision (owner, 2026-12-08, PR 3.6):** the price paid source uses the EPC
+    address to match HM Land Registry sale history to the chosen property. That is
+    **outside** the licence's energy-efficiency purposes; the owner accepts the
+    risk for this use. The address is only compared, never shown, logged or kept
+    under price paid (it is read through EPC's own cache entry, so EPC's retention
+    applies). PR 5.6 should revisit this too. If it is withdrawn, price paid falls
+    back to the postcode's sales (`Property::Unknown`) with a one-line change.
   - In the code, `undercroft_sources::epc::Address` holds the address and postcode
     and nothing else does: it cannot be serialised or displayed, and its `Debug`
     hides it. The fixtures under `fixtures/epc/` keep the API's structure with fictional
@@ -693,6 +700,16 @@ Loaded by `undercroft ingest os-open-uprn` and `undercroft ingest onsud` (PR 3.1
   gets a UPRN only where AddressBase links to it. So Undercroft (3.6) matches the
   chosen property on PAON/SAON against its EPC address; using the look-up table
   would need a bulk ingest.
+- **Matching on the EPC address:** using the EPC register's address to match
+  sales is outside the EPC licence's energy-efficiency purposes. The owner
+  accepted that risk for this use on 2026-12-08 (see the EPC licence notes). The
+  match is strict and falls back to the postcode's sales when it is not sure; see
+  "Price paid matching" in `docs/ARCHITECTURE.md`.
+- **Category B:** a portfolio or bulk transfer can record the whole portfolio's
+  price against each property, so Undercroft never raises a quick-resale `AMBER`
+  on a pair that includes a category B sale (it is `INFO`, with a caveat).
+- **Freshness:** the SPARQL answer does not say which monthly release it is, so
+  cards carry the postcode's latest recorded sale as `data_as_of`.
 - **Coverage:** England and Wales. Published on the 20th working day of each month.
   Category A from January 1995, category B from October 2013. It leaves out
   Right to Buy sales at a discount, transfers not for value, and leases of 7

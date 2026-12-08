@@ -178,12 +178,24 @@ which the EPC licence asks to accompany shared address data. The response is
 Price Paid Data has no UPRN, so at building precision the price paid source
 (PR 3.6, `undercroft-sources/src/price_paid/`) reads the address on the EPC
 registered for the UPRN (through EPC's own cache entry, never shown) and matches
-the postcode's sales on SAON and PAON. The rule is strict: every word of the
-sale's flat and house number or name must be in the address, in order and whole
-(`2` is not `2A` or `12`), and nothing else in the address (another number, a
-flat, a building name) may be missing from the sale's. When no sale matches,
-sales at two addresses match, or the address is unknown, the card shows the
-postcode's sales and says why. Only the property's own sales raise its catches.
+the postcode's sales on SAON, PAON and street. Using the EPC address this way is
+outside the EPC licence's energy-efficiency purposes, by the owner's decision of
+2026-12-08 (see `docs/SOURCES.md`). The rule is strict:
+
+1. Every word of the sale's flat and house number or name is in the address, in
+   order and whole (`2` is not `2A` or `12`).
+2. When the sale has a street, its words are in the rest of the address whole,
+   in order and together (`HIGH STREET` is not in "High Wycombe", and "Park
+   Road" is not `PARK ROAD EAST`).
+3. Nothing else in the address (another number, a flat, a building name) is
+   missing from the sale's locality, town, district or county.
+
+`FLAT` and `APARTMENT` are dropped from the SAON and PAON but still mark a flat,
+so "The Flat, 2 Mill Street" never matches the house at 2 Mill Street. When no
+sale matches, sales at two addresses match, or the address is unknown, the card
+shows the postcode's sales and says why. Only the property's own sales raise its
+catches, and their caveat says sales under another form of the address may be
+missing.
 
 ### Coordinates
 
