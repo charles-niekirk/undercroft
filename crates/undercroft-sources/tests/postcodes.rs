@@ -519,6 +519,55 @@ async fn an_expired_record_is_served_stale_when_the_refetch_gets_a_5xx() {
 }
 
 #[tokio::test]
+async fn a_slow_lookup_gives_way_to_a_stale_record_early() {
+    let server = MockServer::start().await;
+    Mock::given(path("/postcodes/BA11LN"))
+        .respond_with(json(BATH, 200))
+        .up_to_n_times(1)
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    Mock::given(path("/postcodes/BA11LN"))
+        .respond_with(json(BATH, 200).set_delay(Duration::from_secs(30)))
+        .with_priority(2)
+        .mount(&server)
+        .await;
+    let geocoder = against(&server, "")
+        .with_ttl(Duration::ZERO)
+        .with_stale_after(Duration::from_millis(300));
+    let live = geocode(&geocoder, "BA1 1LN").await.unwrap();
+
+    // The report has 5 s, but the lookup hangs: the stale record answers
+    // after 300 ms, leaving the rest of the time to the sources.
+    let started = StdInstant::now();
+    let stale = geocode(&geocoder, "BA1 1LN").await.unwrap();
+
+    let took = started.elapsed();
+    assert!(took >= Duration::from_millis(300), "{took:?}");
+    assert!(took < Duration::from_secs(2), "{took:?}");
+    assert_eq!(stale.geocode.unwrap().freshness, Freshness::Stale);
+    assert_eq!(place(stale), place(live));
+}
+
+#[tokio::test]
+async fn a_slow_lookup_with_nothing_stale_is_waited_on_until_the_deadline() {
+    let server = MockServer::start().await;
+    Mock::given(path("/postcodes/BA11LN"))
+        .respond_with(json(BATH, 200).set_delay(Duration::from_millis(800)))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let geocoder = against(&server, "").with_stale_after(Duration::from_millis(200));
+
+    let started = StdInstant::now();
+    let context = geocode(&geocoder, "BA1 1LN").await.unwrap();
+
+    assert!(started.elapsed() >= Duration::from_millis(800));
+    assert_eq!(context.geocode.unwrap().freshness, Freshness::Live);
+    // Still the one lookup: waiting longer joined it rather than asking again.
+}
+
+#[tokio::test]
 async fn a_429_is_an_upstream_error() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))

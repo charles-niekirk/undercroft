@@ -16,7 +16,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use time::OffsetDateTime;
-use undercroft_cache::{Cache, CacheError, Fetched};
+use undercroft_cache::{Cache, CacheError, Cached, Fetched};
 use undercroft_core::{OGL_V3, Postcode, ReportQuery, SourceId, SourceInfo};
 use undercroft_engine::{ReportContext, Retrieval, circuit, coverage};
 use undercroft_upstream::{Instant, UpstreamError};
@@ -35,6 +35,11 @@ pub const TTL: Duration = Duration::from_hours(30 * 24);
 /// every report asking for the postcode, and keeps going after a caller whose
 /// own deadline passes, so the record is cached for the next request.
 const LOOKUP_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// How long a report waits on a lookup before settling for a stale record,
+/// if the cache has one. The geocode shares the report's deadline with every
+/// source, so a slow postcodes.io must not use up the sources' time.
+pub const STALE_AFTER: Duration = Duration::from_secs(2);
 
 /// Why a postcode could not be geocoded.
 ///
@@ -172,6 +177,7 @@ pub struct Geocoder {
     cache: Cache,
     client: PostcodesClient,
     ttl: Duration,
+    stale_after: Duration,
 }
 
 impl Geocoder {
@@ -180,6 +186,7 @@ impl Geocoder {
             cache,
             client: PostcodesClient::new(&config.upstream, config.postcodes_url.as_ref())?,
             ttl: TTL,
+            stale_after: STALE_AFTER,
         })
     }
 
@@ -188,6 +195,14 @@ impl Geocoder {
     #[must_use]
     pub fn with_ttl(mut self, ttl: Duration) -> Self {
         self.ttl = ttl;
+        self
+    }
+
+    /// Waits `stale_after` instead of [`STALE_AFTER`] before settling for a
+    /// stale record.
+    #[must_use]
+    pub fn with_stale_after(mut self, stale_after: Duration) -> Self {
+        self.stale_after = stale_after;
         self
     }
 
@@ -209,13 +224,57 @@ impl Geocoder {
         }
     }
 
+    /// The cached record for `postcode`, or a lookup (shared with any other
+    /// report asking for it) waited on until `until`.
+    async fn lookup(
+        &self,
+        key: &str,
+        postcode: &Postcode,
+        until: Instant,
+    ) -> Result<Cached<Record>, CacheError<Miss>> {
+        let client = self.client.clone();
+        let postcode = postcode.clone();
+        self.cache
+            .get_or_fetch_until(
+                SourceId::PostcodesIo,
+                key,
+                self.ttl,
+                until,
+                move || async move {
+                    // The lookup is a cache flight that other reports may
+                    // join, so it has its own deadline, not this caller's.
+                    let upstream_deadline = Instant::now() + LOOKUP_TIMEOUT;
+                    // Not found and terminated are returned as fetch errors, so
+                    // they are never cached (a postcode introduced later must be
+                    // found). The catch: the cache serves a stale entry whenever
+                    // a fetch errs, so a postcode found earlier keeps geocoding
+                    // for up to the 7-day stale window after it is terminated.
+                    // Its location is still right, so that is acceptable for now.
+                    match client.lookup(&postcode, upstream_deadline).await? {
+                        Lookup::Found(record) => {
+                            // A record without a usable point is an error too, so
+                            // it is not cached for 30 days; a stale entry from
+                            // before still answers in its place.
+                            context::check(&postcode, &record).map_err(Miss::Unusable)?;
+                            Ok(Fetched::new(record))
+                        }
+                        Lookup::Terminated(terminated) => Err(Miss::Terminated(terminated)),
+                        Lookup::NotFound => Err(Miss::NotFound),
+                    }
+                },
+            )
+            .await
+    }
+
     /// The context for `query`: its postcode's centroid, country, district
     /// and LSOA, at `POSTCODE_CENTROID_ONLY` precision and with no UPRN. (A
     /// UPRN in the query stays in `query.uprn`; resolving it to a building is
     /// 3.3's job.)
     ///
-    /// Everything, waiting on a lookup another report started included, ends
-    /// by `deadline`; then a stale record is served if the cache has one. The
+    /// A lookup still running after [`STALE_AFTER`] gives way to a stale
+    /// record, if the cache has one, so the sources keep most of the report's
+    /// time. Without one it is waited on until `deadline`, which ends
+    /// everything (waiting on a lookup another report started included). The
     /// lookup itself carries on and caches what it finds for the next request.
     /// The context's [`geocode`](ReportContext::geocode) says how the record
     /// was retrieved.
@@ -232,38 +291,17 @@ impl Geocoder {
             });
         }
 
-        let client = self.client.clone();
-        let lookup_postcode = postcode.clone();
+        // Wait on the lookup until `stale_by`, then settle for a stale record
+        // if the cache has one, so a slow postcodes.io does not eat the
+        // sources' time. With nothing to fall back on, keep waiting on the
+        // same lookup until the deadline.
         let key = format!("postcode/{postcode}");
-        let fetch = self.cache.get_or_fetch_until(
-            SourceId::PostcodesIo,
-            &key,
-            self.ttl,
-            deadline,
-            move || async move {
-                // The lookup is a cache flight that other reports may
-                // join, so it has its own deadline, not this caller's.
-                let upstream_deadline = Instant::now() + LOOKUP_TIMEOUT;
-                // Not found and terminated are returned as fetch errors, so
-                // they are never cached (a postcode introduced later must be
-                // found). The catch: the cache serves a stale entry whenever
-                // a fetch errs, so a postcode found earlier keeps geocoding
-                // for up to the 7-day stale window after it is terminated.
-                // Its location is still right, so that is acceptable for now.
-                match client.lookup(&lookup_postcode, upstream_deadline).await? {
-                    Lookup::Found(record) => {
-                        // A record without a usable point is an error too, so
-                        // it is not cached for 30 days; a stale entry from
-                        // before still answers in its place.
-                        context::check(&lookup_postcode, &record).map_err(Miss::Unusable)?;
-                        Ok(Fetched::new(record))
-                    }
-                    Lookup::Terminated(terminated) => Err(Miss::Terminated(terminated)),
-                    Lookup::NotFound => Err(Miss::NotFound),
-                }
-            },
-        );
-        let cached = fetch.await.map_err(|error| match error {
+        let stale_by = deadline.min(Instant::now() + self.stale_after);
+        let mut looked_up = self.lookup(&key, &postcode, stale_by).await;
+        if matches!(looked_up, Err(CacheError::TimedOut)) && stale_by < deadline {
+            looked_up = self.lookup(&key, &postcode, deadline).await;
+        }
+        let cached = looked_up.map_err(|error| match error {
             CacheError::Fetch(miss) => match &*miss {
                 Miss::NotFound => GeocodeError::NotFound {
                     postcode: postcode.clone(),
