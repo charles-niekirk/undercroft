@@ -11,6 +11,7 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use serde::Serialize;
+use undercroft_sources::postcodes::GeocodeError;
 use utoipa::ToSchema;
 
 /// The media type of every error body.
@@ -46,9 +47,20 @@ pub enum ApiError {
     /// The postcode in the request is not a syntactically valid UK postcode.
     #[error("{0}")]
     InvalidPostcode(String),
-    /// The postcode is well formed but unknown or terminated.
+    /// The UPRN in the request is not a valid UPRN.
+    #[error("{0}")]
+    InvalidUprn(String),
+    /// The postcode is well formed but unknown, terminated, or has no location.
     #[error("{0}")]
     PostcodeNotFound(String),
+    /// The postcode is valid but outside the UK nations Undercroft covers
+    /// (the Channel Islands and the Isle of Man).
+    #[error("{0}")]
+    UnsupportedTerritory(String),
+    /// The postcode lookup service failed, so no report can be built. Details
+    /// stay in the logs.
+    #[error("the postcode lookup service is unavailable; try again shortly")]
+    GeocoderUnavailable,
     /// The request exceeded the server's time limit.
     #[error("the request took too long")]
     Timeout,
@@ -67,9 +79,11 @@ impl ApiError {
         match self {
             Self::RouteNotFound | Self::PostcodeNotFound(_) => StatusCode::NOT_FOUND,
             Self::MethodNotAllowed => StatusCode::METHOD_NOT_ALLOWED,
-            Self::InvalidPostcode(_) => StatusCode::UNPROCESSABLE_ENTITY,
+            Self::InvalidPostcode(_) | Self::InvalidUprn(_) | Self::UnsupportedTerritory(_) => {
+                StatusCode::UNPROCESSABLE_ENTITY
+            }
             Self::Timeout => StatusCode::GATEWAY_TIMEOUT,
-            Self::NotReady(_) => StatusCode::SERVICE_UNAVAILABLE,
+            Self::NotReady(_) | Self::GeocoderUnavailable => StatusCode::SERVICE_UNAVAILABLE,
             Self::Internal => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -80,7 +94,10 @@ impl ApiError {
             Self::RouteNotFound => "route-not-found",
             Self::MethodNotAllowed => "method-not-allowed",
             Self::InvalidPostcode(_) => "invalid-postcode",
+            Self::InvalidUprn(_) => "invalid-uprn",
             Self::PostcodeNotFound(_) => "postcode-not-found",
+            Self::UnsupportedTerritory(_) => "unsupported-territory",
+            Self::GeocoderUnavailable => "geocoder-unavailable",
             Self::Timeout => "timeout",
             Self::NotReady(_) => "not-ready",
             Self::Internal => "internal",
@@ -92,7 +109,10 @@ impl ApiError {
             Self::RouteNotFound => "Not found",
             Self::MethodNotAllowed => "Method not allowed",
             Self::InvalidPostcode(_) => "Invalid postcode",
+            Self::InvalidUprn(_) => "Invalid UPRN",
             Self::PostcodeNotFound(_) => "Postcode not found",
+            Self::UnsupportedTerritory(_) => "Unsupported territory",
+            Self::GeocoderUnavailable => "Postcode lookup unavailable",
             Self::Timeout => "Request timed out",
             Self::NotReady(_) => "Service not ready",
             Self::Internal => "Internal server error",
@@ -110,6 +130,24 @@ impl ApiError {
                 Self::Internal => None,
                 other => Some(other.to_string()),
             },
+        }
+    }
+}
+
+impl From<GeocodeError> for ApiError {
+    /// Each variant as its doc comment says. Lookup failures are logged here
+    /// and reach the client without their upstream details.
+    fn from(error: GeocodeError) -> Self {
+        match error {
+            GeocodeError::NotFound { .. }
+            | GeocodeError::Terminated { .. }
+            | GeocodeError::NoLocation { .. } => Self::PostcodeNotFound(error.to_string()),
+            GeocodeError::Unsupported { .. } => Self::UnsupportedTerritory(error.to_string()),
+            GeocodeError::Timeout => Self::Timeout,
+            GeocodeError::Upstream(_) | GeocodeError::Panicked(_) => {
+                tracing::error!(%error, "geocoding failed");
+                Self::GeocoderUnavailable
+            }
         }
     }
 }
@@ -161,5 +199,74 @@ mod tests {
         assert_eq!(ApiError::InvalidPostcode(String::new()).status(), 422);
         assert_eq!(ApiError::NotReady(String::new()).status(), 503);
         assert_eq!(ApiError::Timeout.status(), 504);
+    }
+
+    mod geocode_errors {
+        use std::sync::Arc;
+
+        use undercroft_sources::postcodes::{GeocodeError, Territory};
+        use undercroft_upstream::UpstreamError;
+
+        use super::super::ApiError;
+
+        fn problem(error: GeocodeError) -> (u16, String) {
+            let problem = ApiError::from(error).problem();
+            (problem.status, problem.type_uri)
+        }
+
+        #[test]
+        fn the_postcodes_fault_is_404_or_422() {
+            let postcode = || "BA1 1LN".parse().unwrap();
+            let not_found = (404, "urn:undercroft:problem:postcode-not-found".to_owned());
+
+            assert_eq!(
+                problem(GeocodeError::NotFound {
+                    postcode: postcode()
+                }),
+                not_found
+            );
+            assert_eq!(
+                problem(GeocodeError::NoLocation {
+                    postcode: postcode()
+                }),
+                not_found
+            );
+            assert_eq!(
+                problem(GeocodeError::Unsupported {
+                    postcode: "JE2 3AB".parse().unwrap(),
+                    territory: Territory::ChannelIslands,
+                }),
+                (
+                    422,
+                    "urn:undercroft:problem:unsupported-territory".to_owned()
+                )
+            );
+        }
+
+        #[test]
+        fn a_failed_lookup_is_503_or_504_without_upstream_detail() {
+            assert_eq!(
+                problem(GeocodeError::Timeout),
+                (504, "urn:undercroft:problem:timeout".to_owned())
+            );
+
+            let failed =
+                ApiError::from(GeocodeError::Upstream(Arc::new(UpstreamError::CircuitOpen)))
+                    .problem();
+            assert_eq!(failed.status, 503);
+            assert_eq!(
+                failed.type_uri,
+                "urn:undercroft:problem:geocoder-unavailable"
+            );
+            assert!(!failed.detail.unwrap().contains("circuit"));
+
+            assert_eq!(
+                problem(GeocodeError::Panicked("boom".into())),
+                (
+                    503,
+                    "urn:undercroft:problem:geocoder-unavailable".to_owned()
+                )
+            );
+        }
     }
 }

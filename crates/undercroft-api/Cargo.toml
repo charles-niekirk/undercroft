@@ -24,6 +24,7 @@ tower-http = { workspace = true, features = [
 tracing.workspace = true
 tracing-subscriber.workspace = true
 undercroft-core = { path = "../undercroft-core" }
+undercroft-sources = { path = "../undercroft-sources" }
 utoipa.workspace = true
 utoipa-axum.workspace = true
 utoipa-scalar.workspace = true
@@ -34,6 +35,7 @@ serde_json.workspace = true
 sqlx.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "rt-multi-thread", "sync"] }
 tower = { workspace = true, features = ["util"] }
+undercroft-upstream = { path = "../undercroft-upstream" }
 
 [lints]
 workspace = true

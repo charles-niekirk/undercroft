@@ -66,7 +66,7 @@ pub enum GeocodeError {
     /// The postcode is valid but in the Channel Islands or the Isle of Man,
     /// which Undercroft does not cover. It is not an invalid postcode.
     ///
-    /// Maps to 422 `unsupported-territory`, a problem type 2.6 adds.
+    /// Maps to 422 `unsupported-territory`.
     #[error(
         "the postcode {postcode} is in {territory}, which Undercroft does not support; \
          it covers England, Wales, Scotland and Northern Ireland"
@@ -77,13 +77,13 @@ pub enum GeocodeError {
     },
     /// The lookup did not finish before the deadline.
     ///
-    /// Maps to 504.
+    /// Maps to 504 `timeout`.
     #[error("the postcode lookup did not finish in time")]
     Timeout,
     /// postcodes.io failed (a 5xx, a 429, an open circuit breaker), was
     /// unreachable, or answered with something unusable.
     ///
-    /// Maps to 503 (`ApiError` has no 502).
+    /// Maps to 503 `geocoder-unavailable`.
     #[error("the postcode lookup service failed: {0}")]
     Upstream(Arc<UpstreamError>),
     /// The lookup panicked.
