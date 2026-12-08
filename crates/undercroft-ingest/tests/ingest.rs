@@ -89,11 +89,15 @@ async fn run(pool: &PgPool, name: &str, options: &Options) -> Result<Outcome, In
     .await
 }
 
+/// The files in the dataset's download directory, but its lock file.
 fn downloaded(data_dir: &Path, dataset: &str) -> Vec<PathBuf> {
     let Ok(entries) = std::fs::read_dir(data_dir.join(dataset)) else {
         return vec![];
     };
-    let mut files: Vec<PathBuf> = entries.map(|e| e.unwrap().path()).collect();
+    let mut files: Vec<PathBuf> = entries
+        .map(|e| e.unwrap().path())
+        .filter(|path| !path.ends_with(".ingest.lock"))
+        .collect();
     files.sort();
     files
 }
@@ -287,4 +291,80 @@ async fn a_body_larger_than_listed_is_abandoned(pool: PgPool) {
     );
     // Nothing is left behind, not even the partial file.
     assert_eq!(downloaded(&data_dir, "onsud"), Vec::<PathBuf>::new());
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_successful_load_deletes_older_downloads(pool: PgPool) {
+    let dir = tempfile::tempdir().unwrap();
+    let zip = sample_zip("onsud", dir.path());
+    let server = MockServer::start().await;
+    arcgis_publisher(&server, &zip, zip.len()).await;
+    let data_dir = dir.path().join("data");
+    let onsud_dir = data_dir.join("onsud");
+    std::fs::create_dir_all(&onsud_dir).unwrap();
+    for older in [
+        "ONSUD_LATEST-1790000000000.zip",
+        "ONSUD_LATEST-1795163261000.zip.part",
+    ] {
+        std::fs::write(onsud_dir.join(older), b"an older release").unwrap();
+    }
+
+    run(&pool, "onsud", &options(&server, &data_dir))
+        .await
+        .unwrap();
+
+    assert_eq!(
+        downloaded(&data_dir, "onsud"),
+        [onsud_dir.join("ONSUD_LATEST-1795163261000.zip")]
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_failed_load_keeps_older_downloads(pool: PgPool) {
+    let dir = tempfile::tempdir().unwrap();
+    let zip = sample_zip("os-open-uprn", dir.path());
+    let server = MockServer::start().await;
+    os_publisher(&server, &zip, "00000000000000000000000000000000", 1).await;
+    let data_dir = dir.path().join("data");
+    let older = data_dir.join("os-open-uprn/osopenuprn_202609_csv.zip");
+    std::fs::create_dir_all(older.parent().unwrap()).unwrap();
+    std::fs::write(&older, b"the previous release").unwrap();
+
+    run(&pool, "os-open-uprn", &options(&server, &data_dir))
+        .await
+        .unwrap_err();
+
+    assert_eq!(downloaded(&data_dir, "os-open-uprn"), [older]);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn concurrent_runs_take_turns_and_download_once(pool: PgPool) {
+    let dir = tempfile::tempdir().unwrap();
+    let zip = sample_zip("os-open-uprn", dir.path());
+    let server = MockServer::start().await;
+    // The file may be downloaded once: the second run must wait for the
+    // first, then find the release loaded.
+    os_publisher(&server, &zip, &md5_hex(&zip), 1).await;
+    let data_dir = dir.path().join("data");
+    let options = options(&server, &data_dir);
+
+    let (first, second) = tokio::join!(
+        run(&pool, "os-open-uprn", &options),
+        run(&pool, "os-open-uprn", &options)
+    );
+
+    let mut outcomes = [first.unwrap(), second.unwrap()];
+    outcomes.sort_by_key(|outcome| matches!(outcome, Outcome::AlreadyLoaded { .. }));
+    assert_eq!(
+        outcomes,
+        [
+            Outcome::Loaded {
+                version: "2026-10".into(),
+                rows: 1_048
+            },
+            Outcome::AlreadyLoaded {
+                version: "2026-10".into()
+            }
+        ]
+    );
 }

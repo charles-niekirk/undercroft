@@ -1,5 +1,6 @@
 //! The datasets `undercroft ingest` knows how to load.
 
+use std::fs::{self, File, OpenOptions, TryLockError};
 use std::path::{Path, PathBuf};
 
 use sqlx::PgPool;
@@ -73,19 +74,87 @@ pub struct Options {
     pub force: bool,
 }
 
+/// The lock file in each dataset's download directory.
+const LOCK_FILE: &str = ".ingest.lock";
+
 /// Finds `dataset`'s current release, downloads and verifies it (or reuses an
 /// earlier download that still verifies), then loads it with
 /// [`load_archive`].
+///
+/// Runs for the same dataset take turns: each holds a lock on
+/// `<data_dir>/<dataset>/.ingest.lock` from before the download to the end, so
+/// they never write the same file at once. After a success, older downloads
+/// of the dataset are deleted.
 pub async fn ingest(
     pool: &PgPool,
     http: &Downloader,
     dataset: &'static dyn Dataset,
     options: &Options,
 ) -> Result<Outcome, IngestError> {
-    let download = locate(http, &options.endpoints, dataset.locator()).await?;
     let dir = options.data_dir.join(dataset.meta().name);
+    let _lock = lock_dir(&dir).await?;
+    let download = locate(http, &options.endpoints, dataset.locator()).await?;
     let archive = fetch(http, &dir, &download).await?;
-    load_archive(pool, dataset, &archive, options.force).await
+    let outcome = load_archive(pool, dataset, &archive, options.force).await?;
+    prune(&dir, &archive).await;
+    Ok(outcome)
+}
+
+/// Creates `dir` and takes an exclusive lock on its lock file, waiting for
+/// any other holder. The lock is released when the returned file is dropped,
+/// including when the process dies.
+async fn lock_dir(dir: &Path) -> Result<File, IngestError> {
+    let dir = dir.to_path_buf();
+    blocking(move || {
+        let path = dir.join(LOCK_FILE);
+        let io = |error| IngestError::Io {
+            path: path.clone(),
+            error,
+        };
+        fs::create_dir_all(&dir).map_err(io)?;
+        let file = OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(&path)
+            .map_err(io)?;
+        match file.try_lock() {
+            Ok(()) => {}
+            Err(TryLockError::WouldBlock) => {
+                tracing::info!(path = %path.display(), "waiting for another ingest of this dataset");
+                file.lock().map_err(io)?;
+            }
+            Err(TryLockError::Error(error)) => return Err(io(error)),
+        }
+        Ok(file)
+    })
+    .await
+}
+
+/// Deletes every file in `dir` but `keep` and the lock file: earlier
+/// releases, and partial downloads. Failures are logged, not fatal.
+async fn prune(dir: &Path, keep: &Path) {
+    let (dir, keep) = (dir.to_path_buf(), keep.to_path_buf());
+    let _ = blocking(move || {
+        let Ok(entries) = fs::read_dir(&dir) else {
+            return Ok(());
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let is_file = entry.file_type().is_ok_and(|kind| kind.is_file());
+            if !is_file || path == keep || entry.file_name() == LOCK_FILE {
+                continue;
+            }
+            match fs::remove_file(&path) {
+                Ok(()) => tracing::info!(path = %path.display(), "deleted an older download"),
+                Err(error) => {
+                    tracing::warn!(path = %path.display(), %error, "could not delete an older download");
+                }
+            }
+        }
+        Ok(())
+    })
+    .await;
 }
 
 /// Loads the release in `archive` into `dataset`'s table and swaps it in.
