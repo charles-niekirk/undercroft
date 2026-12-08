@@ -1,0 +1,19 @@
+{
+  "key": "GET https://environment.data.gov.uk/flood-monitoring/id/floodAreas/112FWFAVN60C/polygon",
+  "recorded_at": "2026-12-07T21:07:20.291657Z",
+  "request": {
+    "method": "GET",
+    "url": "https://environment.data.gov.uk/flood-monitoring/id/floodAreas/112FWFAVN60C/polygon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "etag": "W/\"6afd7d1e-28ade\"",
+      "last-modified": "Wed, 18 Nov 2026 10:25:34 GMT"
+    },
+    "body": {
+      "json": {"features":[{"geometry":{"type":"MultiPolygon","coordinates":[[[[-2.35644,51.38061],[-2.35644,51.3805],[-2.35634,51.3805],[-2.35606,51.38033],[-2.3558,51.38026],[-2.35609,51.38047],[-2.35651,51.38079],[-2.35665,51.38079],[-2.35644,51.38061]]]]},"properties":{"AREA":"Wessex","DESCRIP":"Grosvenor Bridge Road, Forester Avenue, Henrietta Gardens, Pulteney Road, Ferry Lane, the bus station, Victoria Bridge Road and Brassmill Lane in the Locksbrook area","FWS_TACODE":"112FWFAVN60C","LA_NAME":"Bath and North East Somerset","PARENT":"112WAFTLBA","QDIAL":"164215","RIVER_SEA":"Bristol River Avon","TA_NAME":"Bristol Avon at Bath, other properties set back from the river"},"type":"Feature"}],"type":"FeatureCollection"}
+    }
+  }
+}

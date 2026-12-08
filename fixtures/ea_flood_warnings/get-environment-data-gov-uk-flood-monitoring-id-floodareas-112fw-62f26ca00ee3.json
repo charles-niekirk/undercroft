@@ -1,0 +1,19 @@
+{
+  "key": "GET https://environment.data.gov.uk/flood-monitoring/id/floodAreas/112FWFAVN60D/polygon",
+  "recorded_at": "2026-12-07T21:07:20.365717Z",
+  "request": {
+    "method": "GET",
+    "url": "https://environment.data.gov.uk/flood-monitoring/id/floodAreas/112FWFAVN60D/polygon"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json",
+      "etag": "W/\"6afd7d25-3cff7\"",
+      "last-modified": "Wed, 18 Nov 2026 10:25:41 GMT"
+    },
+    "body": {
+      "json": {"features":[{"geometry":{"type":"MultiPolygon","coordinates":[[[[-2.35644,51.38061],[-2.35667,51.3808],[-2.3569,51.38079],[-2.35684,51.3805],[-2.35661,51.38043],[-2.35667,51.38036],[-2.35666,51.38028],[-2.35643,51.38028],[-2.35615,51.38018],[-2.35615,51.38011],[-2.35603,51.38014],[-2.35595,51.3802],[-2.35586,51.38014],[-2.3558,51.38014],[-2.3558,51.38026],[-2.35606,51.38033],[-2.35634,51.3805],[-2.35644,51.3805],[-2.35644,51.38061]]]]},"properties":{"AREA":"Wessex","DESCRIP":"Dolmeads area including Broadway Street and Archway Street, Dorchester Street, Manvers Street, Kingsmead area including Avon Street, James Street West and East Twerton including Lower Bristol Road and Brassmill Lane trading estate","FWS_TACODE":"112FWFAVN60D","LA_NAME":"Bath and North East Somerset","PARENT":"112WAFTLBA","QDIAL":"164216","RIVER_SEA":"Bristol River Avon","TA_NAME":"Bristol Avon at Bath, properties furthest from the river"},"type":"Feature"}],"type":"FeatureCollection"}
+    }
+  }
+}

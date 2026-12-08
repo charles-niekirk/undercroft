@@ -29,6 +29,7 @@ pub mod postcodes;
 pub mod planning;
 
 // 2.3 live flood warnings
+pub mod flood_live;
 
 // 2.4 flood risk
 pub mod flood_risk;

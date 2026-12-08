@@ -32,6 +32,7 @@ pub fn register(
     let builder = builder.source(crate::planning::PlanningData::new(&config.upstream)?);
 
     // 2.3 live flood warnings
+    let builder = builder.source(crate::flood_live::FloodLive::new(config)?);
 
     // 2.4 flood risk
     let builder = builder.source(crate::flood_risk::FloodRisk::new(&config.upstream)?);
