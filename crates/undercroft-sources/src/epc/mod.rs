@@ -90,7 +90,8 @@ pub use classify::{CARD_TITLE, CERTIFICATE_CARD};
 pub use client::{DEFAULT_BASE_URL, DEFAULT_RATE_LIMIT};
 pub use model::{
     Address, Certificate, CertificateNumber, CertificateSummary, Element, EnergyBand,
-    InvalidCertificateNumber, SearchResults, UprnConfidence, UprnSource, latest_per_uprn,
+    InvalidCertificateNumber, SearchResults, UprnConfidence, UprnSource, latest_per_address,
+    latest_per_uprn,
 };
 use model::{RawCertificate, RawSearch};
 pub use token::{EpcToken, InvalidToken};
@@ -126,10 +127,7 @@ pub fn attributions() -> Vec<Attribution> {
         },
         Attribution {
             text: ADDRESS_NOTICE.into(),
-            url: Some(
-                "https://get-energy-performance-data.communities.gov.uk/guidance/licensing-restrictions"
-                    .into(),
-            ),
+            url: Some(ADDRESS_NOTICE_URL.into()),
         },
     ]
 }
@@ -155,6 +153,72 @@ pub(crate) fn source_ref() -> SourceRef {
         OGL_V3,
     )
 }
+
+/// The register's full "Ordnance Survey and Royal Mail Copyright and
+/// Database Right Notice", copied from the licensing page (December 2026).
+///
+/// The notice says that whoever shares the address data for a permitted
+/// purpose "must include a copy of this copyright and database right notice
+/// with the data". [`ADDRESS_NOTICE`] is a summary of it for `attributions`;
+/// wherever addresses are handed out (the address picker), this full copy
+/// goes with them.
+///
+/// Copied word for word, slips included, except that the page's stray
+/// `/li>` after the second purpose is left out and the purposes are put on
+/// lines of their own. Check it against
+/// [`ADDRESS_NOTICE_URL`] when the register's terms change.
+pub const ADDRESS_NOTICE_FULL: &str = "\
+This data contains address data (address 1, address 2, address 3, postcode – processed against \
+Ordnance Survey’s Address Base Premium product, which incorporates Royal Mail’s PAF® database \
+(Address Data). MHCLG has published the address data with the consent of Ordnance Survey and \
+Royal Mail Group Limited; Ordnance Survey and Royal Mail Group Limited reserve all their \
+respective copyright, database rights, trademarks and other intellectual property rights. \
+Ordnance Survey and Royal Mail Group Limited permit the use of ‘address data’ solely for \
+specific purposes related to the energy performance of buildings which are as follows:
+- The effective management of properties in the private or public sector with a view to \
+promoting energy efficiency (through consideration of factors such as patterns of use, \
+maintenance, repairs, improvements and upgrades of building structure or energy using systems).
+- Research to provide data, analysis and statistics intended to improve the understanding of \
+energy efficiency of buildings or to facilitate innovation and improvement in use, design, \
+materials and equipment to this end.
+- Research into the effectiveness or impact of energy efficiency improvements including those \
+delivered through Government or other energy improvement programmes.
+- Promoting and marketing energy efficiency improvements that may be made through a government \
+energy efficiency programme or initiative.
+- Promotion and better understanding of the current energy efficiency of buildings and \
+potential improvement in the building sale or rental markets and/or by building occupiers or \
+users.
+- To enable enforcement authorities to carry out enforcement duties as required by the Energy \
+Performance of Buildings Regulations (England and Wales) 2012 (SI 2012/3118).
+- By local authorities in the exercise of their duties under section 91 of the Building Act \
+1984, or an approved inspector for the purposes of the inspector’s functions under Part 2 of \
+the Building Act 1984.
+- For the prevention or detection of crime, the apprehension or prosecution of alleged \
+offenders, any proceedings in a court or tribunal or complying with an order or a court or a \
+tribunal.
+In addition to the purposes set out above there are certain exceptions to copyright which \
+permit you to use copyrighted material for specific and limited purposes. These include \
+non-commercial research and private study, subject to compliance with certain conditions. \
+Further information about these exceptions can be found here.
+Where you publish or otherwise share address data with any other person for any of the \
+purposes permitted under this copyright and database right notice, you must include a copy of \
+this copyright and database right notice with the data.
+Any use of address data which is not specified in this notice or covered by one of the \
+copyright exceptions requires an appropriate licence from Ordnance Survey. You can contact \
+Ordnance Survey at PricingLicensing@os.uk and/or Royal Mail Group Limited \
+(address.management@royalmail.com).
+By using address data on this website, you will be taken to agree to the terms set out in this \
+copyright and database right notice. Failure to comply with this copyright and database right \
+notice may lead to Ordnance Survey and/or Royal Mail Group Limited taking legal action against \
+you.";
+
+/// The notice's title, as the licensing page heads it.
+pub const ADDRESS_NOTICE_TITLE: &str =
+    "Ordnance Survey and Royal Mail Copyright and Database Right Notice";
+
+/// Where the register publishes its licensing terms and the notice.
+pub const ADDRESS_NOTICE_URL: &str =
+    "https://get-energy-performance-data.communities.gov.uk/guidance/licensing-restrictions";
 
 /// The EPC client. Cheap to clone, and clones share one rate limit and circuit
 /// breaker: see "Limits, and one instance" in the module docs.
@@ -484,6 +548,22 @@ mod tests {
         assert_eq!(attributions.len(), 2);
         assert!(attributions[0].text.contains("Open Government Licence"));
         assert!(attributions[1].text.contains("Royal Mail"));
+    }
+
+    #[test]
+    fn the_full_notice_is_whole() {
+        assert!(ADDRESS_NOTICE_FULL.starts_with("This data contains address data"));
+        assert!(ADDRESS_NOTICE_FULL.contains(
+            "you must include a copy of this copyright and database right notice with the data."
+        ));
+        assert!(ADDRESS_NOTICE_FULL.ends_with("taking legal action against you."));
+        assert_eq!(
+            ADDRESS_NOTICE_FULL.matches("\n- ").count(),
+            8,
+            "eight purposes"
+        );
+        assert!(!ADDRESS_NOTICE_FULL.contains("/li>"));
+        assert!(!ADDRESS_NOTICE_FULL.contains("  "), "no doubled spaces");
     }
 
     #[test]

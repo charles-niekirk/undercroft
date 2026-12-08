@@ -377,6 +377,39 @@ pub fn latest_per_uprn(summaries: Vec<CertificateSummary>) -> Vec<CertificateSum
     latest.into_values().collect()
 }
 
+/// Keeps the latest certificate for each address: like [`latest_per_uprn`],
+/// but two addresses under one UPRN stay apart.
+///
+/// This is the list to pick a property from. Address-matched UPRNs can put
+/// two flats under one number, and collapsing by UPRN would hide one of
+/// them, so here a property is its UPRN *and* its address. "Latest" and the
+/// tie-break are as in [`latest_per_uprn`].
+///
+/// Ordered by UPRN (the UPRN-less last), then by address.
+#[must_use]
+pub fn latest_per_address(summaries: Vec<CertificateSummary>) -> Vec<CertificateSummary> {
+    // `None` sorts first; the UPRN-less are put last below.
+    let mut latest: BTreeMap<(bool, Option<Uprn>, String), CertificateSummary> = BTreeMap::new();
+    for summary in summaries {
+        let key = (
+            summary.uprn.is_none(),
+            summary.uprn,
+            summary.address.identity(),
+        );
+        let newer = |kept: &CertificateSummary| {
+            (summary.registration_date, &summary.certificate_number)
+                > (kept.registration_date, &kept.certificate_number)
+        };
+        match latest.get(&key) {
+            Some(kept) if !newer(kept) => {}
+            _ => {
+                latest.insert(key, summary);
+            }
+        }
+    }
+    latest.into_values().collect()
+}
+
 /// The order the search results are most useful in: newest first.
 fn newest_first(summaries: &mut [CertificateSummary]) {
     summaries.sort_by_key(|s| (Reverse(s.registration_date), s.certificate_number.clone()));
@@ -692,5 +725,26 @@ mod tests {
         let other = summary("1111-1111-1111-1111-0003", None, "2024-01-01", "Flat 2");
         let latest = latest_per_uprn(vec![again, other.clone(), one.clone()]);
         assert_eq!(latest, [one, other]);
+    }
+
+    #[test]
+    fn per_address_keeps_two_flats_under_one_uprn_apart() {
+        let flat1 = summary("1111-1111-1111-1111-0001", Some(5), "2026-01-01", "Flat 1");
+        let flat1_old = summary("1111-1111-1111-1111-0002", Some(5), "2020-01-01", "flat  1");
+        let flat3 = summary("1111-1111-1111-1111-0003", Some(5), "2025-01-01", "Flat 3");
+        let no_uprn = summary("1111-1111-1111-1111-0004", None, "2024-01-01", "Flat 5");
+        let other = summary("1111-1111-1111-1111-0005", Some(9), "2024-01-01", "Flat 7");
+
+        let latest = latest_per_address(vec![
+            no_uprn.clone(),
+            flat3.clone(),
+            flat1_old,
+            other.clone(),
+            flat1.clone(),
+        ]);
+
+        assert_eq!(latest, [flat1, flat3, other, no_uprn]);
+        // Collapsing by UPRN would have hidden Flat 3.
+        assert_eq!(latest_per_uprn(latest.clone()).len(), latest.len() - 1);
     }
 }
