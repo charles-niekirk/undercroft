@@ -147,6 +147,26 @@ async fn a_caller_that_stops_waiting_is_served_the_stale_l2_entry(pool: PgPool) 
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_caller_past_its_deadline_is_served_from_l2_without_fetching(pool: PgPool) {
+    let fetches = Counter::default();
+    let live = cache(&pool)
+        .get_or_fetch(SOURCE, "k", DAY, fetches.ok(1))
+        .await
+        .unwrap();
+
+    // A fresh instance has nothing in L1 or in flight.
+    let held = cache(&pool)
+        .get_or_fetch_until(SOURCE, "k", DAY, tokio::time::Instant::now(), fetches.ok(2))
+        .await
+        .unwrap();
+
+    assert_eq!(fetches.get(), 1);
+    assert_eq!(held.freshness, Freshness::Cached);
+    assert_eq!(held.value, Payload { n: 1 });
+    assert_eq!(held.retrieved_at, live.retrieved_at);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn refetch_replaces_the_l2_entry(pool: PgPool) {
     let fetches = Counter::default();
 

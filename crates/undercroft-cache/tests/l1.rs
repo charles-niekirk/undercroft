@@ -369,6 +369,61 @@ async fn a_caller_that_stops_waiting_leaves_the_flight_to_warm_the_cache() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_caller_past_its_deadline_starts_no_flight() {
+    let cache = Cache::builder().build();
+    let fetches = Counter::default();
+    let until = tokio::time::Instant::now();
+
+    let late = cache
+        .get_or_fetch_until(SOURCE, "k", DAY, until, fetches.ok(1))
+        .await;
+    assert!(matches!(late, Err(CacheError::TimedOut)), "{late:?}");
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    assert_eq!(fetches.get(), 0, "no fetch was started");
+
+    // What the cache holds is still served, stale if need be.
+    cache
+        .get_or_fetch(SOURCE, "k", Duration::ZERO, fetches.ok(2))
+        .await
+        .unwrap();
+    let held = cache
+        .get_or_fetch_until(SOURCE, "k", DAY, tokio::time::Instant::now(), fetches.ok(3))
+        .await
+        .unwrap();
+    assert_eq!(held.value, Payload { n: 2 });
+    assert_eq!(held.freshness, Freshness::Stale);
+    assert_eq!(fetches.get(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_caller_past_its_deadline_joins_a_flight_in_progress() {
+    let cache = Cache::builder().build();
+    let fetches = Counter::default();
+    let ok = fetches.ok(1);
+    let first = {
+        let cache = cache.clone();
+        tokio::spawn(async move {
+            cache
+                .get_or_fetch(SOURCE, "k", DAY, move || async move {
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                    ok().await
+                })
+                .await
+        })
+    };
+    tokio::task::yield_now().await;
+
+    // The late caller does not wait for the flight, but it joins it rather
+    // than starting a second one.
+    let late = cache
+        .get_or_fetch_until(SOURCE, "k", DAY, tokio::time::Instant::now(), fetches.ok(2))
+        .await;
+    assert!(matches!(late, Err(CacheError::TimedOut)), "{late:?}");
+    assert_eq!(first.await.unwrap().unwrap().value, Payload { n: 1 });
+    assert_eq!(fetches.get(), 1, "the late caller started no second flight");
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_caller_that_stops_waiting_is_served_the_stale_entry() {
     let cache = Cache::builder().build();
     cache
@@ -546,7 +601,7 @@ async fn drain_waits_for_flights_to_land_but_no_longer_than_asked() {
                     SOURCE,
                     key,
                     DAY,
-                    tokio::time::Instant::now(),
+                    tokio::time::Instant::now() + Duration::from_millis(1),
                     move || async move {
                         tokio::time::sleep(Duration::from_millis(takes)).await;
                         Ok::<_, std::convert::Infallible>(Fetched::new(Payload { n: 1 }))
