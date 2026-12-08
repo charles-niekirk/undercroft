@@ -16,7 +16,9 @@ mod state;
 mod telemetry;
 mod uprn;
 
-pub use addresses::{AddressList, AddressNotice, PickerAddress, SourceStatus, UprnConfidence};
+pub use addresses::{
+    AddressList, AddressNotice, PickerAddress, SourceStatus, Unchecked, UprnConfidence,
+};
 pub use config::{Config, ConfigError, CorsOrigins, LogFormat};
 pub use openapi::openapi;
 pub use problem::{ApiError, PROBLEM_JSON, Problem};

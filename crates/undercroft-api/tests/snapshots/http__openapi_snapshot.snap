@@ -1014,6 +1014,17 @@ expression: "undercroft_api::openapi()"
                 "type": "null"
               }
             ]
+          },
+          "uprn_confidence_unchecked": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Unchecked",
+                "description": "For the register: how many `UNKNOWN` confidences were not checked\nthis time, and why. A later listing may know them. Absent when every\n`UNKNOWN` is one the register itself leaves open."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -1066,6 +1077,42 @@ expression: "undercroft_api::openapi()"
           "NOT_CONFIGURED",
           "NO_PROPERTY_MATCH"
         ]
+      },
+      "Unchecked": {
+        "type": "object",
+        "description": "Why some `UNKNOWN` UPRN confidences were not checked.",
+        "required": [
+          "failed",
+          "rate_limited",
+          "out_of_time",
+          "over_limit"
+        ],
+        "properties": {
+          "failed": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The certificate read failed.",
+            "minimum": 0
+          },
+          "out_of_time": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The read did not finish, or start, before the deadline.",
+            "minimum": 0
+          },
+          "over_limit": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Past the most certificates one listing reads.",
+            "minimum": 0
+          },
+          "rate_limited": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The register's rate limit, or the picker's share of it, had no room.",
+            "minimum": 0
+          }
+        }
       },
       "Uprn": {
         "type": "string",

@@ -292,6 +292,15 @@ async fn the_register_and_onsud_are_merged_with_their_terms(pool: PgPool) {
         ])
     );
 
+    // The one confidence left open because its certificate failed is
+    // counted as unchecked, not passed off as the register's own UNKNOWN.
+    let epc = &listing["sources"][0];
+    assert_eq!(epc["source"], "EPC");
+    assert_eq!(
+        epc["uprn_confidence_unchecked"],
+        json!({ "failed": 1, "rate_limited": 0, "out_of_time": 0, "over_limit": 0 })
+    );
+
     // Only what choosing needs: no town, council or certificate.
     let text = listing["addresses"].to_string();
     for absent in ["EXAMPLETON", "Example Council", "1111-", "2024-01-02"] {
@@ -471,4 +480,66 @@ async fn a_bad_or_unknown_postcode_is_a_problem() {
 
     let response = get(&reports, "/v1/postcodes/ZZ9%209ZZ/addresses").await;
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn certificates_still_loading_at_the_deadline_leave_the_rest_listed() {
+    let server = MockServer::start().await;
+    serve_postcode(
+        &server,
+        "BA11LN",
+        postcode_record("BA1 1LN", "England", 51.381_15, -2.357_863),
+    )
+    .await;
+    let flats: Vec<Value> = (1..=6)
+        .map(|n| {
+            summary(
+                &format!("1111-1111-1111-1111-000{n}"),
+                Some(900_000_000_000 + n),
+                "2024-01-02",
+                &format!("Flat {n}"),
+                "C",
+            )
+        })
+        .collect();
+    serve_search(&server, Value::Array(flats)).await;
+    for n in 1..=6_u64 {
+        let answer = certificate(900_000_000_000 + n, "Energy Assessor");
+        // Two answer at once; the rest outlast the listing's deadline.
+        let answer = if n <= 2 {
+            answer
+        } else {
+            answer.set_delay(std::time::Duration::from_secs(5))
+        };
+        serve_certificate(&server, &format!("1111-1111-1111-1111-000{n}"), answer).await;
+    }
+    let reports = reports_from(
+        &config(&server, true),
+        Setup {
+            deadline: Some(std::time::Duration::from_secs(1)),
+            ..Setup::default()
+        },
+    );
+
+    let started = std::time::Instant::now();
+    let listing = listing(&reports, "BA11LN").await;
+
+    assert!(started.elapsed() < std::time::Duration::from_secs(2));
+    let confidences: Vec<_> = listing["addresses"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["uprn_confidence"].as_str().unwrap().to_owned())
+        .collect();
+    // What finished in time is kept.
+    assert_eq!(
+        confidences,
+        [
+            "ASSESSOR", "ASSESSOR", "UNKNOWN", "UNKNOWN", "UNKNOWN", "UNKNOWN"
+        ]
+    );
+    assert_eq!(
+        listing["sources"][0]["uprn_confidence_unchecked"],
+        json!({ "failed": 0, "rate_limited": 0, "out_of_time": 4, "over_limit": 0 })
+    );
 }

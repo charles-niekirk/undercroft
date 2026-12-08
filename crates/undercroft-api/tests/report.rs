@@ -793,6 +793,82 @@ async fn a_uprn_that_cannot_be_placed_in_the_postcode_falls_back_to_its_centre(p
 }
 
 #[sqlx::test(migrations = "../../migrations")]
+async fn a_picker_on_a_cold_postcode_leaves_the_register_to_reports(pool: PgPool) {
+    load_bath(&pool).await;
+    let server = MockServer::start().await;
+    let reports = bath_with_uprns(&server, &pool).await;
+    // 40 addresses, each with a UPRN of its own and a certificate saying the
+    // assessor gave it: more than the picker reads, and more than its share
+    // of the register's rate limit lets it read at once.
+    let flats: Vec<Value> = (1..=40_u64)
+        .map(|n| {
+            json!({
+                "certificateNumber": format!("2222-2222-2222-2222-{n:04}"),
+                "addressLine1": format!("Flat {n}"),
+                "addressLine2": "1 Example Street",
+                "postcode": "BA1 1LN",
+                "currentEnergyEfficiencyBand": "C",
+                "registrationDate": "2024-01-02",
+                "uprn": 900_000_000_100 + n,
+            })
+        })
+        .collect();
+    Mock::given(method("GET"))
+        .and(path("/api/domestic/search"))
+        .and(query_param("postcode", "BA1 1LN"))
+        .respond_with(json_body(&json!({
+            "data": flats,
+            "pagination": { "totalRecords": 40, "currentPage": 1, "totalPages": 1,
+                            "nextPage": null, "prevPage": null, "pageSize": 5000 },
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/api/certificate"))
+        .respond_with(json_body(&json!({ "data": {
+            "uprn": 900_000_000_101_u64, "uprn_source": "Energy Assessor",
+            "address_line_1": "Flat 1", "postcode": "BA1 1LN",
+            "registration_date": "2024-01-02",
+        }})))
+        .mount(&server)
+        .await;
+
+    let (listing, report) = tokio::join!(
+        async { body(get(&reports, "/v1/postcodes/BA11LN/addresses").await).await },
+        async {
+            body(get(&reports, "/v1/report?postcode=BA1%201LN&uprn=900000000001").await).await
+        },
+    );
+
+    // The report's own lookup landed.
+    let epc = card(&report, "epc.certificate");
+    assert_eq!(epc["severity"], "INFO", "{epc:#}");
+    assert_eq!(epc["details"]["band"], "E");
+
+    // The picker read at most its burst of 10 (and the odd token refilled
+    // meanwhile), never the 30 it would like, let alone all 40.
+    let requests = server.received_requests().await.unwrap();
+    let read = requests
+        .iter()
+        .filter(|r| r.url.path() == "/api/certificate")
+        .count();
+    let budget = undercroft_sources::epc::PICKER_BUDGET.burst().get() as usize;
+    assert!((budget..=budget + 2).contains(&read), "{read}");
+    let assessor = listing["addresses"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|a| a["uprn_confidence"] == "ASSESSOR")
+        .count();
+    assert_eq!(assessor, read);
+    let unchecked = &listing["sources"][0]["uprn_confidence_unchecked"];
+    assert_eq!(unchecked["over_limit"], 10, "{unchecked}");
+    assert_eq!(unchecked["rate_limited"], 30 - read, "{unchecked}");
+    assert_eq!(unchecked["failed"], 0, "{unchecked}");
+    assert_eq!(unchecked["out_of_time"], 0, "{unchecked}");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
 async fn before_the_uprn_datasets_are_loaded_a_uprn_cannot_be_checked(pool: PgPool) {
     let server = MockServer::start().await;
     let reports = bath_with_uprns(&server, &pool).await;

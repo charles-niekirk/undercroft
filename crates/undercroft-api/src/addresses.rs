@@ -39,31 +39,30 @@ use axum::{
     http::{HeaderValue, header},
     response::{IntoResponse as _, Response},
 };
-use futures_util::{StreamExt as _, stream};
+use futures_util::{StreamExt as _, future, stream};
 use serde::Serialize;
 use sqlx::PgPool;
 use undercroft_core::{
     Attribution, Coordinates, Country, Postcode, Precision, ReportQuery, SourceId,
     UnavailableReason, Uprn,
 };
-use undercroft_engine::{Engine, SourceError};
+use undercroft_engine::{Engine, Fetcher, SourceError};
 use undercroft_ingest::{LookupError, PostcodeUprn, postcode_uprns};
-use undercroft_sources::epc::{self, CertificateSummary, Epc, SearchResults};
+use undercroft_sources::epc::{self, CertificateNumber, CertificateSummary, Epc, SearchResults};
 use undercroft_upstream::{ErrorChain, Instant};
 use utoipa::ToSchema;
 
 use crate::{ApiError, AppState, Problem, reports::reports, uprn};
 
-/// The most certificates fetched for one listing to say where their UPRNs
-/// came from. Each is cached for 30 days; past this many, the rest are
-/// `UNKNOWN` until a later listing.
-pub(crate) const MAX_CERTIFICATES: usize = 100;
+/// The most certificates one listing reads to say where their UPRNs came
+/// from. Past this many, the rest stay `UNKNOWN` (counted as `over_limit`)
+/// until a later listing. Uncached reads also draw on the register's
+/// [picker budget](epc::PICKER_BUDGET), so a cold postcode fills in over a
+/// few listings; each read is then cached for 30 days.
+pub(crate) const MAX_CERTIFICATES: usize = 30;
 
-/// How many certificates are fetched at once.
-const CERTIFICATE_CONCURRENCY: usize = 10;
-
-/// How long before the deadline upstream calls stop, to leave time to answer.
-const MARGIN: Duration = Duration::from_millis(500);
+/// How many certificates one listing reads at once.
+const CERTIFICATE_CONCURRENCY: usize = 4;
 
 /// How long the database lookups may take.
 const LOOKUP_TIMEOUT: Duration = Duration::from_secs(2);
@@ -127,7 +126,8 @@ pub enum UprnConfidence {
     /// in the register shares it. It can be wrong, e.g. for a neighbouring
     /// flat.
     Lower,
-    /// Not known yet: the certificate that says could not be read in time.
+    /// Not known: the certificate does not say, or was not read this time
+    /// (the register's entry in `sources` counts those, by cause).
     Unknown,
 }
 
@@ -142,6 +142,30 @@ pub struct SourceStatus {
     /// here.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub skipped: Option<u32>,
+    /// For the register: how many `UNKNOWN` confidences were not checked
+    /// this time, and why. A later listing may know them. Absent when every
+    /// `UNKNOWN` is one the register itself leaves open.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub uprn_confidence_unchecked: Option<Unchecked>,
+}
+
+/// Why some `UNKNOWN` UPRN confidences were not checked.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, ToSchema)]
+pub struct Unchecked {
+    /// The certificate read failed.
+    pub failed: u32,
+    /// The register's rate limit, or the picker's share of it, had no room.
+    pub rate_limited: u32,
+    /// The read did not finish, or start, before the deadline.
+    pub out_of_time: u32,
+    /// Past the most certificates one listing reads.
+    pub over_limit: u32,
+}
+
+impl Unchecked {
+    fn any(self) -> Option<Self> {
+        (self != Self::default()).then_some(self)
+    }
 }
 
 /// A licence notice that must go with the data.
@@ -174,6 +198,7 @@ pub(crate) struct EpcAddress {
 pub(crate) struct EpcListing {
     pub(crate) addresses: Vec<EpcAddress>,
     pub(crate) skipped: u32,
+    pub(crate) unchecked: Unchecked,
 }
 
 /// What ONSUD and OS Open UPRN gave for the postcode, with their
@@ -193,22 +218,19 @@ pub(crate) fn list(
     epc: &Result<EpcListing, UnavailableReason>,
     uprns: &Result<UprnListing, UnavailableReason>,
 ) -> AddressList {
-    let status = |source, result: Result<(), UnavailableReason>, skipped| SourceStatus {
-        source,
-        unavailable_reason: result.err(),
-        skipped,
-    };
-    let mut sources = vec![status(
-        SourceId::Epc,
-        epc.as_ref().map(|_| ()).map_err(|r| *r),
-        epc.as_ref().ok().map(|l| l.skipped).filter(|n| *n > 0),
-    )];
+    let mut sources = vec![SourceStatus {
+        source: SourceId::Epc,
+        unavailable_reason: epc.as_ref().err().copied(),
+        skipped: epc.as_ref().ok().map(|l| l.skipped).filter(|n| *n > 0),
+        uprn_confidence_unchecked: epc.as_ref().ok().and_then(|l| l.unchecked.any()),
+    }];
     for source in [SourceId::Onsud, SourceId::OsOpenUprn] {
-        sources.push(status(
+        sources.push(SourceStatus {
             source,
-            uprns.as_ref().map(|_| ()).map_err(|r| *r),
-            None,
-        ));
+            unavailable_reason: uprns.as_ref().err().copied(),
+            skipped: None,
+            uprn_confidence_unchecked: None,
+        });
     }
 
     let points: BTreeMap<Uprn, &PostcodeUprn> = uprns.as_ref().map_or_else(
@@ -325,8 +347,7 @@ pub(crate) async fn epc_listing(
         return Err(UnavailableReason::OutOfJurisdiction);
     }
     let epc = epc.ok_or(UnavailableReason::NotConfigured)?;
-    let fetch_by = deadline.checked_sub(MARGIN).unwrap_or(deadline);
-    let fx = engine.fetcher(SourceId::Epc, epc::TTL, fetch_by);
+    let fx = engine.fetcher(SourceId::Epc, epc::TTL, deadline);
     let SearchResults {
         certificates,
         skipped,
@@ -336,39 +357,24 @@ pub(crate) async fn epc_listing(
         .map_err(|err| reason(&err))?;
     let latest = epc::latest_per_address(certificates);
 
-    // Where each UPRN came from is only on the full certificate.
+    // Where each UPRN came from is only on the full certificate. A UPRN
+    // shared by more than one address is `LOWER` whatever it says.
     let mut shared: HashMap<Uprn, usize> = HashMap::new();
     for summary in &latest {
         if let Some(uprn) = summary.uprn {
             *shared.entry(uprn).or_default() += 1;
         }
     }
-    let wanted: Vec<_> = latest
+    let wanted: Vec<CertificateNumber> = latest
         .iter()
         .filter(|s| s.uprn.is_some_and(|uprn| shared[&uprn] == 1))
         .map(|s| s.certificate_number.clone())
         .take(MAX_CERTIFICATES)
         .collect();
-    let fetches = stream::iter(wanted)
-        .map(|number| {
-            let fx = &fx;
-            async move {
-                let found = epc.certificate(fx, &number).await;
-                (
-                    number,
-                    found.ok().flatten().and_then(|c| c.uprn_confidence()),
-                )
-            }
-        })
-        .buffer_unordered(CERTIFICATE_CONCURRENCY)
-        .collect::<Vec<_>>();
-    let wait = fetch_by.saturating_duration_since(Instant::now());
-    let known: HashMap<_, _> = tokio::time::timeout(wait, fetches)
-        .await
-        .unwrap_or_default()
-        .into_iter()
-        .collect();
+    let attempted: HashSet<CertificateNumber> = wanted.iter().cloned().collect();
+    let read = read_certificates(epc, &fx, wanted).await;
 
+    let mut unchecked = Unchecked::default();
     let addresses = latest
         .into_iter()
         .map(|summary| {
@@ -376,11 +382,22 @@ pub(crate) async fn epc_listing(
                 if shared[&uprn] > 1 {
                     return UprnConfidence::Lower;
                 }
-                match known.get(&summary.certificate_number).copied().flatten() {
-                    Some(epc::UprnConfidence::Assessor) => UprnConfidence::Assessor,
-                    Some(epc::UprnConfidence::Lower) => UprnConfidence::Lower,
-                    None => UprnConfidence::Unknown,
-                }
+                let number = &summary.certificate_number;
+                let tally = match read.get(number) {
+                    Some(Ok(Some(epc::UprnConfidence::Assessor))) => {
+                        return UprnConfidence::Assessor;
+                    }
+                    Some(Ok(Some(epc::UprnConfidence::Lower))) => return UprnConfidence::Lower,
+                    // The register does not say.
+                    Some(Ok(None)) => return UprnConfidence::Unknown,
+                    Some(Err(UnavailableReason::RateLimited)) => &mut unchecked.rate_limited,
+                    Some(Err(UnavailableReason::Timeout)) => &mut unchecked.out_of_time,
+                    Some(Err(_)) => &mut unchecked.failed,
+                    None if attempted.contains(number) => &mut unchecked.out_of_time,
+                    None => &mut unchecked.over_limit,
+                };
+                *tally += 1;
+                UprnConfidence::Unknown
             });
             EpcAddress {
                 summary,
@@ -388,7 +405,40 @@ pub(crate) async fn epc_listing(
             }
         })
         .collect();
-    Ok(EpcListing { addresses, skipped })
+    Ok(EpcListing {
+        addresses,
+        skipped,
+        unchecked,
+    })
+}
+
+/// What each certificate in `wanted` says of its UPRN, as far as the reads
+/// got by the fetcher's deadline: none starts after it, and those still
+/// running then are left out (their flights finish and cache the
+/// certificate for a later listing). A read that finished is kept even when
+/// others did not.
+async fn read_certificates(
+    epc: &Epc,
+    fx: &Fetcher,
+    wanted: Vec<CertificateNumber>,
+) -> HashMap<CertificateNumber, Result<Option<epc::UprnConfidence>, UnavailableReason>> {
+    let fetch_by = fx.deadline();
+    let mut reads = stream::iter(wanted)
+        .take_while(|_| future::ready(Instant::now() < fetch_by))
+        .map(|number| async move {
+            let found = epc.picker_certificate(fx, &number).await;
+            let confidence = found
+                .map(|c| c.and_then(|c| c.uprn_confidence()))
+                .map_err(|err| err.unavailable_reason());
+            (number, confidence)
+        })
+        .buffer_unordered(CERTIFICATE_CONCURRENCY);
+    let mut read = HashMap::new();
+    while let Ok(Some((number, confidence))) = tokio::time::timeout_at(fetch_by, reads.next()).await
+    {
+        read.insert(number, confidence);
+    }
+    read
 }
 
 /// Why the register did not answer. (A postcode with no certificates is an
