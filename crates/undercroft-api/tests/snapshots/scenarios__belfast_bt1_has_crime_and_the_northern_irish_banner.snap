@@ -248,6 +248,23 @@ expression: stable(report)
       "summary": "This source does not cover Northern Ireland, so this check was not made.",
       "title": "Planning constraints",
       "unavailable_reason": "OUT_OF_JURISDICTION"
+    },
+    {
+      "category": "PRICE_HISTORY",
+      "caveats": [],
+      "id": "price-paid.sales",
+      "provenance": {
+        "cached": false,
+        "licence": "OGL-UK-3.0",
+        "source_dataset": "Price Paid Data",
+        "source_id": "HMLR_PRICE_PAID",
+        "source_url": "https://landregistry.data.gov.uk/app/ppd",
+        "stale": false
+      },
+      "severity": "UNAVAILABLE",
+      "summary": "This source does not cover Northern Ireland, so this check was not made.",
+      "title": "Sales history",
+      "unavailable_reason": "OUT_OF_JURISDICTION"
     }
   ],
   "coordinates": {
@@ -264,7 +281,8 @@ expression: stable(report)
       "PLANNING_DATA",
       "EA_FLOOD_WARNINGS",
       "EA_FLOOD_RISK",
-      "EPC"
+      "EPC",
+      "HMLR_PRICE_PAID"
     ]
   },
   "precision": "POSTCODE_CENTROID_ONLY",
@@ -276,6 +294,6 @@ expression: stable(report)
     "clear": 0,
     "info": 1,
     "red": 0,
-    "unavailable": 4
+    "unavailable": 5
   }
 }

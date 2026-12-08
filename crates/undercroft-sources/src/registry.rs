@@ -55,6 +55,7 @@ pub fn register(
         &urls.flood_risk_url,
         &urls.police_url,
         &urls.epc_url,
+        &urls.price_paid_url,
     ]
     .into_iter()
     .flatten()
@@ -111,6 +112,12 @@ pub fn register(
         None => epc_certificates,
     };
     let builder = builder.source(epc_certificates);
+
+    // 3.6 price paid, sharing the deployment's one EPC client
+    let builder = builder.source(crate::price_paid::PricePaid::new(
+        config,
+        crate::epc::Epc::new(config)?,
+    )?);
 
     Ok(builder)
 }

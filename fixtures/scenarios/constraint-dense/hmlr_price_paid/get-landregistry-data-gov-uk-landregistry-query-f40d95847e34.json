@@ -1,0 +1,557 @@
+{
+  "key": "GET https://landregistry.data.gov.uk/landregistry/query?query=PREFIX+lrppi%3A+%3Chttp%3A%2F%2Flandregistry.data.gov.uk%2Fdef%2Fppi%2F%3E+PREFIX+lrcommon%3A+%3Chttp%3A%2F%2Flandregistry.data.gov.uk%2Fdef%2Fcommon%2F%3E+SELECT+%3Fid+%3Fprice+%3Fdate+%3Ftype+%3Festate+%3Fnew+%3Fcategory+%3Fpaon+%3Fsaon+%3Fstreet+%3Flocality+%3Ftown+%3Fdistrict+%3Fcounty+WHERE+%7B+%3Faddress+lrcommon%3Apostcode+%22BA1+1LN%22+.+%3Fsale+lrppi%3ApropertyAddress+%3Faddress+%3B+lrppi%3AtransactionId+%3Fid+%3B+lrppi%3ApricePaid+%3Fprice+%3B+lrppi%3AtransactionDate+%3Fdate+.+OPTIONAL+%7B+%3Fsale+lrppi%3ApropertyType+%3Ftype+%7D+OPTIONAL+%7B+%3Fsale+lrppi%3AestateType+%3Festate+%7D+OPTIONAL+%7B+%3Fsale+lrppi%3AnewBuild+%3Fnew+%7D+OPTIONAL+%7B+%3Fsale+lrppi%3AtransactionCategory+%3Fcategory+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Apaon+%3Fpaon+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Asaon+%3Fsaon+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Astreet+%3Fstreet+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Alocality+%3Flocality+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Atown+%3Ftown+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Adistrict+%3Fdistrict+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Acounty+%3Fcounty+%7D+%7D+ORDER+BY+DESC%28%3Fdate%29+%3Fid+LIMIT+1001",
+  "recorded_at": "2026-12-08T19:22:45.333187Z",
+  "request": {
+    "method": "GET",
+    "url": "https://landregistry.data.gov.uk/landregistry/query?query=PREFIX+lrppi%3A+%3Chttp%3A%2F%2Flandregistry.data.gov.uk%2Fdef%2Fppi%2F%3E+PREFIX+lrcommon%3A+%3Chttp%3A%2F%2Flandregistry.data.gov.uk%2Fdef%2Fcommon%2F%3E+SELECT+%3Fid+%3Fprice+%3Fdate+%3Ftype+%3Festate+%3Fnew+%3Fcategory+%3Fpaon+%3Fsaon+%3Fstreet+%3Flocality+%3Ftown+%3Fdistrict+%3Fcounty+WHERE+%7B+%3Faddress+lrcommon%3Apostcode+%22BA1+1LN%22+.+%3Fsale+lrppi%3ApropertyAddress+%3Faddress+%3B+lrppi%3AtransactionId+%3Fid+%3B+lrppi%3ApricePaid+%3Fprice+%3B+lrppi%3AtransactionDate+%3Fdate+.+OPTIONAL+%7B+%3Fsale+lrppi%3ApropertyType+%3Ftype+%7D+OPTIONAL+%7B+%3Fsale+lrppi%3AestateType+%3Festate+%7D+OPTIONAL+%7B+%3Fsale+lrppi%3AnewBuild+%3Fnew+%7D+OPTIONAL+%7B+%3Fsale+lrppi%3AtransactionCategory+%3Fcategory+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Apaon+%3Fpaon+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Asaon+%3Fsaon+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Astreet+%3Fstreet+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Alocality+%3Flocality+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Atown+%3Ftown+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Adistrict+%3Fdistrict+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Acounty+%3Fcounty+%7D+%7D+ORDER+BY+DESC%28%3Fdate%29+%3Fid+LIMIT+1001",
+    "headers": {
+      "accept": "application/sparql-results+json"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/sparql-results+json; charset=utf-8"
+    },
+    "body": {
+      "json": {
+        "head": {
+          "vars": [
+            "id",
+            "price",
+            "date",
+            "type",
+            "estate",
+            "new",
+            "category",
+            "paon",
+            "saon",
+            "street",
+            "locality",
+            "town",
+            "district",
+            "county"
+          ]
+        },
+        "results": {
+          "bindings": [
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "BATH AND NORTH EAST SOMERSET"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2026-08-26"
+              },
+              "district": {
+                "type": "literal",
+                "value": "BATH AND NORTH EAST SOMERSET"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/leasehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "5CD70F5D-AC12-FB1F-E063-4704A8C08825"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "BRIDGWATER HOUSE, 2"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "323000"
+              },
+              "saon": {
+                "type": "literal",
+                "value": "FIRST FLOOR FLAT"
+              },
+              "street": {
+                "type": "literal",
+                "value": "TERRACE WALK"
+              },
+              "town": {
+                "type": "literal",
+                "value": "BATH"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/flat-maisonette"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/additionalPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "BATH AND NORTH EAST SOMERSET"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2024-10-18"
+              },
+              "district": {
+                "type": "literal",
+                "value": "BATH AND NORTH EAST SOMERSET"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "42C129E5-9CAC-60A9-E063-4804A8C0C25D"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "3"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "335000"
+              },
+              "street": {
+                "type": "literal",
+                "value": "TERRACE WALK"
+              },
+              "town": {
+                "type": "literal",
+                "value": "BATH"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/terraced"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "BATH AND NORTH EAST SOMERSET"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2024-04-26"
+              },
+              "district": {
+                "type": "literal",
+                "value": "BATH AND NORTH EAST SOMERSET"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/leasehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "25E9DA81-6297-555E-E063-4704A8C066F2"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "BRIDGWATER HOUSE, 2"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "280000"
+              },
+              "saon": {
+                "type": "literal",
+                "value": "TOP FLOOR FLAT"
+              },
+              "street": {
+                "type": "literal",
+                "value": "TERRACE WALK"
+              },
+              "town": {
+                "type": "literal",
+                "value": "BATH"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/flat-maisonette"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/additionalPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "BATH AND NORTH EAST SOMERSET"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2018-10-12"
+              },
+              "district": {
+                "type": "literal",
+                "value": "BATH AND NORTH EAST SOMERSET"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/leasehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "85866A65-A917-143F-E053-6B04A8C06A15"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "8A"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "511000"
+              },
+              "street": {
+                "type": "literal",
+                "value": "TERRACE WALK"
+              },
+              "town": {
+                "type": "literal",
+                "value": "BATH"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/otherPropertyType"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "BATH AND NORTH EAST SOMERSET"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2008-01-14"
+              },
+              "district": {
+                "type": "literal",
+                "value": "BATH AND NORTH EAST SOMERSET"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/leasehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "7E6294B4-AE58-4D04-9321-FBEF088179E9"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "BRIDGWATER HOUSE, 2"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "215000"
+              },
+              "saon": {
+                "type": "literal",
+                "value": "SECOND FLOOR FLAT"
+              },
+              "street": {
+                "type": "literal",
+                "value": "TERRACE WALK"
+              },
+              "town": {
+                "type": "literal",
+                "value": "BATH"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/flat-maisonette"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "BATH AND NORTH EAST SOMERSET"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2007-02-09"
+              },
+              "district": {
+                "type": "literal",
+                "value": "BATH AND NORTH EAST SOMERSET"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/leasehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "2E70D1EF-972A-4906-A6C2-8522D379F047"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "BRIDGWATER HOUSE, 2"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "230000"
+              },
+              "saon": {
+                "type": "literal",
+                "value": "FIRST FLOOR FLAT"
+              },
+              "street": {
+                "type": "literal",
+                "value": "TERRACE WALK"
+              },
+              "town": {
+                "type": "literal",
+                "value": "BATH"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/flat-maisonette"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "BATH AND NORTH EAST SOMERSET"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2003-10-31"
+              },
+              "district": {
+                "type": "literal",
+                "value": "BATH AND NORTH EAST SOMERSET"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/leasehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "A440E4A1-80A7-49C9-BA4C-872CFC61F3F5"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "BRIDGWATER HOUSE, 2"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "180000"
+              },
+              "saon": {
+                "type": "literal",
+                "value": "TOP FLOOR FLAT"
+              },
+              "street": {
+                "type": "literal",
+                "value": "TERRACE WALK"
+              },
+              "town": {
+                "type": "literal",
+                "value": "BATH"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/flat-maisonette"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "BATH AND NORTH EAST SOMERSET"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2003-10-31"
+              },
+              "district": {
+                "type": "literal",
+                "value": "BATH AND NORTH EAST SOMERSET"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/leasehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "BD24D283-27EC-402E-B0C0-8638108354D6"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "true"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "BRIDGWATER HOUSE, 2"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "189000"
+              },
+              "saon": {
+                "type": "literal",
+                "value": "SECOND FLOOR FLAT"
+              },
+              "street": {
+                "type": "literal",
+                "value": "TERRACE WALK"
+              },
+              "town": {
+                "type": "literal",
+                "value": "BATH"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/flat-maisonette"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "BATH AND NORTH EAST SOMERSET"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "1996-04-24"
+              },
+              "district": {
+                "type": "literal",
+                "value": "BATH AND NORTH EAST SOMERSET"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "42D5DE72-1040-4425-8535-477008C85360"
+              },
+              "locality": {
+                "type": "literal",
+                "value": "BATH"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "9"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "150000"
+              },
+              "street": {
+                "type": "literal",
+                "value": "TERRACE WALK"
+              },
+              "town": {
+                "type": "literal",
+                "value": "BATH"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/terraced"
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

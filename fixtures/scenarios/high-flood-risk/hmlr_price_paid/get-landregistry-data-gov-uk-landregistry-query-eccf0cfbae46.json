@@ -1,0 +1,499 @@
+{
+  "key": "GET https://landregistry.data.gov.uk/landregistry/query?query=PREFIX+lrppi%3A+%3Chttp%3A%2F%2Flandregistry.data.gov.uk%2Fdef%2Fppi%2F%3E+PREFIX+lrcommon%3A+%3Chttp%3A%2F%2Flandregistry.data.gov.uk%2Fdef%2Fcommon%2F%3E+SELECT+%3Fid+%3Fprice+%3Fdate+%3Ftype+%3Festate+%3Fnew+%3Fcategory+%3Fpaon+%3Fsaon+%3Fstreet+%3Flocality+%3Ftown+%3Fdistrict+%3Fcounty+WHERE+%7B+%3Faddress+lrcommon%3Apostcode+%22GL20+5SL%22+.+%3Fsale+lrppi%3ApropertyAddress+%3Faddress+%3B+lrppi%3AtransactionId+%3Fid+%3B+lrppi%3ApricePaid+%3Fprice+%3B+lrppi%3AtransactionDate+%3Fdate+.+OPTIONAL+%7B+%3Fsale+lrppi%3ApropertyType+%3Ftype+%7D+OPTIONAL+%7B+%3Fsale+lrppi%3AestateType+%3Festate+%7D+OPTIONAL+%7B+%3Fsale+lrppi%3AnewBuild+%3Fnew+%7D+OPTIONAL+%7B+%3Fsale+lrppi%3AtransactionCategory+%3Fcategory+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Apaon+%3Fpaon+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Asaon+%3Fsaon+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Astreet+%3Fstreet+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Alocality+%3Flocality+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Atown+%3Ftown+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Adistrict+%3Fdistrict+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Acounty+%3Fcounty+%7D+%7D+ORDER+BY+DESC%28%3Fdate%29+%3Fid+LIMIT+1001",
+  "recorded_at": "2026-12-08T19:22:48.994734Z",
+  "request": {
+    "method": "GET",
+    "url": "https://landregistry.data.gov.uk/landregistry/query?query=PREFIX+lrppi%3A+%3Chttp%3A%2F%2Flandregistry.data.gov.uk%2Fdef%2Fppi%2F%3E+PREFIX+lrcommon%3A+%3Chttp%3A%2F%2Flandregistry.data.gov.uk%2Fdef%2Fcommon%2F%3E+SELECT+%3Fid+%3Fprice+%3Fdate+%3Ftype+%3Festate+%3Fnew+%3Fcategory+%3Fpaon+%3Fsaon+%3Fstreet+%3Flocality+%3Ftown+%3Fdistrict+%3Fcounty+WHERE+%7B+%3Faddress+lrcommon%3Apostcode+%22GL20+5SL%22+.+%3Fsale+lrppi%3ApropertyAddress+%3Faddress+%3B+lrppi%3AtransactionId+%3Fid+%3B+lrppi%3ApricePaid+%3Fprice+%3B+lrppi%3AtransactionDate+%3Fdate+.+OPTIONAL+%7B+%3Fsale+lrppi%3ApropertyType+%3Ftype+%7D+OPTIONAL+%7B+%3Fsale+lrppi%3AestateType+%3Festate+%7D+OPTIONAL+%7B+%3Fsale+lrppi%3AnewBuild+%3Fnew+%7D+OPTIONAL+%7B+%3Fsale+lrppi%3AtransactionCategory+%3Fcategory+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Apaon+%3Fpaon+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Asaon+%3Fsaon+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Astreet+%3Fstreet+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Alocality+%3Flocality+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Atown+%3Ftown+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Adistrict+%3Fdistrict+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Acounty+%3Fcounty+%7D+%7D+ORDER+BY+DESC%28%3Fdate%29+%3Fid+LIMIT+1001",
+    "headers": {
+      "accept": "application/sparql-results+json"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/sparql-results+json; charset=utf-8"
+    },
+    "body": {
+      "json": {
+        "head": {
+          "vars": [
+            "id",
+            "price",
+            "date",
+            "type",
+            "estate",
+            "new",
+            "category",
+            "paon",
+            "saon",
+            "street",
+            "locality",
+            "town",
+            "district",
+            "county"
+          ]
+        },
+        "results": {
+          "bindings": [
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "GLOUCESTERSHIRE"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2023-02-23"
+              },
+              "district": {
+                "type": "literal",
+                "value": "TEWKESBURY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "F87E72F8-ED10-176C-E053-6B04A8C0D2BE"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "4"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "315000"
+              },
+              "street": {
+                "type": "literal",
+                "value": "ST MARYS LANE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "TEWKESBURY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/terraced"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "GLOUCESTERSHIRE"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2017-11-09"
+              },
+              "district": {
+                "type": "literal",
+                "value": "TEWKESBURY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "726BF13A-C17C-0A46-E053-6C04A8C01D0D"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "6"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "200000"
+              },
+              "street": {
+                "type": "literal",
+                "value": "ST MARYS LANE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "TEWKESBURY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/terraced"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "GLOUCESTERSHIRE"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2005-06-17"
+              },
+              "district": {
+                "type": "literal",
+                "value": "TEWKESBURY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "BE49B308-641F-40FD-9A14-BFC3F2861EF5"
+              },
+              "locality": {
+                "type": "literal",
+                "value": "TEWKESBURY"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "3"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "90000"
+              },
+              "street": {
+                "type": "literal",
+                "value": "ST MARYS LANE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "TEWKESBURY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/terraced"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "GLOUCESTERSHIRE"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2004-04-08"
+              },
+              "district": {
+                "type": "literal",
+                "value": "TEWKESBURY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "E36A8CF8-1051-4293-A617-9ECDF1EF0EE1"
+              },
+              "locality": {
+                "type": "literal",
+                "value": "TEWKESBURY"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "4"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "207000"
+              },
+              "street": {
+                "type": "literal",
+                "value": "ST MARYS LANE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "TEWKESBURY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/terraced"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "GLOUCESTERSHIRE"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2003-01-14"
+              },
+              "district": {
+                "type": "literal",
+                "value": "TEWKESBURY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "D61CFD3A-DE33-40FE-B73D-4DF954B06B5A"
+              },
+              "locality": {
+                "type": "literal",
+                "value": "TEWKESBURY"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "3"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "65350"
+              },
+              "street": {
+                "type": "literal",
+                "value": "ST MARYS LANE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "TEWKESBURY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/terraced"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "GLOUCESTERSHIRE"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2002-11-22"
+              },
+              "district": {
+                "type": "literal",
+                "value": "TEWKESBURY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "9E297161-5CE2-46F2-BCAC-43A19BBCC2EB"
+              },
+              "locality": {
+                "type": "literal",
+                "value": "TEWKESBURY"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "4"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "142000"
+              },
+              "street": {
+                "type": "literal",
+                "value": "ST MARYS LANE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "TEWKESBURY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/terraced"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "GLOUCESTERSHIRE"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "1997-04-11"
+              },
+              "district": {
+                "type": "literal",
+                "value": "TEWKESBURY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "D989F2F1-A640-412F-BE37-3C7117A0FF3E"
+              },
+              "locality": {
+                "type": "literal",
+                "value": "TEWKESBURY"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "3"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "40000"
+              },
+              "street": {
+                "type": "literal",
+                "value": "ST MARYS LANE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "TEWKESBURY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/terraced"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "GLOUCESTERSHIRE"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "1996-09-06"
+              },
+              "district": {
+                "type": "literal",
+                "value": "TEWKESBURY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "E54324D1-C27D-472B-A99B-B7570CFA5A78"
+              },
+              "locality": {
+                "type": "literal",
+                "value": "TEWKESBURY"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "2"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "47500"
+              },
+              "street": {
+                "type": "literal",
+                "value": "ST MARYS LANE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "TEWKESBURY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/semi-detached"
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

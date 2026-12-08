@@ -1,0 +1,1881 @@
+{
+  "key": "GET https://landregistry.data.gov.uk/landregistry/query?query=PREFIX+lrppi%3A+%3Chttp%3A%2F%2Flandregistry.data.gov.uk%2Fdef%2Fppi%2F%3E+PREFIX+lrcommon%3A+%3Chttp%3A%2F%2Flandregistry.data.gov.uk%2Fdef%2Fcommon%2F%3E+SELECT+%3Fid+%3Fprice+%3Fdate+%3Ftype+%3Festate+%3Fnew+%3Fcategory+%3Fpaon+%3Fsaon+%3Fstreet+%3Flocality+%3Ftown+%3Fdistrict+%3Fcounty+WHERE+%7B+%3Faddress+lrcommon%3Apostcode+%22DE22+1HN%22+.+%3Fsale+lrppi%3ApropertyAddress+%3Faddress+%3B+lrppi%3AtransactionId+%3Fid+%3B+lrppi%3ApricePaid+%3Fprice+%3B+lrppi%3AtransactionDate+%3Fdate+.+OPTIONAL+%7B+%3Fsale+lrppi%3ApropertyType+%3Ftype+%7D+OPTIONAL+%7B+%3Fsale+lrppi%3AestateType+%3Festate+%7D+OPTIONAL+%7B+%3Fsale+lrppi%3AnewBuild+%3Fnew+%7D+OPTIONAL+%7B+%3Fsale+lrppi%3AtransactionCategory+%3Fcategory+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Apaon+%3Fpaon+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Asaon+%3Fsaon+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Astreet+%3Fstreet+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Alocality+%3Flocality+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Atown+%3Ftown+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Adistrict+%3Fdistrict+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Acounty+%3Fcounty+%7D+%7D+ORDER+BY+DESC%28%3Fdate%29+%3Fid+LIMIT+1001",
+  "recorded_at": "2026-12-08T19:22:50.190598Z",
+  "request": {
+    "method": "GET",
+    "url": "https://landregistry.data.gov.uk/landregistry/query?query=PREFIX+lrppi%3A+%3Chttp%3A%2F%2Flandregistry.data.gov.uk%2Fdef%2Fppi%2F%3E+PREFIX+lrcommon%3A+%3Chttp%3A%2F%2Flandregistry.data.gov.uk%2Fdef%2Fcommon%2F%3E+SELECT+%3Fid+%3Fprice+%3Fdate+%3Ftype+%3Festate+%3Fnew+%3Fcategory+%3Fpaon+%3Fsaon+%3Fstreet+%3Flocality+%3Ftown+%3Fdistrict+%3Fcounty+WHERE+%7B+%3Faddress+lrcommon%3Apostcode+%22DE22+1HN%22+.+%3Fsale+lrppi%3ApropertyAddress+%3Faddress+%3B+lrppi%3AtransactionId+%3Fid+%3B+lrppi%3ApricePaid+%3Fprice+%3B+lrppi%3AtransactionDate+%3Fdate+.+OPTIONAL+%7B+%3Fsale+lrppi%3ApropertyType+%3Ftype+%7D+OPTIONAL+%7B+%3Fsale+lrppi%3AestateType+%3Festate+%7D+OPTIONAL+%7B+%3Fsale+lrppi%3AnewBuild+%3Fnew+%7D+OPTIONAL+%7B+%3Fsale+lrppi%3AtransactionCategory+%3Fcategory+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Apaon+%3Fpaon+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Asaon+%3Fsaon+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Astreet+%3Fstreet+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Alocality+%3Flocality+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Atown+%3Ftown+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Adistrict+%3Fdistrict+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Acounty+%3Fcounty+%7D+%7D+ORDER+BY+DESC%28%3Fdate%29+%3Fid+LIMIT+1001",
+    "headers": {
+      "accept": "application/sparql-results+json"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/sparql-results+json; charset=utf-8"
+    },
+    "body": {
+      "json": {
+        "head": {
+          "vars": [
+            "id",
+            "price",
+            "date",
+            "type",
+            "estate",
+            "new",
+            "category",
+            "paon",
+            "saon",
+            "street",
+            "locality",
+            "town",
+            "district",
+            "county"
+          ]
+        },
+        "results": {
+          "bindings": [
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2026-05-29"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "559C5AD4-FE64-AFE3-E063-4804A8C004A4"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "26"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "290000"
+              },
+              "street": {
+                "type": "literal",
+                "value": "WHEELDON AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/semi-detached"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2025-03-13"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "3DCCB7C9-D209-5B9D-E063-4704A8C0331E"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "4"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "347500"
+              },
+              "street": {
+                "type": "literal",
+                "value": "WHEELDON AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/terraced"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/additionalPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2023-10-20"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "12A8BAB6-EE35-2125-E063-4804A8C08CC1"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "12"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "250000"
+              },
+              "street": {
+                "type": "literal",
+                "value": "WHEELDON AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/terraced"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/additionalPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2023-07-21"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "045A1899-4FC8-9A24-E063-4804A8C048EA"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "20"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "250000"
+              },
+              "street": {
+                "type": "literal",
+                "value": "WHEELDON AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/terraced"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2022-06-23"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "EA3278A9-C9CF-2676-E053-6B04A8C015F8"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "8"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "382500"
+              },
+              "street": {
+                "type": "literal",
+                "value": "WHEELDON AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/terraced"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2021-10-04"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "D93B27B0-8FA8-3100-E053-6C04A8C08887"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "26"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "270000"
+              },
+              "street": {
+                "type": "literal",
+                "value": "WHEELDON AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/semi-detached"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2021-06-20"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "D22473F5-24D1-7B40-E053-6C04A8C0A630"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "28"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "325000"
+              },
+              "street": {
+                "type": "literal",
+                "value": "WHEELDON AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/detached"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2019-09-06"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "93E6821E-310A-40FD-E053-6B04A8C0C1DF"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "8"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "310000"
+              },
+              "street": {
+                "type": "literal",
+                "value": "WHEELDON AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/semi-detached"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2019-06-21"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "8CAC1318-2162-0253-E053-6B04A8C08E51"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "28"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "228000"
+              },
+              "street": {
+                "type": "literal",
+                "value": "WHEELDON AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/detached"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2018-06-29"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "726BF13A-9C34-0A46-E053-6C04A8C01D0D"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "18"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "269950"
+              },
+              "street": {
+                "type": "literal",
+                "value": "WHEELDON AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/semi-detached"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2017-11-10"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "5F54B81C-F53F-2B45-E053-6B04A8C01FB0"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "4"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "275000"
+              },
+              "street": {
+                "type": "literal",
+                "value": "WHEELDON AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/terraced"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2017-04-10"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "4E95D757-4C77-EDA1-E050-A8C0630539E2"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "18"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "257500"
+              },
+              "street": {
+                "type": "literal",
+                "value": "WHEELDON AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/semi-detached"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2015-11-06"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "25EA59F9-9E79-4D50-E050-A8C0630562D0"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "14"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "222000"
+              },
+              "street": {
+                "type": "literal",
+                "value": "WHEELDON AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/terraced"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2011-12-22"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "4B710D18-0C7C-42B4-906B-844B4B4B7BA0"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "14"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "127500"
+              },
+              "street": {
+                "type": "literal",
+                "value": "WHEELDON AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/terraced"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2010-06-21"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "0099AC2A-7712-4C6D-8B10-BDB595F89F45"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "20"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "200000"
+              },
+              "street": {
+                "type": "literal",
+                "value": "WHEELDON AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/terraced"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2009-03-20"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "85E50D79-73B9-43D6-8D5C-05C9FD07EED4"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "18"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "130300"
+              },
+              "street": {
+                "type": "literal",
+                "value": "WHEELDON AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/semi-detached"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2007-06-01"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "1FD58511-2C06-4469-A922-9219A29ADD0B"
+              },
+              "locality": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "4"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "180000"
+              },
+              "street": {
+                "type": "literal",
+                "value": "WHEELDON AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/terraced"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2006-11-15"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "40E68FC1-2E0E-46DC-AF49-0C652A621AB2"
+              },
+              "locality": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "6"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "247500"
+              },
+              "street": {
+                "type": "literal",
+                "value": "WHEELDON AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/semi-detached"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2005-12-20"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "99638063-DE2F-4FA5-98C5-759829E78484"
+              },
+              "locality": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "6"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "172000"
+              },
+              "street": {
+                "type": "literal",
+                "value": "WHEELDON AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/semi-detached"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2005-12-15"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "5B4AB0C8-CE84-4032-8A8C-C14CE82C32C1"
+              },
+              "locality": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "28"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "189000"
+              },
+              "street": {
+                "type": "literal",
+                "value": "WHEELDON AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/detached"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2004-09-07"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "1C88F08E-FA72-45E2-ABB5-E30CD5B25F1D"
+              },
+              "locality": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "56"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "120000"
+              },
+              "street": {
+                "type": "literal",
+                "value": "WHEELDON AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/terraced"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2003-07-07"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "9C38D437-A7DB-4C4B-82F9-FAF119AF32C0"
+              },
+              "locality": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "54"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "225000"
+              },
+              "street": {
+                "type": "literal",
+                "value": "WHEELDON AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/terraced"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2002-06-11"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "DEFFAE02-9B89-4736-9F79-644C6AD9E406"
+              },
+              "locality": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "58"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "83000"
+              },
+              "street": {
+                "type": "literal",
+                "value": "WHEELDON AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/terraced"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2001-05-31"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "313674C4-E8B7-4EBB-80FA-5C40DF307BD3"
+              },
+              "locality": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "28"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "94000"
+              },
+              "street": {
+                "type": "literal",
+                "value": "WHEELDON AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/detached"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2001-05-25"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "2A7477E5-5927-46ED-BF1E-1947D354764B"
+              },
+              "locality": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "4"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "87500"
+              },
+              "street": {
+                "type": "literal",
+                "value": "WHEELDON AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/terraced"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2000-12-20"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "979B88F7-7737-4661-ABC1-D6B4EA0EF5C5"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "28"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "71000"
+              },
+              "street": {
+                "type": "literal",
+                "value": "WHEELDON AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/detached"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2000-09-18"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "3388BC40-CB55-4947-82FC-5E8C2A749D1E"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "4"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "42500"
+              },
+              "street": {
+                "type": "literal",
+                "value": "WHEELDON AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/terraced"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2000-04-11"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "2E8D3F2E-E546-4465-A8D8-229466D07D33"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "28"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "66000"
+              },
+              "street": {
+                "type": "literal",
+                "value": "WHEELDON AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/detached"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "1998-07-16"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "7A3799C4-190D-4570-B9D2-66CAA464F774"
+              },
+              "locality": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "42"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "65500"
+              },
+              "street": {
+                "type": "literal",
+                "value": "WHEELDON AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/terraced"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "1997-10-03"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "66946EB7-6A1B-4DFA-9CDD-64A2842F8ED9"
+              },
+              "locality": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "42"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "59000"
+              },
+              "street": {
+                "type": "literal",
+                "value": "WHEELDON AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/terraced"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "1997-03-26"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "6CF611DB-640F-4ED7-B311-E9464FC91553"
+              },
+              "locality": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "40"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "64000"
+              },
+              "street": {
+                "type": "literal",
+                "value": "WHEELDON AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/semi-detached"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "1997-02-28"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "DE7A6E03-3CCD-4C77-A3CD-DBF1F6844BAE"
+              },
+              "locality": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "32"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "57500"
+              },
+              "street": {
+                "type": "literal",
+                "value": "WHEELDON AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/terraced"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "DERBYSHIRE"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "1996-11-22"
+              },
+              "district": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "D19ED5EB-C7D2-4B2B-963D-11E081EA5215"
+              },
+              "locality": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "8"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "74000"
+              },
+              "street": {
+                "type": "literal",
+                "value": "WHEELDON AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/semi-detached"
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

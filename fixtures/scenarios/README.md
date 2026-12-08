@@ -65,3 +65,5 @@ Trimming keeps the fixtures to about a megabyte in all:
   are not the real ones. The month list
   keeps only the months.
 - Coordinate pairs and other number arrays are written on one line.
+- **HM Land Registry Price Paid** answers are kept whole: they are public, and
+  the scenario postcodes have a few dozen sales between them.
