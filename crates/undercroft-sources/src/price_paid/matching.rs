@@ -12,13 +12,22 @@
 //!
 //! 1. Every word of the sale's SAON and PAON, in that order, appears in the
 //!    property's address, whole: `2` never matches `2A` or `12`.
-//! 2. Every other word of the property's address is a word of the sale's
-//!    street, locality, town, district or county: the property's address has
-//!    nothing (another number, a flat, a building name) that the sale lacks.
+//! 2. When the sale has a street, its words appear in the rest of the
+//!    property's address whole, in order and together: `HIGH STREET` is not
+//!    found in "High Wycombe", and "Park Road" is not `PARK ROAD EAST`.
+//! 3. Every other word of the property's address is a word of the sale's
+//!    locality, town, district or county: the property's address has
+//!    nothing (another number, a flat, a building name, another street)
+//!    that the sale lacks.
 //!
-//! Words that only say "this is a flat" (`FLAT`, `APARTMENT`) and `THE` are
-//! left out on both sides, and common street abbreviations are spelt out, so
-//! "Flat 2" matches SAON `2` and "St" matches `STREET`.
+//! `THE` is left out on both sides, and common street abbreviations are
+//! spelt out, so "St" matches `STREET`. Words that only say "this is a flat"
+//! (`FLAT`, `APARTMENT`) are left out of the SAON and PAON, so "Flat 2"
+//! matches SAON `2`. They still mark a flat: a property address that has
+//! one matches only a sale of a flat (one with a SAON, or a flat word in its
+//! PAON), and a sale whose SAON is nothing else ("THE FLAT") matches only a
+//! property address that has one. So "The Flat, 2 Mill Street" is never the
+//! house at 2 Mill Street.
 //!
 //! The property matches when the sales that pass are all at one address (one
 //! SAON, PAON and street). When sales at two different addresses pass, it is
@@ -28,8 +37,12 @@ use std::collections::BTreeSet;
 
 use super::model::{Sale, SaleAddress};
 
-/// Words dropped from both addresses before comparing them.
-const NOISE: &[&str] = &["FLAT", "APARTMENT", "THE"];
+/// Dropped from both addresses before comparing them.
+const THE: &str = "THE";
+
+/// Words that only say "this is a flat": dropped from a SAON or PAON, and
+/// left over in the property's address only when the sale has a SAON.
+const FLAT_WORDS: &[&str] = &["FLAT", "APARTMENT"];
 
 /// Abbreviations spelt out, on both sides alike.
 const ABBREVIATIONS: &[(&str, &str)] = &[
@@ -93,26 +106,47 @@ pub(super) fn words(text: &str) -> Vec<String> {
     words
 }
 
-fn without_noise(words: Vec<String>) -> Vec<String> {
+/// [`words`] without `THE`.
+fn compared(text: &str) -> Vec<String> {
+    let mut words = words(text);
+    words.retain(|w| w != THE);
     words
-        .into_iter()
-        .filter(|w| !NOISE.contains(&w.as_str()))
-        .collect()
 }
 
-/// The words that name the dwelling: SAON, then PAON.
-fn designators(address: &SaleAddress) -> Vec<String> {
-    let mut words = Vec::new();
-    for part in [&address.saon, &address.paon].into_iter().flatten() {
-        words.extend(self::words(part));
+fn is_flat_word(word: &str) -> bool {
+    FLAT_WORDS.contains(&word)
+}
+
+/// The part of a sale's address that names the dwelling.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+struct Designators {
+    /// Whether the sale is of a flat: it has a SAON, even one that is only
+    /// `FLAT`, or its PAON has a flat word.
+    flat: bool,
+    /// The SAON's words, then the PAON's, without the flat words.
+    words: Vec<String>,
+    /// Whether the SAON has nothing but flat words ("THE FLAT").
+    bare_saon: bool,
+}
+
+fn designators(address: &SaleAddress) -> Designators {
+    let saon = address.saon.as_deref().map_or_default(compared);
+    let paon = address.paon.as_deref().map_or_default(compared);
+    let flat = !saon.is_empty() || paon.iter().any(|w| is_flat_word(w));
+    let mut words: Vec<String> = saon.iter().filter(|w| !is_flat_word(w)).cloned().collect();
+    let bare_saon = !saon.is_empty() && words.is_empty();
+    words.extend(paon.into_iter().filter(|w| !is_flat_word(w)));
+    Designators {
+        flat,
+        words,
+        bare_saon,
     }
-    without_noise(words)
 }
 
-/// The words that place it: street, locality, town, district, county.
+/// The words that place it, other than the street: locality, town,
+/// district, county.
 fn place_words(address: &SaleAddress) -> BTreeSet<String> {
     [
-        &address.street,
         &address.locality,
         &address.town,
         &address.district,
@@ -120,23 +154,44 @@ fn place_words(address: &SaleAddress) -> BTreeSet<String> {
     ]
     .into_iter()
     .flatten()
-    .flat_map(|part| words(part))
+    .flat_map(|part| compared(part))
     .collect()
 }
 
 /// One address as Price Paid Data writes it, for telling addresses apart:
-/// its designators and its street.
+/// its designators (with whether it is of a flat) and its street.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct Identity {
-    designators: Vec<String>,
+    designators: Designators,
     street: Vec<String>,
 }
 
 fn identity(address: &SaleAddress) -> Identity {
     Identity {
         designators: designators(address),
-        street: address.street.as_deref().map_or_default(words),
+        street: address.street.as_deref().map_or_default(compared),
     }
+}
+
+/// The parts of a matched sale's address that were compared with the
+/// property's, as `SAON`, `PAON` and `STREET`.
+pub(super) fn matched_on(address: &SaleAddress) -> Vec<&'static str> {
+    let saon = address
+        .saon
+        .as_deref()
+        .is_some_and(|p| !compared(p).is_empty());
+    let paon = address
+        .paon
+        .as_deref()
+        .is_some_and(|p| !compared(p).is_empty());
+    let street = address
+        .street
+        .as_deref()
+        .is_some_and(|p| !compared(p).is_empty());
+    [(saon, "SAON"), (paon, "PAON"), (street, "STREET")]
+        .into_iter()
+        .filter_map(|(compared, part)| compared.then_some(part))
+        .collect()
 }
 
 /// The chosen property's address, as normalised words. Built from the EPC
@@ -159,35 +214,59 @@ impl PropertyAddress {
     pub fn from_lines<S: AsRef<str>>(lines: &[S]) -> Self {
         let mut words = Vec::new();
         for line in lines {
-            words.extend(self::words(line.as_ref()));
+            words.extend(compared(line.as_ref()));
         }
-        Self {
-            words: without_noise(words),
-        }
+        Self { words }
     }
 
     /// Whether `sale`'s address is this one, by the rule in the module docs.
     pub(super) fn matches(&self, sale: &SaleAddress) -> bool {
         let designators = designators(sale);
-        if designators.is_empty() {
+        if designators.words.is_empty() {
             return false;
         }
-        // 1. The designators, in order, as whole words.
         let mut used = vec![false; self.words.len()];
+        // 1. The designators, in order, as whole words.
         let mut from = 0;
-        for word in &designators {
+        for word in &designators.words {
             let Some(at) = self.words[from..].iter().position(|w| w == word) else {
                 return false;
             };
             used[from + at] = true;
             from += at + 1;
         }
-        // 2. Nothing left over but the street and the places.
+        // 2. The street, whole and together, in what is left.
+        let street = sale.street.as_deref().map_or_default(compared);
+        if !street.is_empty() {
+            let left: Vec<usize> = (0..self.words.len()).filter(|&i| !used[i]).collect();
+            let Some(run) = left.windows(street.len()).find(|run| {
+                run.iter()
+                    .zip(&street)
+                    .all(|(&i, word)| &self.words[i] == word)
+            }) else {
+                return false;
+            };
+            for &i in run {
+                used[i] = true;
+            }
+        }
+        // 3. Nothing left over but the places, and flat words when the
+        // sale is of a flat.
         let place = place_words(sale);
-        self.words
-            .iter()
-            .zip(used)
-            .all(|(word, used)| used || place.contains(word))
+        let mut flat_word = false;
+        for (word, used) in self.words.iter().zip(used) {
+            if used || place.contains(word) {
+                continue;
+            }
+            if is_flat_word(word) && designators.flat {
+                flat_word = true;
+                continue;
+            }
+            return false;
+        }
+        // A SAON that is only "FLAT" says no more than a flat word does, so
+        // the property's address must say it too.
+        !designators.bare_saon || flat_word
     }
 }
 
@@ -388,7 +467,7 @@ mod tests {
             "BRIDGE STREET"
         ));
         assert!(matches(
-            &["Flat 2, Bridge House"],
+            &["Flat 2, Bridge House", "Bridge Street"],
             Some("FLAT 2"),
             "BRIDGE HOUSE",
             "BRIDGE STREET"
@@ -441,16 +520,90 @@ mod tests {
 
     #[test]
     fn two_addresses_that_both_match_are_ambiguous() {
-        // The property's address has no street, and the postcode has a
-        // number 12 on two streets.
+        // One record has the street; another left it in the locality.
+        let mut no_street = address(None, "12", "MILL LANE");
+        no_street.locality = no_street.street.take();
         let sales = [
-            sale("T1", address(None, "12", "HIGH STREET")),
-            sale("T2", address(None, "12", "LOW STREET")),
+            sale("T1", address(None, "12", "MILL LANE")),
+            sale("T2", no_street),
         ];
         assert_eq!(
-            match_property(&sales, &epc(&["12"])),
+            match_property(&sales, &epc(&["12 Mill Lane", "Exampleton"])),
             PropertyMatch::Ambiguous(2)
         );
+    }
+
+    #[test]
+    fn a_saon_of_only_flat_is_never_the_house() {
+        let the_flat = address(Some("THE FLAT"), "2", "MILL STREET");
+        let house = address(None, "2", "MILL STREET");
+        // The flat is not the house, either way round.
+        assert!(!epc(&["The Flat", "2 Mill Street"]).matches(&house));
+        assert!(!epc(&["2 Mill Street"]).matches(&the_flat));
+        assert!(epc(&["The Flat", "2 Mill Street"]).matches(&the_flat));
+        assert!(epc(&["Flat", "2 Mill Street"]).matches(&the_flat));
+        assert!(epc(&["2 Mill Street"]).matches(&house));
+        // ... and they are two addresses, not one.
+        assert_ne!(identity(&the_flat), identity(&house));
+        assert_eq!(
+            identity(&the_flat),
+            identity(&address(Some("FLAT"), "2", "MILL STREET"))
+        );
+        let sales = [sale("T1", house), sale("T2", the_flat)];
+        let PropertyMatch::Matched(found) = match_property(&sales, &epc(&["2 Mill Street"])) else {
+            panic!("the house matches");
+        };
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].transaction_id, "T1");
+    }
+
+    #[test]
+    fn a_flat_word_in_the_paon_marks_a_flat() {
+        let sale = SaleAddress {
+            paon: Some("FLAT 2, 12".into()),
+            street: Some("HIGH STREET".into()),
+            ..SaleAddress::default()
+        };
+        assert!(epc(&["Flat 2", "12 High Street"]).matches(&sale));
+        assert_eq!(
+            identity(&sale),
+            identity(&address(Some("2"), "12", "HIGH STREET"))
+        );
+    }
+
+    #[test]
+    fn the_street_must_match_whole() {
+        let wycombe = |street: &str| SaleAddress {
+            paon: Some("12".into()),
+            street: Some(street.into()),
+            town: Some("HIGH WYCOMBE".into()),
+            ..SaleAddress::default()
+        };
+        let lines = ["12 High Street", "High Wycombe"];
+        assert!(epc(&lines).matches(&wycombe("HIGH STREET")));
+        // HIGH and STREET are both in the address, but not together.
+        assert!(!epc(&lines).matches(&wycombe("LOW STREET")));
+        // A longer street is another street.
+        assert!(!matches(&["12 Park Road"], None, "12", "PARK ROAD EAST"));
+        assert!(!matches(&["12 Park Road East"], None, "12", "PARK ROAD"));
+        // The street in another order is another street.
+        assert!(!matches(&["12 Road Park"], None, "12", "PARK ROAD"));
+        // A property address with no street matches no sale that has one.
+        assert!(!matches(&["12"], None, "12", "HIGH STREET"));
+        // A street with a flat word in its name is still a street.
+        assert!(matches(&["12 Flat Lane"], None, "12", "FLAT LANE"));
+        assert!(matches(&["12 The Green"], None, "12", "GREEN"));
+    }
+
+    #[test]
+    fn matched_on_names_what_was_compared() {
+        assert_eq!(
+            matched_on(&address(Some("FLAT 2"), "12", "HIGH STREET")),
+            ["SAON", "PAON", "STREET"]
+        );
+        let mut no_street = address(None, "12", "MILL LANE");
+        no_street.street = None;
+        assert_eq!(matched_on(&no_street), ["PAON"]);
     }
 
     #[test]

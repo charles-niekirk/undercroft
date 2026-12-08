@@ -22,7 +22,7 @@ use undercroft_core::{
 };
 use undercroft_engine::Retrieval;
 
-use super::matching::{PropertyMatch, match_property};
+use super::matching::{PropertyMatch, match_property, matched_on};
 use super::model::{Sale, SaleCategory, Sales, Tenure};
 use super::{Property, Unknown, source_ref};
 
@@ -260,7 +260,8 @@ fn property_cards(sales: &Sales, own: &[&Sale], retrieval: &Retrieval) -> Vec<Ca
     let mut status = Map::new();
     status.insert("status".into(), json!("MATCHED"));
     status.insert("matched_against".into(), json!("EPC_CERTIFICATE_ADDRESS"));
-    status.insert("matched_on".into(), json!(["SAON", "PAON", "STREET"]));
+    // The matched sales share one address, so one sale says what was compared.
+    status.insert("matched_on".into(), json!(matched_on(&latest.address)));
     details.insert("property_match".into(), Value::Object(status));
     let mut cards = vec![history.with_details(details)];
 
@@ -749,18 +750,20 @@ mod tests {
             "NO_MATCH"
         );
 
-        let mut two_streets = block();
-        two_streets.push(sale(
+        // A record that left the street in the locality could be flat 1
+        // too, but is written as another address.
+        let mut two_ways = block();
+        two_ways.push(sale(
             "L1",
             date!(2021 - 01 - 01),
             90_000,
             SaleAddress {
-                street: Some("LOW STREET".into()),
+                street: None,
+                locality: Some("HIGH STREET".into()),
                 ..address(Some("FLAT 1"), "12")
             },
         ));
-        let no_street = Property::Address(PropertyAddress::from_lines(&["Flat 1, 12"]));
-        let cards = cards(&sales(two_streets), &no_street, &Retrieval::live_now());
+        let cards = cards(&sales(two_ways), &flat("1"), &Retrieval::live_now());
         assert_eq!(ids(&cards), ["price-paid.sales"]);
         let status = &cards[0].details().unwrap()["property_match"];
         assert_eq!(status["status"], "AMBIGUOUS");
