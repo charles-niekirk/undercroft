@@ -16,6 +16,10 @@ use crate::db;
 /// How often expired rows are deleted from the L2 cache.
 const PURGE_EVERY: Duration = Duration::from_hours(1);
 
+/// How long shutdown waits for upstream fetches still in flight to land in
+/// the cache, and then for the database pool to close.
+const SHUTDOWN_DRAIN: Duration = Duration::from_secs(2);
+
 /// Builds the application from `config`, binds `listen`, and serves until a shutdown signal.
 pub(crate) async fn serve(listen: SocketAddr, config: Config) -> anyhow::Result<()> {
     // The pool connects lazily, so a database that is down or unset never blocks startup:
@@ -55,9 +59,30 @@ pub(crate) async fn serve(listen: SocketAddr, config: Config) -> anyhow::Result<
     if let Some(purge) = purge {
         purge.abort();
     }
+    shut_down(&cache, pool).await;
     served?;
     tracing::info!("shutdown complete");
     Ok(())
+}
+
+/// Lets upstream fetches still in flight (detached from the requests that
+/// started them) land in the cache, then closes the pool, each for at most
+/// [`SHUTDOWN_DRAIN`].
+async fn shut_down(cache: &Cache, pool: Option<PgPool>) {
+    let left = cache.drain(SHUTDOWN_DRAIN).await;
+    if left > 0 {
+        tracing::warn!(
+            flights = left,
+            "shutting down with upstream fetches in flight"
+        );
+    }
+    if let Some(pool) = pool
+        && tokio::time::timeout(SHUTDOWN_DRAIN, pool.close())
+            .await
+            .is_err()
+    {
+        tracing::warn!("the database pool did not close in time");
+    }
 }
 
 /// The upstream cache: L1 in memory, and L2 in Postgres when there is a database.
