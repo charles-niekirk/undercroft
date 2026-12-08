@@ -30,5 +30,6 @@ pub use download::{DownloadError, Downloader};
 pub use error::{ErrorChain, UpstreamError};
 pub use fixtures::{FIXTURES_ENV, FixtureMode, InvalidFixtureMode, REDACTED, UpstreamConfig};
 pub use policy::{BreakerPolicy, RateLimit, RetryPolicy, SourcePolicy};
+pub use rate::Budget;
 pub use reqwest::{Method, StatusCode, Url, header};
 pub use tokio::time::Instant;

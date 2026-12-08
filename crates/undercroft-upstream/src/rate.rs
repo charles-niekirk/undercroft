@@ -65,6 +65,26 @@ impl TokenBucket {
     }
 }
 
+/// A caller's own share of a source's rate limit: a token bucket that is
+/// never waited on. A feature that must not crowd out reports, such as the
+/// address picker's extra certificate reads, takes a token here before it
+/// spends one of the source's, and goes without when there is none.
+///
+/// Cheap to clone; clones share their tokens.
+#[derive(Debug, Clone)]
+pub struct Budget(std::sync::Arc<TokenBucket>);
+
+impl Budget {
+    pub fn new(limit: &RateLimit) -> Self {
+        Self(std::sync::Arc::new(TokenBucket::new(limit)))
+    }
+
+    /// Takes a token if there is one now; never waits.
+    pub fn try_take(&self) -> bool {
+        self.0.limiter.check().is_ok()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -98,6 +118,20 @@ mod tests {
         assert_eq!(started.elapsed(), Duration::ZERO);
         bucket.acquire(far()).await.unwrap();
         assert_eq!(started.elapsed(), Duration::from_millis(100));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_budget_never_waits() {
+        let budget = Budget::new(&RateLimit::per_second(2).with_burst(3));
+        let shared = budget.clone();
+        assert!((0..3).all(|_| shared.try_take()));
+        assert!(
+            !budget.try_take(),
+            "the burst is spent, and clones share it"
+        );
+        tokio::time::advance(Duration::from_millis(500)).await;
+        assert!(budget.try_take());
+        assert!(!budget.try_take());
     }
 
     #[tokio::test(start_paused = true)]
