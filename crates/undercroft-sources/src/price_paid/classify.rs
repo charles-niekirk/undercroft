@@ -4,8 +4,8 @@
 //! | Card | When | Severity |
 //! | --- | --- | --- |
 //! | `price-paid.sales` | always | `INFO`; `CLEAR` only when the postcode has no recorded sale at all |
-//! | `price-paid.quick-resale` | the property resold within 12 months for more than 20% more | `AMBER` |
-//! | `price-paid.leasehold` | the property's latest sale was leasehold | `AMBER` |
+//! | `price-paid.quick-resale` | the property resold within 12 months for more than 20% more | `AMBER`; `INFO` when every such pair has a category B sale |
+//! | `price-paid.leasehold` | the property's latest matched sale was recorded as leasehold | `AMBER` |
 //! | `price-paid.new-build` | the property was sold as a new build | `INFO` |
 //! | `price-paid.non-standard-sale` | the property has a category B sale | `INFO` |
 //!
@@ -55,17 +55,27 @@ pub const COVERAGE_CAVEAT: &str = "Price Paid Data records residential sales for
 pub const MATCH_CAVEAT: &str = "Price Paid Data has no UPRN, so these sales were matched on \
     the flat, house number or name and street in the address of the Energy Performance \
     Certificate registered for this property's UPRN. If that certificate is for another \
-    dwelling, so are these sales.";
+    dwelling, so are these sales. The match is strict, so sales recorded under another form \
+    of the address (with or without a building name, say) may be missing, including the \
+    latest.";
 
 /// On the leasehold card.
-pub const LEASE_CAVEAT: &str = "Check the lease's remaining length, ground rent and service \
-    charges with the seller's solicitor: they are not in open data.";
+pub const LEASE_CAVEAT: &str = "The tenure is as recorded at that sale: a later sale, a lease \
+    extension or a purchase of the freehold may have changed it. Check the tenure, the lease's \
+    remaining length, ground rent and service charges with the seller's solicitor: they are not \
+    in open data.";
 
 /// On the non-standard sale card: what category B is.
 pub const CATEGORY_B_CAVEAT: &str = "Category B covers repossessions and other transfers under \
     a power of sale, buy-to-let purchases identified by their mortgage, sales to companies and \
     other non-private buyers, and property classed as \"other\". Price Paid Data does not say \
     which. It is recorded from October 2013.";
+
+/// On a quick resale that includes a category B sale.
+pub const QUICK_RESALE_CATEGORY_B_CAVEAT: &str = "One of these sales is category B (for example \
+    a repossession or a portfolio transfer, which can record the whole portfolio's price \
+    against each property), so its price may not be a market price, and the rise may not be \
+    real.";
 
 /// The cards for `sales`, matched to `property` where its address allows.
 pub fn cards(sales: &Sales, property: &Property, retrieval: &Retrieval) -> Vec<CatchCard> {
@@ -149,7 +159,7 @@ fn reason_text(reason: UnavailableReason) -> &'static str {
 // --- the postcode's sales ------------------------------------------------------
 
 fn postcode_card(sales: &Sales, scope: Scope, retrieval: &Retrieval) -> CatchCard {
-    let provenance = retrieval.provenance(source_ref(), MatchType::PostcodeMatch);
+    let provenance = provenance(sales, retrieval, MatchType::PostcodeMatch);
     let all = &sales.sales;
     let mut card = match (all.first(), all.last()) {
         (Some(latest), Some(earliest)) => CatchCard::rated(
@@ -220,7 +230,7 @@ fn postcode_card(sales: &Sales, scope: Scope, retrieval: &Retrieval) -> CatchCar
 // --- the property's sales ------------------------------------------------------
 
 fn property_cards(sales: &Sales, own: &[&Sale], retrieval: &Retrieval) -> Vec<CatchCard> {
-    let provenance = || retrieval.provenance(source_ref(), MatchType::AddressMatch);
+    let provenance = || provenance(sales, retrieval, MatchType::AddressMatch);
     // `own` is newest first, and never empty.
     let (Some(latest), Some(earliest)) = (own.first(), own.last()) else {
         return Vec::new();
@@ -243,7 +253,8 @@ fn property_cards(sales: &Sales, own: &[&Sale], retrieval: &Retrieval) -> Vec<Ca
         provenance(),
         SALES_TITLE,
         format!(
-            "Price Paid Data records {} of this property since {}. The latest was {} on {}{}.",
+            "Price Paid Data has {} matched to this property's address since {}. The latest \
+             matched sale was {} on {}{}.",
             count(own.len(), false, "sale", "sales"),
             earliest.date.year(),
             pounds(latest.price),
@@ -285,7 +296,8 @@ fn leasehold(latest: &Sale, provenance: Provenance) -> Option<CatchCard> {
             provenance,
             "Leasehold",
             format!(
-                "The latest recorded sale of this property, on {}, was of a leasehold.",
+                "The latest sale matched to this property's address, on {}, was recorded as \
+                 leasehold.",
                 long_date(latest.date)
             ),
         )
@@ -352,17 +364,28 @@ fn non_standard(own: &[&Sale], provenance: Provenance) -> Option<CatchCard> {
 /// A resale within 12 months of the sale before it, for more than 20% more.
 /// `sales` is oldest first. The card names the latest such pair and lists
 /// them all.
+///
+/// It is `AMBER` only for a pair of standard (category A) sales. A category
+/// B price may not be a market price (a portfolio transfer can record the
+/// whole portfolio's price against each property), so a pair with a
+/// category B sale is `INFO`, with that caveat.
 fn quick_resale(sales: &[&Sale], provenance: Provenance) -> Option<CatchCard> {
     let pairs: Vec<(&Sale, &Sale)> = sales
         .windows(2)
         .map(|pair| (pair[0], pair[1]))
         .filter(|(before, after)| is_quick_resale(before, after))
         .collect();
-    let (before, after) = *pairs.last()?;
+    let standard = |(before, after): &&(&Sale, &Sale)| {
+        before.category != SaleCategory::B && after.category != SaleCategory::B
+    };
+    let (rating, &(before, after)) = match pairs.iter().rfind(standard) {
+        Some(pair) => (Rating::Amber, pair),
+        None => (Rating::Info, pairs.last()?),
+    };
     let mut card = CatchCard::rated(
         QUICK_RESALE_CARD,
         Category::PriceHistory,
-        Rating::Amber,
+        rating,
         provenance,
         "Resold within a year for more",
         format!(
@@ -379,14 +402,8 @@ fn quick_resale(sales: &[&Sale], provenance: Provenance) -> Option<CatchCard> {
         "A quick resale for much more can follow renovation, but can also be a fast \"flip\". \
          Ask what work was done and whether it was signed off.",
     );
-    if [before, after]
-        .iter()
-        .any(|s| s.category == SaleCategory::B)
-    {
-        card = card.with_caveat(
-            "One of these sales is category B (for example a repossession), whose price may not \
-             be a market price.",
-        );
+    if rating == Rating::Info {
+        card = card.with_caveat(QUICK_RESALE_CATEGORY_B_CAVEAT);
     }
     let listed: Vec<Value> = pairs
         .iter()
@@ -446,6 +463,17 @@ fn months_between(from: Date, to: Date) -> String {
 }
 
 // --- shared --------------------------------------------------------------------
+
+/// The cards' provenance, dated (`data_as_of`) by the postcode's latest
+/// recorded sale: the data read runs at least that far. Price Paid Data's
+/// publication month is not in the SPARQL answer.
+fn provenance(sales: &Sales, retrieval: &Retrieval, match_type: MatchType) -> Provenance {
+    let provenance = retrieval.provenance(source_ref(), match_type);
+    match sales.sales.first() {
+        Some(latest) if provenance.data_as_of.is_none() => provenance.with_data_as_of(latest.date),
+        _ => provenance,
+    }
+}
 
 fn with_completeness(mut card: CatchCard, sales: &Sales) -> CatchCard {
     if sales.truncated {
@@ -703,7 +731,7 @@ mod tests {
         assert!(
             history
                 .summary()
-                .contains("2 sales of this property since 2015"),
+                .contains("2 sales matched to this property's address since 2015"),
             "{}",
             history.summary()
         );
@@ -722,6 +750,78 @@ mod tests {
                 .contains(&LEASE_CAVEAT.to_owned())
         );
         assert_eq!(card(&cards, &NEW_BUILD_CARD).severity(), Severity::Info);
+        // Every card is dated by the postcode's latest sale (flat 11's).
+        for card in &cards {
+            assert_eq!(
+                card.provenance().unwrap().data_as_of,
+                Some(date!(2022 - 09 - 10)),
+                "{}",
+                card.id()
+            );
+        }
+    }
+
+    #[test]
+    fn a_quick_resale_with_a_category_b_sale_is_info() {
+        let mut list = block();
+        for sale in &mut list {
+            if sale.transaction_id == "F11A" {
+                sale.category = SaleCategory::B;
+            }
+        }
+        let flipped = cards(&sales(list), &flat("11"), &Retrieval::live_now());
+        let resale = card(&flipped, &QUICK_RESALE_CARD);
+        assert_eq!(resale.severity(), Severity::Info);
+        assert!(
+            resale
+                .caveats()
+                .contains(&QUICK_RESALE_CATEGORY_B_CAVEAT.to_owned())
+        );
+
+        // A standard pair as well is still AMBER, and named.
+        let mut list = block();
+        list.extend([
+            Sale {
+                category: SaleCategory::B,
+                ..sale(
+                    "F11C",
+                    date!(2023 - 01 - 10),
+                    100_000,
+                    address(Some("FLAT 11"), "12"),
+                )
+            },
+            sale(
+                "F11D",
+                date!(2023 - 06 - 10),
+                200_000,
+                address(Some("FLAT 11"), "12"),
+            ),
+        ]);
+        let cards = cards(&sales(list), &flat("11"), &Retrieval::live_now());
+        let resale = card(&cards, &QUICK_RESALE_CARD);
+        assert_eq!(resale.severity(), Severity::Amber);
+        assert!(
+            resale.summary().contains("10 September 2022"),
+            "{}",
+            resale.summary()
+        );
+        assert_eq!(
+            resale.details().unwrap()["resales"]
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
+    }
+
+    #[test]
+    fn an_empty_postcode_is_undated() {
+        let cards = cards(
+            &sales(Vec::new()),
+            &Property::NotChosen,
+            &Retrieval::live_now(),
+        );
+        assert_eq!(cards[0].provenance().unwrap().data_as_of, None);
     }
 
     #[test]

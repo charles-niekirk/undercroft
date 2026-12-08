@@ -3126,6 +3126,7 @@ expression: stable(report)
       "id": "price-paid.sales",
       "provenance": {
         "cached": false,
+        "data_as_of": "2026-08-26",
         "licence": "OGL-UK-3.0",
         "match_type": "POSTCODE_MATCH",
         "retrieved_at": "[timestamp]",
