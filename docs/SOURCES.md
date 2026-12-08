@@ -587,10 +587,11 @@ Loaded by `undercroft ingest os-open-uprn` and `undercroft ingest onsud` (PR 3.1
     for the latest certificate, then its full record (`Epc::certificate`, cached 30
     days), and four cards, all `RUNNING_COSTS`, `UPRN_MATCH`, never `CLEAR` and
     never carrying the address. No certificates is `NO_PROPERTY_MATCH`, never `CLEAR`.
-    An unknown UPRN returns 404 like a UPRN with no certificates. If the full record
-    fails to load, the source is `UNAVAILABLE` (one `epc.certificate` card). If the
-    register no longer has it (404), or it is for a different UPRN, all four cards
-    stay and the energy and fabric ones say they could not be checked.
+    An unknown UPRN returns 404 like a UPRN with no certificates. If the full
+    record cannot be had (the request fails or times out, the register no longer has it
+    (404), or it is for a different UPRN), all four cards stay: the band cards are built
+    from the search summary, and `epc.solid-walls` and `epc.fabric` say they could not be
+    checked and why (a caveat on every card), never `CLEAR`.
     - `epc.certificate`: `INFO` with the latest band and date; **`AMBER`** once the
       certificate is more than 10 years old (registration date plus 10 years).
     - `epc.rental-minimum`: the current band against EPC C from 1 Oct 2030, with the
@@ -600,9 +601,11 @@ Loaded by `undercroft ingest os-open-uprn` and `undercroft ingest onsud` (PR 3.1
       `INFO` "could not tell". An expired certificate is at least `AMBER`.
     - `epc.solid-walls`: solid walls (`solid`, stone, `cob`) with no insulation:
       band E/F/G `RED`, D `AMBER`, C or better `INFO`, no recognised band `AMBER`.
-      Insulated, partly insulated, no solid walls: `INFO`. **Unreadable** (no walls,
-      Welsh or U-value text, a solid wall that does not say, contradictions): `INFO`
-      "could not tell", never "no solid walls".
+      Fully insulated, or no solid walls: `INFO`. **Partly insulated, or unreadable**
+      (no walls, Welsh or U-value text, a solid wall that does not say, contradictions,
+      or the full record unavailable): "could not tell", `AMBER` at band E/F/G (an
+      uninsulated solid wall cannot be ruled out) and `INFO` otherwise; never "no solid
+      walls".
     - `epc.fabric`: `INFO` summary of roof insulation, glazing, main heating fuel and
       floor area, each "could not be read" or "not recorded" when it is.
     - Shown on every card, not only the first: several addresses under the UPRN,
