@@ -780,8 +780,22 @@ async fn a_uprn_that_cannot_be_placed_in_the_postcode_falls_back_to_its_centre(p
         assert_eq!(report["precision_note"]["reason"], reason, "{uprn}");
         assert_eq!(report["coordinates"], plain["coordinates"], "{uprn}");
         // The same cards as the postcode's own report (read from the cache
-        // it warmed): EPC has no property.
-        assert!(uncached(&report) == uncached(&plain), "{uprn}");
+        // it warmed): EPC has no property, and says why the UPRN was not
+        // used rather than asking for one.
+        let (mut cards, mut plain_cards) = (uncached(&report), uncached(&plain));
+        for cards in [&mut cards, &mut plain_cards] {
+            for card in cards.as_array_mut().unwrap() {
+                if card["id"] == "epc.certificate" {
+                    card["summary"] = Value::Null;
+                }
+            }
+        }
+        assert!(cards == plain_cards, "{uprn}");
+        let summary = card(&report, "epc.certificate")["summary"].to_string();
+        assert!(
+            summary.contains("See the report's precision note"),
+            "{summary}"
+        );
         assert_eq!(report["attributions"], plain["attributions"], "{uprn}");
     }
     // The building in another postcode was never asked about.
@@ -873,16 +887,44 @@ async fn before_the_uprn_datasets_are_loaded_a_uprn_cannot_be_checked(pool: PgPo
     let server = MockServer::start().await;
     let reports = bath_with_uprns(&server, &pool).await;
 
-    let report = body(get(&reports, "/v1/report?postcode=BA1%201LN&uprn=900000000001").await).await;
+    let uri = "/v1/report?postcode=BA1%201LN&uprn=900000000001";
+    let report = body(get(&reports, uri).await).await;
 
     assert_eq!(report["precision"], "POSTCODE_CENTROID_ONLY");
     assert_eq!(
         report["precision_note"]["reason"],
         "UPRN_LOOKUP_UNAVAILABLE"
     );
+    let epc = card(&report, "epc.certificate");
+    assert_eq!(epc["unavailable_reason"], "NO_PROPERTY_MATCH");
+    // The UPRN was given: the card says why it was not used, not "choose".
+    let summary = epc["summary"].as_str().unwrap();
+    assert!(!summary.contains("Choose"), "{summary}");
+    assert!(summary.contains("could not be checked"), "{summary}");
+
+    // Not cached: once the datasets load, the next request is at the
+    // building.
+    load_bath(&pool).await;
+    let loaded = body(get(&reports, uri).await).await;
+    assert_eq!(loaded["precision"], "BUILDING_UPRN", "{loaded:#}");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_dataset_without_its_attribution_is_not_used(pool: PgPool) {
+    load_bath(&pool).await;
+    sqlx::query("DELETE FROM datasets WHERE name = 'onsud'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let server = MockServer::start().await;
+    let reports = bath_with_uprns(&server, &pool).await;
+
+    let report = body(get(&reports, "/v1/report?postcode=BA1%201LN&uprn=900000000001").await).await;
+
+    assert_eq!(report["precision"], "POSTCODE_CENTROID_ONLY");
     assert_eq!(
-        card(&report, "epc.certificate")["unavailable_reason"],
-        "NO_PROPERTY_MATCH"
+        report["precision_note"]["reason"],
+        "UPRN_LOOKUP_UNAVAILABLE"
     );
 }
 

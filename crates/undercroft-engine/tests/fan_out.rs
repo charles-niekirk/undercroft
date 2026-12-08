@@ -12,8 +12,8 @@ use tokio::sync::Notify;
 use undercroft_cache::{Cache, Fetched};
 use undercroft_core::{
     Attribution, CardId, CatchCard, Category, Coordinates, Country, Freshness, MatchType, OGL_V3,
-    Precision, PropertyReport, Provenance, Rating, ReportQuery, Severity, SourceId, SourceRef,
-    UnavailableReason, Wgs84,
+    Precision, PrecisionFallback, PrecisionNote, PropertyReport, Provenance, Rating, ReportQuery,
+    Severity, SourceId, SourceRef, UnavailableReason, Wgs84,
 };
 use undercroft_engine::{
     DEFAULT_GRACE, DEFAULT_MAX_REPORT_TTL, Engine, EngineBuilder, EngineError, Fetcher,
@@ -609,6 +609,23 @@ async fn a_source_needing_a_uprn_runs_only_with_one() {
     assert_eq!(
         reason(&report, SourceId::Epc),
         Some(UnavailableReason::NoPropertyMatch)
+    );
+    let summary = card(&report, &stand_in_id(SourceId::Epc)).summary();
+    assert!(summary.contains("Choose the address"), "{summary}");
+    assert_eq!(epc.calls(), 0);
+
+    // A UPRN was asked for but not used: the card says why, not "choose".
+    let mut ctx = context(Country::England);
+    ctx.precision_note = Some(PrecisionNote {
+        reason: PrecisionFallback::UprnNotInPostcode,
+        message: "This UPRN is not in this postcode.".to_owned(),
+    });
+    let (report, _) = timed_report(&engine, ctx).await;
+    let summary = card(&report, &stand_in_id(SourceId::Epc)).summary();
+    assert!(!summary.contains("Choose"), "{summary}");
+    assert!(
+        summary.contains("could not be tied to this postcode"),
+        "{summary}"
     );
     assert_eq!(epc.calls(), 0);
 

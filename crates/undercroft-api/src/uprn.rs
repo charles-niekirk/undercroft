@@ -47,7 +47,8 @@ pub(crate) enum Found {
     ElsewhereOrUnlisted,
     /// Neither dataset knows it.
     Unknown,
-    /// The datasets could not be read: not loaded, or no database.
+    /// The datasets could not be read: not loaded (or loaded without the
+    /// `datasets` row their attributions come from), or no database.
     Unreadable,
     /// The database failed or was too slow. The next request may do better.
     Failed,
@@ -123,7 +124,10 @@ fn outside_great_britain(ctx: &mut ReportContext) {
 /// `ctx` moved to the building its query's UPRN names, if the datasets in
 /// `pool` place it in the postcode; otherwise at the postcode's centre with
 /// a note. Also says whether the lookup failed in a way the next request may
-/// put right, in which case the report should not be cached.
+/// put right, in which case the report should not be cached: the database
+/// failed or was slow, or the datasets are not loaded yet (a load can land
+/// at any time). Without a database at all nothing changes until a restart,
+/// which empties the report cache anyway.
 pub(crate) async fn resolve(
     pool: Option<&PgPool>,
     mut ctx: ReportContext,
@@ -156,7 +160,7 @@ pub(crate) async fn resolve(
         Ok(Ok(answer)) => answer,
         Ok(Err(LookupError::NotLoaded { table })) => {
             tracing::warn!(%table, "a UPRN was requested but the UPRN datasets are not loaded");
-            (Found::Unreadable, Vec::new())
+            return (locate(ctx, Found::Unreadable, Vec::new()), true);
         }
         Ok(Err(err)) => {
             tracing::warn!(error = %ErrorChain(&err), "the UPRN lookup failed");
@@ -200,6 +204,9 @@ async fn find(
 
 /// The attributions OS Open UPRN and ONSUD require, as their loads recorded
 /// them (with the release's year).
+///
+/// A dataset without its `datasets` row counts as not loaded: its data must
+/// not be used without the attribution its licence requires.
 pub(crate) async fn attributions(pool: &PgPool) -> Result<Vec<Attribution>, LookupError> {
     let mut found = Vec::new();
     for name in DATASETS {
@@ -208,7 +215,11 @@ pub(crate) async fn attributions(pool: &PgPool) -> Result<Vec<Attribution>, Look
                 text: dataset.attribution,
                 url: Some(OGL.to_owned()),
             }),
-            Ok(None) => tracing::warn!(dataset = name, "no datasets row for a loaded table"),
+            Ok(None) => {
+                return Err(LookupError::NotLoaded {
+                    table: format!("datasets ({name})"),
+                });
+            }
             Err(err) => return Err(err.into()),
         }
     }
