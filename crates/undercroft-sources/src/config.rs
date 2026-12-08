@@ -52,6 +52,8 @@ pub struct Overrides {
     /// The date the EPC certificate's age is judged against, in place of the
     /// day of the report, so that a test's fixtures do not age out.
     pub epc_today: Option<time::Date>,
+    /// HM Land Registry's SPARQL endpoint (the full URL, path included).
+    pub price_paid_url: Option<Url>,
 }
 
 /// A setting could not be read.

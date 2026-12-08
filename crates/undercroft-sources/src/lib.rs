@@ -40,3 +40,6 @@ pub mod crime;
 
 // 3.2 EPC client, and (3.3) the EPC certificate source built on it
 pub mod epc;
+
+// 3.6 price paid
+pub mod price_paid;
