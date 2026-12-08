@@ -9,7 +9,8 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
-axum.workspace = true
+axum = { workspace = true, features = ["query"] }
+moka.workspace = true
 serde.workspace = true
 sqlx.workspace = true
 thiserror.workspace = true
@@ -24,7 +25,9 @@ tower-http = { workspace = true, features = [
 tracing.workspace = true
 tracing-subscriber.workspace = true
 undercroft-core = { path = "../undercroft-core" }
+undercroft-engine = { path = "../undercroft-engine" }
 undercroft-sources = { path = "../undercroft-sources" }
+undercroft-upstream = { path = "../undercroft-upstream" }
 utoipa.workspace = true
 utoipa-axum.workspace = true
 utoipa-scalar.workspace = true
@@ -35,7 +38,6 @@ serde_json.workspace = true
 sqlx.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "rt-multi-thread", "sync"] }
 tower = { workspace = true, features = ["util"] }
-undercroft-upstream = { path = "../undercroft-upstream" }
 
 [lints]
 workspace = true

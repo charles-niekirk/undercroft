@@ -1,0 +1,325 @@
+//! `GET /v1/report` and `GET /v1/sources`.
+//!
+//! A report geocodes the postcode, then runs every registered source through
+//! the engine, all within the engine's deadline. The assembled report is kept
+//! for as long as the engine says it may be ([`Run::cache_for`]): the shortest
+//! TTL among the sources used, and not at all while a card is stale or a
+//! source failed in a way the next request may put right.
+
+use std::{iter, sync::Arc, time::Duration};
+
+use axum::{
+    Json,
+    extract::{Query, State, rejection::QueryRejection},
+    response::{IntoResponse as _, Response},
+};
+use moka::{Expiry, future::Cache};
+use serde::{Deserialize, Serialize};
+use undercroft_core::{PropertyReport, ReportQuery, SourceInfo};
+use undercroft_engine::{Engine, Run};
+use undercroft_sources::postcodes::Geocoder;
+use undercroft_upstream::Instant;
+use utoipa::ToSchema;
+
+use crate::{ApiError, AppState, Problem};
+
+/// How many assembled reports are kept in memory by default.
+pub const DEFAULT_REPORT_CAPACITY: u64 = 2_000;
+
+/// Builds reports: the geocoder, the engine with its registered sources, and
+/// the cache of assembled reports. Cheap to clone.
+#[derive(Debug, Clone)]
+pub struct Reports {
+    engine: Engine,
+    geocoder: Geocoder,
+    cache: Cache<ReportQuery, Cached>,
+}
+
+/// An assembled report and how long it may be served again.
+#[derive(Debug, Clone)]
+struct Cached {
+    report: Arc<PropertyReport>,
+    ttl: Duration,
+}
+
+/// Each report expires after its own TTL.
+struct ReportTtl;
+
+impl Expiry<ReportQuery, Cached> for ReportTtl {
+    fn expire_after_create(
+        &self,
+        _query: &ReportQuery,
+        cached: &Cached,
+        _created_at: std::time::Instant,
+    ) -> Option<Duration> {
+        Some(cached.ttl)
+    }
+
+    fn expire_after_update(
+        &self,
+        _query: &ReportQuery,
+        cached: &Cached,
+        _updated_at: std::time::Instant,
+        _current: Option<Duration>,
+    ) -> Option<Duration> {
+        Some(cached.ttl)
+    }
+}
+
+impl Reports {
+    /// Reports geocoded by `geocoder` and assembled by `engine`, keeping up to
+    /// [`DEFAULT_REPORT_CAPACITY`] of them.
+    pub fn new(engine: Engine, geocoder: Geocoder) -> Self {
+        Self::with_capacity(engine, geocoder, DEFAULT_REPORT_CAPACITY)
+    }
+
+    /// [`new`](Self::new), keeping up to `capacity` assembled reports.
+    pub fn with_capacity(engine: Engine, geocoder: Geocoder, capacity: u64) -> Self {
+        Self {
+            engine,
+            geocoder,
+            cache: Cache::builder()
+                .name("reports")
+                .max_capacity(capacity)
+                .expire_after(ReportTtl)
+                .build(),
+        }
+    }
+
+    /// The report for `query`: a cached one if it is still good, else a new
+    /// one, ready within the engine's deadline from now.
+    pub async fn report(&self, query: ReportQuery) -> Result<Arc<PropertyReport>, ApiError> {
+        if let Some(cached) = self.cache.get(&query).await {
+            return Ok(cached.report);
+        }
+
+        let deadline = Instant::now() + self.engine.deadline();
+        let ctx = self.geocoder.geocode(query.clone(), deadline).await?;
+        let Run { report, cache_for } = self.engine.run_until(ctx, deadline).await;
+        let report = Arc::new(report);
+        if let Some(ttl) = cache_for.filter(|ttl| !ttl.is_zero()) {
+            let cached = Cached {
+                report: Arc::clone(&report),
+                ttl,
+            };
+            self.cache.insert(query, cached).await;
+        }
+        Ok(report)
+    }
+
+    /// Every upstream source: postcodes.io first, then the engine's sources
+    /// in registration order.
+    pub fn sources(&self) -> Vec<SourceInfo> {
+        iter::once(self.geocoder.source_info())
+            .chain(self.engine.sources())
+            .collect()
+    }
+}
+
+/// The query string as sent, parsed by hand so that every mistake in it is a
+/// problem+json error rather than axum's plain-text rejection.
+#[derive(Debug, Deserialize)]
+pub(crate) struct RawReportQuery {
+    postcode: Option<String>,
+    uprn: Option<String>,
+}
+
+/// How much of a rejected value a problem's detail repeats.
+const ECHO_LIMIT: usize = 24;
+
+fn echo(value: &str) -> String {
+    let value = value.trim();
+    match value.char_indices().nth(ECHO_LIMIT) {
+        Some((end, _)) => format!("{}…", &value[..end]),
+        None => value.to_owned(),
+    }
+}
+
+impl TryFrom<RawReportQuery> for ReportQuery {
+    type Error = ApiError;
+
+    fn try_from(raw: RawReportQuery) -> Result<Self, ApiError> {
+        let present = |value: Option<String>| value.filter(|v| !v.trim().is_empty());
+
+        let Some(postcode) = present(raw.postcode) else {
+            return Err(ApiError::InvalidPostcode(
+                "the `postcode` query parameter is required, e.g. `postcode=BA1 1LN`".to_owned(),
+            ));
+        };
+        let postcode = postcode.parse().map_err(|_| {
+            ApiError::InvalidPostcode(format!("`{}` is not a valid UK postcode", echo(&postcode)))
+        })?;
+        let uprn = present(raw.uprn)
+            .map(|uprn| {
+                uprn.trim().parse().map_err(|_| {
+                    ApiError::InvalidUprn(format!(
+                        "`{}` is not a valid UPRN (expected 1 to 12 digits, not all zero)",
+                        echo(&uprn)
+                    ))
+                })
+            })
+            .transpose()?;
+        Ok(Self { postcode, uprn })
+    }
+}
+
+fn reports(state: &AppState) -> Result<&Reports, ApiError> {
+    state
+        .reports
+        .as_ref()
+        .ok_or_else(|| ApiError::NotReady("reports are not configured".to_owned()))
+}
+
+/// The Catch Cards for a property.
+///
+/// Geocodes the postcode, then asks every source that covers its nation, all
+/// within the report deadline (6 seconds by default). A source that fails, is
+/// slow, or does not cover the property still contributes a card, as
+/// `UNAVAILABLE` with its reason, so a report is returned even when some
+/// sources are down. Only a postcode that cannot be geocoded fails the request.
+///
+/// The UPRN is echoed in the report's query; building-level precision from it
+/// arrives in a later release.
+#[utoipa::path(
+    get,
+    path = "/report",
+    tag = "reports",
+    params(ReportQuery),
+    responses(
+        (status = 200, description = "The report", body = PropertyReport),
+        (
+            status = 404,
+            description = "The postcode is unknown, terminated, or has no location yet \
+                (`postcode-not-found`)",
+            body = Problem,
+            content_type = "application/problem+json",
+        ),
+        (
+            status = 422,
+            description = "The postcode or UPRN is invalid (`invalid-postcode`, \
+                `invalid-uprn`), or the postcode is in the Channel Islands or the Isle of Man \
+                (`unsupported-territory`)",
+            body = Problem,
+            content_type = "application/problem+json",
+        ),
+        (
+            status = 503,
+            description = "The postcode lookup service is down (`geocoder-unavailable`), or \
+                reports are not configured (`not-ready`)",
+            body = Problem,
+            content_type = "application/problem+json",
+        ),
+        (
+            status = 504,
+            description = "The postcode lookup did not finish in time (`timeout`)",
+            body = Problem,
+            content_type = "application/problem+json",
+        ),
+    ),
+)]
+pub(crate) async fn report(
+    State(state): State<AppState>,
+    query: Result<Query<RawReportQuery>, QueryRejection>,
+) -> Result<Response, ApiError> {
+    let reports = reports(&state)?;
+    let Query(raw) = query.map_err(|rejection| {
+        ApiError::InvalidPostcode(format!(
+            "the query string could not be read: {}",
+            rejection.body_text()
+        ))
+    })?;
+    let query = ReportQuery::try_from(raw)?;
+    let report = reports.report(query).await?;
+    Ok(Json(report.as_ref()).into_response())
+}
+
+/// Every upstream source the service uses.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+pub struct SourceList {
+    /// postcodes.io first, then the report sources in a stable order.
+    pub sources: Vec<SourceInfo>,
+}
+
+/// The upstream sources behind reports: what each covers, how long its data
+/// is cached, its licence and attribution, and its circuit breaker's state.
+#[utoipa::path(
+    get,
+    path = "/sources",
+    tag = "reports",
+    responses(
+        (status = 200, description = "The sources", body = SourceList),
+        (
+            status = 503,
+            description = "Reports are not configured (`not-ready`)",
+            body = Problem,
+            content_type = "application/problem+json",
+        ),
+    ),
+)]
+pub(crate) async fn sources(State(state): State<AppState>) -> Result<Json<SourceList>, ApiError> {
+    Ok(Json(SourceList {
+        sources: reports(&state)?.sources(),
+    }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(postcode: Option<&str>, uprn: Option<&str>) -> Result<ReportQuery, ApiError> {
+        ReportQuery::try_from(RawReportQuery {
+            postcode: postcode.map(str::to_owned),
+            uprn: uprn.map(str::to_owned),
+        })
+    }
+
+    #[test]
+    fn a_postcode_is_normalised_and_a_blank_uprn_ignored() {
+        let query = parse(Some(" ba11ln "), Some("")).unwrap();
+        assert_eq!(query.postcode.as_str(), "BA1 1LN");
+        assert_eq!(query.uprn, None);
+
+        let query = parse(Some("BA1 1LN"), Some("100121112345")).unwrap();
+        assert_eq!(query.uprn.unwrap().to_string(), "100121112345");
+    }
+
+    #[test]
+    fn a_missing_or_invalid_postcode_is_rejected() {
+        assert!(matches!(
+            parse(None, None),
+            Err(ApiError::InvalidPostcode(detail)) if detail.contains("required")
+        ));
+        assert!(matches!(
+            parse(Some("  "), None),
+            Err(ApiError::InvalidPostcode(detail)) if detail.contains("required")
+        ));
+        assert!(matches!(
+            parse(Some("NOT A POSTCODE"), None),
+            Err(ApiError::InvalidPostcode(detail)) if detail.contains("`NOT A POSTCODE`")
+        ));
+    }
+
+    #[test]
+    fn an_invalid_uprn_is_rejected() {
+        assert!(matches!(
+            parse(Some("BA1 1LN"), Some("12x")),
+            Err(ApiError::InvalidUprn(detail)) if detail.contains("`12x`")
+        ));
+        assert!(matches!(
+            parse(Some("BA1 1LN"), Some("0")),
+            Err(ApiError::InvalidUprn(_))
+        ));
+    }
+
+    #[test]
+    fn long_values_are_echoed_truncated() {
+        let long = "X".repeat(100);
+        let Err(ApiError::InvalidPostcode(detail)) = parse(Some(&long), None) else {
+            panic!("expected an invalid postcode");
+        };
+        assert!(
+            detail.contains(&format!("`{}…`", "X".repeat(ECHO_LIMIT))),
+            "{detail}"
+        );
+    }
+}

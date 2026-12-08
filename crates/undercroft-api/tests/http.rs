@@ -210,20 +210,36 @@ fn openapi_snapshot() {
 }
 
 #[test]
-fn openapi_publishes_the_core_schemas_before_any_v1_route_exists() {
+fn openapi_publishes_the_core_schemas_and_the_v1_routes() {
     let doc = serde_json::to_value(undercroft_api::openapi()).unwrap();
     let schemas = doc["components"]["schemas"].as_object().unwrap();
 
-    for name in ["PropertyReport", "CatchCard", "Problem", "Health"] {
+    for name in [
+        "PropertyReport",
+        "CatchCard",
+        "Problem",
+        "Health",
+        "SourceList",
+        "SourceInfo",
+    ] {
         assert!(schemas.contains_key(name), "missing schema {name}");
     }
-    assert!(
-        !doc["paths"]
-            .as_object()
-            .unwrap()
-            .keys()
-            .any(|p| p.starts_with("/v1"))
-    );
+    let paths = doc["paths"].as_object().unwrap();
+    assert!(paths.contains_key("/v1/report"));
+    assert!(paths.contains_key("/v1/sources"));
+}
+
+#[tokio::test]
+async fn v1_is_not_ready_without_reports() {
+    for uri in ["/v1/report?postcode=BA1%201LN", "/v1/sources"] {
+        let response = get(app(AppState::default()), uri).await;
+
+        assert_problem(&response, StatusCode::SERVICE_UNAVAILABLE);
+        assert_eq!(
+            json(response).await["type"],
+            "urn:undercroft:problem:not-ready"
+        );
+    }
 }
 
 #[tokio::test]
