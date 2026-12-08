@@ -32,6 +32,11 @@ pub(super) struct EaClient {
 }
 
 impl EaClient {
+    /// Where this client's circuit breaker is.
+    pub(super) fn breaker_state(&self) -> undercroft_upstream::BreakerState {
+        self.http.breaker_state()
+    }
+
     pub fn new(config: &UpstreamConfig, base_url: Option<&Url>) -> Result<Self, BuildError> {
         let policy = SourcePolicy {
             // No limit is published. A report is two list requests, then up

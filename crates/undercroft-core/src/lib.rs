@@ -24,5 +24,5 @@ pub use report::{
     Attribution, Bng, Coordinates, Country, Jurisdiction, Precision, PropertyReport, ReportQuery,
     Summary, Wgs84,
 };
-pub use source::SourceId;
+pub use source::{CircuitState, SourceId, SourceInfo};
 pub use uprn::{InvalidUprn, Uprn};

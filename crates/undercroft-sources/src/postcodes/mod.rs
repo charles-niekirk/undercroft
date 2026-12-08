@@ -17,8 +17,8 @@ use std::time::Duration;
 
 use time::OffsetDateTime;
 use undercroft_cache::{Cache, CacheError, Fetched};
-use undercroft_core::{Postcode, ReportQuery, SourceId};
-use undercroft_engine::{ReportContext, Retrieval};
+use undercroft_core::{OGL_V3, Postcode, ReportQuery, SourceId, SourceInfo};
+use undercroft_engine::{ReportContext, Retrieval, circuit, coverage};
 use undercroft_upstream::{Instant, UpstreamError};
 
 use crate::{SourcesConfig, SourcesError};
@@ -189,6 +189,24 @@ impl Geocoder {
     pub fn with_ttl(mut self, ttl: Duration) -> Self {
         self.ttl = ttl;
         self
+    }
+
+    /// postcodes.io as `GET /v1/sources` lists it, beside the fan-out sources:
+    /// it covers the whole UK, and every report depends on it.
+    pub fn source_info(&self) -> SourceInfo {
+        SourceInfo {
+            id: SourceId::PostcodesIo,
+            name: SourceId::PostcodesIo.name().to_owned(),
+            coverage: coverage::UNITED_KINGDOM.to_vec(),
+            ttl_seconds: self
+                .cache
+                .ttl_for(SourceId::PostcodesIo, self.ttl)
+                .as_secs(),
+            licence: OGL_V3.to_owned(),
+            url: "https://postcodes.io/".to_owned(),
+            attributions: vec![context::attribution(OffsetDateTime::now_utc().year())],
+            circuit: circuit(&[self.client.breaker_state()]),
+        }
     }
 
     /// The context for `query`: its postcode's centroid, country, district

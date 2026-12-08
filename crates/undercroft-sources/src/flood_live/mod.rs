@@ -213,6 +213,10 @@ impl Source for FloodLive {
         TIMEOUT
     }
 
+    fn breakers(&self) -> Vec<undercroft_upstream::BreakerState> {
+        vec![self.client.breaker_state()]
+    }
+
     fn stand_in(&self) -> StandIn {
         StandIn::new(LIVE_CARD, Category::FloodRisk, CARD_TITLE, source_ref())
     }

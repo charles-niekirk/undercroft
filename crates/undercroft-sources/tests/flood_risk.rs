@@ -11,8 +11,8 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use undercroft_cache::Cache;
 use undercroft_core::{
-    CatchCard, Coordinates, Country, Freshness, Precision, PropertyReport, ReportQuery, Severity,
-    UnavailableReason, Wgs84,
+    CatchCard, CircuitState, Coordinates, Country, Freshness, Precision, PropertyReport,
+    ReportQuery, Severity, UnavailableReason, Wgs84,
 };
 use undercroft_engine::{Engine, ReportContext};
 use undercroft_sources::flood_risk::{ATTRIBUTION, FloodRisk, INDIVIDUAL_PROPERTY_CAVEAT};
@@ -656,6 +656,7 @@ async fn a_failing_dataset_does_not_trip_the_others_breakers() {
         .await;
     empty(&server, &[ROFSW_PATH]).await;
     let engine = against(&server);
+    assert_eq!(engine.sources()[0].circuit, Some(CircuitState::Closed));
 
     // Two reports for one point: the zones and surface water answers are
     // cached after the first, so the second makes only failing rivers and
@@ -667,6 +668,8 @@ async fn a_failing_dataset_does_not_trip_the_others_breakers() {
             Some(UnavailableReason::UpstreamError)
         );
     }
+    // `GET /v1/sources` rolls the three breakers up: one open shows.
+    assert_eq!(engine.sources()[0].circuit, Some(CircuitState::Open));
 
     // A new point: the flood zones are still asked, not refused by a
     // breaker the rivers and sea failures opened.

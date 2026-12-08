@@ -132,6 +132,16 @@ impl Source for FloodRisk {
         Duration::from_secs(5)
     }
 
+    fn breakers(&self) -> Vec<undercroft_upstream::BreakerState> {
+        // One breaker per dataset, so one failing layer does not stop the
+        // others; the engine shows the worst.
+        vec![
+            self.zones.breaker_state(),
+            self.rivers_and_sea.breaker_state(),
+            self.surface_water.breaker_state(),
+        ]
+    }
+
     fn stand_in(&self) -> StandIn {
         StandIn::new(
             ZONE,

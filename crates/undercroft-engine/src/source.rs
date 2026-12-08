@@ -14,7 +14,7 @@ use undercroft_core::{
     Attribution, CardId, CatchCard, Category, Country, Freshness, MatchType, Provenance, SourceId,
     SourceRef, UnavailableReason,
 };
-use undercroft_upstream::{Instant, UpstreamError};
+use undercroft_upstream::{BreakerState, Instant, UpstreamError};
 
 use crate::ReportContext;
 
@@ -111,6 +111,14 @@ pub trait Source: Send + Sync + 'static {
     /// Attributions the source's licence requires whenever its data is shown.
     /// The report carries them when at least one of its cards is rated.
     fn attributions(&self) -> Vec<Attribution> {
+        Vec::new()
+    }
+
+    /// Where each of the source's upstream clients' circuit breakers is now,
+    /// for `GET /v1/sources`. One per [`UpstreamClient`](undercroft_upstream::UpstreamClient)
+    /// (flood risk has one per dataset); the engine shows the worst. Empty for
+    /// a source that calls no upstream.
+    fn breakers(&self) -> Vec<BreakerState> {
         Vec::new()
     }
 
@@ -587,6 +595,9 @@ pub(crate) type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 /// [`Source`] with its payload type erased, so sources of different types can
 /// share a list.
 pub(crate) trait DynSource: Send + Sync + 'static {
+    /// [`Source::breakers`].
+    fn breakers(&self) -> Vec<BreakerState>;
+
     /// Fetches, classifies and restamps the cards.
     fn run<'a>(
         &'a self,
@@ -596,6 +607,10 @@ pub(crate) trait DynSource: Send + Sync + 'static {
 }
 
 impl<S: Source> DynSource for S {
+    fn breakers(&self) -> Vec<BreakerState> {
+        Source::breakers(self)
+    }
+
     fn run<'a>(
         &'a self,
         ctx: &'a ReportContext,

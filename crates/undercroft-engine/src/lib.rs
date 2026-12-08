@@ -19,6 +19,8 @@ mod ttl;
 
 pub use capability::{Capability, CapabilityMap, banner_message, coverage};
 pub use context::ReportContext;
-pub use engine::{DEFAULT_DEADLINE, DEFAULT_GRACE, Engine, EngineBuilder, EngineError, Run};
+pub use engine::{
+    DEFAULT_DEADLINE, DEFAULT_GRACE, Engine, EngineBuilder, EngineError, Run, circuit,
+};
 pub use source::{Fetcher, Requirements, Retrieval, Source, SourceError, StandIn};
 pub use ttl::DEFAULT_MAX_REPORT_TTL;

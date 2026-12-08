@@ -1277,3 +1277,48 @@ async fn a_report_on_a_stale_geocode_is_not_cached() {
     });
     assert!(cache_for(&engine, ctx).await.is_some());
 }
+
+#[test]
+fn sources_are_listed_with_their_terms_and_the_worst_breaker() {
+    use undercroft_core::CircuitState;
+    use undercroft_engine::circuit;
+    use undercroft_upstream::BreakerState;
+
+    let mut police = Fake::answering(SourceId::PoliceUk, &[("police-uk.main", Rating::Info)]);
+    police.jurisdictions = coverage::ENGLAND_WALES_AND_NI;
+    police.ttl = Duration::from_hours(24);
+    police.attributions = vec![Attribution {
+        text: "data.police.uk".to_owned(),
+        url: None,
+    }];
+    let engine = engine([police]);
+
+    let sources = engine.sources();
+    assert_eq!(sources.len(), 1);
+    let info = &sources[0];
+    assert_eq!(info.id, SourceId::PoliceUk);
+    assert_eq!(info.name, "data.police.uk");
+    assert_eq!(
+        info.coverage,
+        [Country::England, Country::Wales, Country::NorthernIreland]
+    );
+    assert_eq!(info.ttl_seconds, 24 * 3600);
+    assert_eq!(info.licence, OGL_V3);
+    assert_eq!(info.attributions.len(), 1);
+    // The fake calls no upstream, so it has no breaker to show.
+    assert_eq!(info.circuit, None);
+
+    assert_eq!(
+        circuit(&[
+            BreakerState::Closed,
+            BreakerState::Open,
+            BreakerState::HalfOpen
+        ]),
+        Some(CircuitState::Open)
+    );
+    assert_eq!(
+        circuit(&[BreakerState::Closed, BreakerState::HalfOpen]),
+        Some(CircuitState::HalfOpen)
+    );
+    assert_eq!(circuit(&[BreakerState::Closed]), Some(CircuitState::Closed));
+}

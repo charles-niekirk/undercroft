@@ -186,6 +186,10 @@ impl Source for PoliceUk {
         Duration::from_secs(6)
     }
 
+    fn breakers(&self) -> Vec<undercroft_upstream::BreakerState> {
+        vec![self.client.breaker_state()]
+    }
+
     fn stand_in(&self) -> StandIn {
         StandIn::new(
             CRIME_CARD,

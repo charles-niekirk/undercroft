@@ -11,9 +11,10 @@ use time::OffsetDateTime;
 use tokio::task::JoinSet;
 use undercroft_cache::Cache;
 use undercroft_core::{
-    Attribution, CardId, CatchCard, Country, Freshness, PropertyReport, SourceId, UnavailableReason,
+    Attribution, CardId, CatchCard, CircuitState, Country, Freshness, PropertyReport, SourceId,
+    SourceInfo, UnavailableReason,
 };
-use undercroft_upstream::Instant;
+use undercroft_upstream::{BreakerState, Instant};
 
 use crate::assemble::{SourcedCard, assemble};
 use crate::source::DynSource;
@@ -264,6 +265,30 @@ impl Engine {
         &self.inner.capabilities
     }
 
+    /// Every registered source, in registration order, as `GET /v1/sources`
+    /// lists it: what it covers, how long it is cached, its terms, and where
+    /// its circuit breaker is now (the worst of its upstream clients').
+    pub fn sources(&self) -> Vec<SourceInfo> {
+        self.inner
+            .sources
+            .iter()
+            .map(|registered| SourceInfo {
+                id: registered.id,
+                name: registered.id.name().to_owned(),
+                coverage: registered.jurisdictions.to_vec(),
+                ttl_seconds: self
+                    .inner
+                    .cache
+                    .ttl_for(registered.id, registered.ttl)
+                    .as_secs(),
+                licence: registered.stand_in.source.licence.clone(),
+                url: registered.stand_in.source.url.clone(),
+                attributions: registered.attributions.clone(),
+                circuit: circuit(&registered.source.breakers()),
+            })
+            .collect()
+    }
+
     /// The report for `ctx`, ready within the engine's
     /// [deadline](EngineBuilder::deadline) from now.
     pub async fn report(&self, ctx: ReportContext) -> PropertyReport {
@@ -501,6 +526,18 @@ impl Registered {
             .unmet(ctx)
             .map(|(reason, summary)| self.stand_in.card(reason, summary))
     }
+}
+
+/// The worst of a source's breakers, or `None` if it has none.
+pub fn circuit(breakers: &[BreakerState]) -> Option<CircuitState> {
+    breakers
+        .iter()
+        .map(|state| match state {
+            BreakerState::Closed => CircuitState::Closed,
+            BreakerState::HalfOpen => CircuitState::HalfOpen,
+            BreakerState::Open => CircuitState::Open,
+        })
+        .reduce(CircuitState::worst)
 }
 
 /// `now + wait`, saturating at a year from now.
