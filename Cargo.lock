@@ -3099,11 +3099,13 @@ dependencies = [
  "serde_json",
  "sqlx",
  "thiserror 2.0.21",
+ "time",
  "tokio",
  "tower",
  "tower-http",
  "tracing",
  "tracing-subscriber",
+ "undercroft-cache",
  "undercroft-core",
  "undercroft-engine",
  "undercroft-sources",
@@ -3111,6 +3113,7 @@ dependencies = [
  "utoipa",
  "utoipa-axum",
  "utoipa-scalar",
+ "wiremock",
 ]
 
 [[package]]

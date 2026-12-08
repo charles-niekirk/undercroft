@@ -36,8 +36,11 @@ utoipa-scalar.workspace = true
 insta.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
+time.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "rt-multi-thread", "sync"] }
 tower = { workspace = true, features = ["util"] }
+undercroft-cache = { path = "../undercroft-cache" }
+wiremock.workspace = true
 
 [lints]
 workspace = true
