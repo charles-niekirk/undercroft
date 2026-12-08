@@ -22,11 +22,35 @@
 //! [`Epc::requirements`] tells the engine so, so that a source built on it is
 //! `UNAVAILABLE` / `NOT_CONFIGURED` and startup carries on.
 //!
-//! # Limits
+//! # Limits, and one instance
 //!
 //! The API allows 6,000 requests per 5 minutes per IP and token (429 above
 //! that). The client paces itself at 5,000 per 5 minutes, bursts of 50, so
 //! that the limit is never reached (see [`DEFAULT_RATE_LIMIT`]).
+//!
+//! That pace is kept by the [`Epc`] itself, so **a deployment must have one**:
+//! two would each send 5,000. [`Epc::new`] makes sure of it: it returns clones
+//! of one client for a [`SourcesConfig`] and all its clones, so build the
+//! config once at startup and give every source that needs EPC (3.3 and 3.4)
+//! `Epc::new(&config)`. ([`Epc::with_base_url`], for tests against a mock
+//! server, makes a client of its own.)
+//!
+//! # For 3.3 and 3.4
+//!
+//! - **No jurisdiction guard here.** The register covers England and Wales. A
+//!   Scottish or Northern Irish postcode just comes back as "no
+//!   certificates", so a source built on this must declare
+//!   [`coverage::ENGLAND_AND_WALES`](undercroft_engine::coverage) only and must
+//!   never turn an empty result into a `CLEAR` card.
+//! - **A search can skip records** ([`SearchResults::skipped`]): say so
+//!   instead of presenting what is left as everything.
+//! - **[`latest_per_uprn`] trusts the UPRN as the identity of a property.**
+//!   Address-matched UPRNs collide (one UPRN has been seen on certificates for
+//!   two different flats), and collapsing by UPRN then hides one of them. It
+//!   breaks a tie on the same `registration_date` by the higher certificate
+//!   number, which is arbitrary but stable.
+//! - **Show the attribution** ([`attributions`]) whenever EPC data is shown.
+//! - **No stale-if-error:** see [`TTL`].
 //!
 //! # Licence and personal data
 //!
@@ -42,7 +66,10 @@ mod token;
 
 use std::time::Duration;
 
+use std::sync::{Arc, Mutex, PoisonError};
+
 use undercroft_cache::Fetched;
+use undercroft_core::Attribution;
 use undercroft_core::{Postcode, Uprn};
 use undercroft_engine::{Fetcher, Requirements, SourceError};
 use undercroft_upstream::{BreakerState, Url};
@@ -50,9 +77,9 @@ use undercroft_upstream::{BreakerState, Url};
 pub use client::{DEFAULT_BASE_URL, DEFAULT_RATE_LIMIT};
 pub use model::{
     Address, Certificate, CertificateNumber, CertificateSummary, Element, EnergyBand,
-    InvalidCertificateNumber, UprnConfidence, UprnSource, latest_per_uprn,
+    InvalidCertificateNumber, SearchResults, UprnConfidence, UprnSource, latest_per_uprn,
 };
-use model::{RawCertificate, RawSummary};
+use model::{RawCertificate, RawSearch};
 pub use token::{EpcToken, InvalidToken};
 
 use crate::{SourcesConfig, SourcesError};
@@ -63,24 +90,93 @@ pub const TOKEN_ENV: &str = "UNDERCROFT_EPC_TOKEN";
 /// How long a search or a certificate is kept: the 30 days that SOURCES.md
 /// allows for EPC data, which is also the cache's ceiling for it. Certificates
 /// are valid for 10 years, but the data is personal, so retention is the TTL.
+///
+/// Because the TTL *is* the ceiling, and the ceiling bounds the stale window
+/// too, EPC has **no stale-if-error window**: an expired entry is never served,
+/// even when the API is down. (A shorter [`Epc::with_ttl`] leaves one.)
 pub const TTL: Duration = Duration::from_hours(30 * 24);
 
-/// The EPC client. Cheap to clone; share one.
+/// The attributions owed whenever EPC data is shown: the OGL for everything
+/// but the address, and the OS and Royal Mail notice that the address and
+/// postcode fields come with. The licence asks for a copy of the notice to go
+/// with any address data that is shared, so show these wherever the picker's
+/// addresses are.
+pub fn attributions() -> Vec<Attribution> {
+    vec![
+        Attribution {
+            text: "Contains public sector information licensed under the Open Government \
+                   Licence v3.0."
+                .into(),
+            url: Some(
+                "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/".into(),
+            ),
+        },
+        Attribution {
+            text: ADDRESS_NOTICE.into(),
+            url: Some(
+                "https://get-energy-performance-data.communities.gov.uk/guidance/licensing-restrictions"
+                    .into(),
+            ),
+        },
+    ]
+}
+
+/// The register's Ordnance Survey and Royal Mail notice for its address and
+/// postcode fields, as the licensing page words it.
+pub const ADDRESS_NOTICE: &str = "Address data (address lines and postcode) is processed against \
+    Ordnance Survey's AddressBase Premium product, which incorporates Royal Mail's PAF database. \
+    MHCLG has published it with the consent of Ordnance Survey and Royal Mail Group Limited, who \
+    reserve all their respective copyright, database rights, trademarks and other intellectual \
+    property rights. Its use is permitted solely for purposes related to the energy performance \
+    of buildings.";
+
+/// The EPC client. Cheap to clone, and clones share one rate limit and circuit
+/// breaker: see "Limits, and one instance" in the module docs.
 #[derive(Debug, Clone)]
 pub struct Epc {
     /// `None` without a token.
-    client: Option<client::EpcClient>,
+    client: Option<Arc<client::EpcClient>>,
     ttl: Duration,
 }
 
+/// Where a [`SourcesConfig`] keeps its one [`Epc`], so that every
+/// `Epc::new(&config)` shares a rate limit. Leave it at its default.
+///
+/// It is a cache, not a setting, so it takes no part in comparing configs.
+#[derive(Debug, Clone, Default)]
+pub struct SharedEpc(Arc<Mutex<Option<Epc>>>);
+
+impl PartialEq for SharedEpc {
+    fn eq(&self, _other: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for SharedEpc {}
+
 impl Epc {
-    /// A client for the real API, with the token in `config` if it has one.
+    /// The client for the real API, with the token in `config` if it has one.
+    ///
+    /// Every call with the same config (or a clone of it) returns clones of
+    /// one client, which is what makes the rate limit hold. The token is read
+    /// on the first call, so set it before then.
     pub fn new(config: &SourcesConfig) -> Result<Self, SourcesError> {
-        Self::build(config, None, DEFAULT_RATE_LIMIT)
+        let mut slot = config
+            .epc_instance
+            .0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some(epc) = slot.as_ref() {
+            return Ok(epc.clone());
+        }
+        let epc = Self::build(config, None, DEFAULT_RATE_LIMIT)?;
+        *slot = Some(epc.clone());
+        Ok(epc)
     }
 
     /// Calls `base_url` instead of the real API, e.g. a mock server in tests.
-    /// Uses the token in `config`, so there is still none without one.
+    /// Uses the token in `config`, so there is still none without one. It is
+    /// a client of its own, not the config's shared one.
     pub fn with_base_url(config: &SourcesConfig, base_url: &Url) -> Result<Self, SourcesError> {
         Self::build(config, Some(base_url), DEFAULT_RATE_LIMIT)
     }
@@ -103,7 +199,8 @@ impl Epc {
             .epc_token
             .clone()
             .map(|token| client::EpcClient::new(&config.upstream, base_url, token, rate_limit))
-            .transpose()?;
+            .transpose()?
+            .map(Arc::new);
         Ok(Self { client, ttl: TTL })
     }
 
@@ -133,32 +230,33 @@ impl Epc {
     pub fn breakers(&self) -> Vec<BreakerState> {
         self.client
             .iter()
-            .map(client::EpcClient::breaker_state)
+            .map(|client| client.breaker_state())
             .collect()
     }
 
-    fn client(&self) -> Result<&client::EpcClient, SourceError> {
-        self.client.as_ref().ok_or(SourceError::NotConfigured)
+    fn client(&self) -> Result<Arc<client::EpcClient>, SourceError> {
+        self.client.clone().ok_or(SourceError::NotConfigured)
     }
 
     /// Every certificate registered for the postcode, newest first. Old
     /// certificates are included: use [`latest_per_uprn`] to keep one for each
-    /// property. Empty when the register has none.
+    /// property. Empty when the register has none (or the postcode is outside
+    /// England and Wales: see the module docs).
     pub async fn search_postcode(
         &self,
         fx: &Fetcher,
         postcode: &Postcode,
-    ) -> Result<Vec<CertificateSummary>, SourceError> {
-        let client = self.client()?.clone();
+    ) -> Result<SearchResults, SourceError> {
+        let client = self.client()?;
         let postcode = postcode.as_str().to_owned();
         let key = format!("search/postcode/v1/{postcode}");
-        let found: Vec<RawSummary> = fx
+        let found: RawSearch = fx
             .cached_for(&key, self.ttl, move |deadline| async move {
                 let query = client::Query::Postcode(&postcode);
                 Ok(Fetched::new(client.search(query, deadline).await?))
             })
             .await?;
-        Ok(summaries(found))
+        Ok(found.into())
     }
 
     /// Every certificate registered for the UPRN, newest first. Empty when the
@@ -167,17 +265,17 @@ impl Epc {
         &self,
         fx: &Fetcher,
         uprn: Uprn,
-    ) -> Result<Vec<CertificateSummary>, SourceError> {
-        let client = self.client()?.clone();
+    ) -> Result<SearchResults, SourceError> {
+        let client = self.client()?;
         let padded = uprn.zero_padded();
         let key = format!("search/uprn/v1/{padded}");
-        let found: Vec<RawSummary> = fx
+        let found: RawSearch = fx
             .cached_for(&key, self.ttl, move |deadline| async move {
                 let query = client::Query::Uprn(&padded);
                 Ok(Fetched::new(client.search(query, deadline).await?))
             })
             .await?;
-        Ok(summaries(found))
+        Ok(found.into())
     }
 
     /// The full certificate, or `None` if the register has no such number.
@@ -186,7 +284,7 @@ impl Epc {
         fx: &Fetcher,
         number: &CertificateNumber,
     ) -> Result<Option<Certificate>, SourceError> {
-        let client = self.client()?.clone();
+        let client = self.client()?;
         let key = format!("certificate/v1/{number}");
         let fetching = number.clone();
         let raw: Option<RawCertificate> = fx
@@ -196,12 +294,6 @@ impl Epc {
             .await?;
         Ok(raw.map(|raw| Certificate::new(number.clone(), raw)))
     }
-}
-
-fn summaries(found: Vec<RawSummary>) -> Vec<CertificateSummary> {
-    let mut summaries: Vec<CertificateSummary> = found.into_iter().map(Into::into).collect();
-    model::newest_first(&mut summaries);
-    summaries
 }
 
 #[cfg(test)]
@@ -226,6 +318,38 @@ mod tests {
         let epc = Epc::new(&SourcesConfig::default()).unwrap();
         assert!(!epc.is_configured());
         assert_eq!(epc.breakers().len(), 0);
+    }
+
+    #[test]
+    fn one_config_gives_one_client_and_so_one_rate_limit() {
+        let config = SourcesConfig {
+            epc_token: Some(EpcToken::new("tok").unwrap()),
+            ..SourcesConfig::default()
+        };
+        let first = Epc::new(&config).unwrap();
+        let second = Epc::new(&config.clone()).unwrap();
+        assert!(Arc::ptr_eq(
+            first.client.as_ref().unwrap(),
+            second.client.as_ref().unwrap()
+        ));
+        // A separately built config is a separate deployment.
+        let other = Epc::new(&SourcesConfig {
+            epc_token: config.epc_token.clone(),
+            ..SourcesConfig::default()
+        })
+        .unwrap();
+        assert!(!Arc::ptr_eq(
+            first.client.as_ref().unwrap(),
+            other.client.as_ref().unwrap()
+        ));
+    }
+
+    #[test]
+    fn the_attribution_names_the_ogl_and_the_address_notice() {
+        let attributions = attributions();
+        assert_eq!(attributions.len(), 2);
+        assert!(attributions[0].text.contains("Open Government Licence"));
+        assert!(attributions[1].text.contains("Royal Mail"));
     }
 
     #[test]

@@ -3,6 +3,7 @@
 
 use std::time::Duration;
 
+use serde::Deserialize;
 use undercroft_core::SourceId;
 use undercroft_upstream::{
     BuildError, Instant, RateLimit, SourcePolicy, UpstreamClient, UpstreamConfig, UpstreamError,
@@ -10,7 +11,8 @@ use undercroft_upstream::{
 };
 
 use super::model::{
-    CertificateNumber, CertificatePage, ErrorPage, RawCertificate, RawSummary, SearchPage,
+    CertificateNumber, CertificatePage, ErrorPage, RawCertificate, RawSearch, RawSummary,
+    SearchPage,
 };
 use super::token::EpcToken;
 
@@ -93,36 +95,62 @@ impl EpcClient {
             .bearer_auth(self.token.expose())
     }
 
+    /// Sends a request, saying so when the API rejects the token.
+    async fn send(
+        &self,
+        request: undercroft_upstream::UpstreamRequest,
+        deadline: Instant,
+    ) -> Result<UpstreamResponse, UpstreamError> {
+        let response = request.send(deadline).await?;
+        let status = response.status().as_u16();
+        if matches!(status, 401 | 403) {
+            tracing::warn!(
+                status,
+                "EPC token rejected: check UNDERCROFT_EPC_TOKEN (it may have expired)"
+            );
+        }
+        Ok(response)
+    }
+
     /// Every certificate for `query`, across pages, each exactly as the API
     /// listed it.
     ///
-    /// No certificates is `Ok(vec![])`: the API answers 404 with its own error
-    /// body for that. A 404 with any other body (a gateway's) is an error, and
-    /// so is every other non-200 status, so that a failure is never read as
-    /// "no certificates".
+    /// No certificates is an empty result: the API answers 404 with
+    /// [`NONE_FOUND`] for that. A 404 with any other body (a moved route, a
+    /// gateway's page) is an error, and so is every other non-200 status, so
+    /// that a failure is never read as "no certificates" and cached.
+    ///
+    /// A listing that ends before the API's own `totalRecords` is an error too:
+    /// the pages must run on one after another and add up. A single record that
+    /// cannot be decoded is skipped (logged, and counted in the result), so one
+    /// odd certificate does not hide the others.
     pub async fn search(
         &self,
         query: Query<'_>,
         deadline: Instant,
-    ) -> Result<Vec<RawSummary>, UpstreamError> {
+    ) -> Result<RawSearch, UpstreamError> {
         let (name, value) = query.parameter();
         let mut found = Vec::new();
+        let mut skipped = 0_u32;
+        let mut listed = 0_u64;
+        let mut total: Option<u64> = None;
         let mut page = 1;
         loop {
             let response = self
-                .get("/api/domestic/search")
-                .query(&[
-                    (name, value.clone()),
-                    ("page_size", PAGE_SIZE.to_string()),
-                    ("current_page", page.to_string()),
-                ])
-                .send(deadline)
+                .send(
+                    self.get("/api/domestic/search").query(&[
+                        (name, value.clone()),
+                        ("page_size", PAGE_SIZE.to_string()),
+                        ("current_page", page.to_string()),
+                    ]),
+                    deadline,
+                )
                 .await?;
-            if is_none_found(&response) {
+            if is_none_found(&response, NONE_FOUND) {
                 // On page 1 this is "no certificates"; on a later page it
                 // means the listing changed under us.
                 return if page == 1 {
-                    Ok(found)
+                    Ok(RawSearch { found, skipped })
                 } else {
                     Err(UpstreamError::decode(
                         "a search page vanished while paging through it",
@@ -130,18 +158,53 @@ impl EpcClient {
                 };
             }
             let body: SearchPage = ok(response)?.json()?;
-            found.extend(body.data);
+            match total {
+                Some(total) if total != body.pagination.total_records => {
+                    return Err(UpstreamError::decode(
+                        "the number of records changed while paging through a search",
+                    ));
+                }
+                _ => total = Some(body.pagination.total_records),
+            }
+            for (index, record) in body.data.iter().enumerate() {
+                listed += 1;
+                match RawSummary::deserialize(record) {
+                    Ok(summary) => found.push(summary),
+                    Err(error) => {
+                        skipped += 1;
+                        // Not the error's text: it can quote the address.
+                        tracing::warn!(
+                            page,
+                            index,
+                            kind = ?error.classify(),
+                            certificate_number = record
+                                .get("certificateNumber")
+                                .and_then(serde_json::Value::as_str)
+                                .filter(|n| n.parse::<CertificateNumber>().is_ok()),
+                            "skipped an EPC search record that could not be read",
+                        );
+                    }
+                }
+            }
             match body.pagination.next_page {
-                None => return Ok(found),
-                Some(next) if next > page && next <= MAX_PAGES => page = next,
+                None => break,
+                Some(next) if next == page + 1 && next <= MAX_PAGES => page = next,
                 Some(next) => {
                     return Err(UpstreamError::decode(format!(
-                        "search paging went from page {page} to {next}, past the {MAX_PAGES} \
-                         pages this client follows"
+                        "search paging went from page {page} to {next}; expected page {} \
+                         (and no more than {MAX_PAGES} pages)",
+                        page + 1
                     )));
                 }
             }
         }
+        let total = total.unwrap_or_default();
+        if listed != total {
+            return Err(UpstreamError::decode(format!(
+                "a search listed {listed} of the {total} records the API counted"
+            )));
+        }
+        Ok(RawSearch { found, skipped })
     }
 
     /// The certificate, or `None` if the register has no such number.
@@ -151,11 +214,13 @@ impl EpcClient {
         deadline: Instant,
     ) -> Result<Option<RawCertificate>, UpstreamError> {
         let response = self
-            .get("/api/certificate")
-            .query(&[("certificate_number", number.as_str())])
-            .send(deadline)
+            .send(
+                self.get("/api/certificate")
+                    .query(&[("certificate_number", number.as_str())]),
+                deadline,
+            )
             .await?;
-        if is_none_found(&response) {
+        if is_none_found(&response, CERTIFICATE_NOT_FOUND) {
             return Ok(None);
         }
         let page: CertificatePage = ok(response)?.json()?;
@@ -163,14 +228,23 @@ impl EpcClient {
     }
 }
 
+/// What the API says, in a 404, when a search matched nothing.
+pub(super) const NONE_FOUND: &str = "No certificates could be found for that query";
+
+/// What the API says, in a 404, of a certificate number it does not have.
+pub(super) const CERTIFICATE_NOT_FOUND: &str = "Certificate not found";
+
 /// Whether this is the API's own "nothing matched" answer: a 404 whose body is
-/// the API's error JSON. (A search with no results, an unknown certificate
-/// number.) A 404 from anything else in the way is not one.
-fn is_none_found(response: &UpstreamResponse) -> bool {
+/// its error JSON with exactly `message`.
+///
+/// Only the two known messages count, because "none found" is cached for 30
+/// days: a 404 for any other reason (a moved route that still answers in the
+/// API's error format, say) must be an error, not an empty postcode for a month.
+fn is_none_found(response: &UpstreamResponse, message: &str) -> bool {
     response.status().as_u16() == 404
         && response
             .json::<ErrorPage>()
-            .is_ok_and(|page| !page.data.error.is_empty())
+            .is_ok_and(|page| page.data.error.trim() == message)
 }
 
 /// A 200, and nothing else: the 4xx the API sends for a bad request or a bad

@@ -378,23 +378,59 @@ pub fn latest_per_uprn(summaries: Vec<CertificateSummary>) -> Vec<CertificateSum
 }
 
 /// The order the search results are most useful in: newest first.
-pub(super) fn newest_first(summaries: &mut [CertificateSummary]) {
+fn newest_first(summaries: &mut [CertificateSummary]) {
     summaries.sort_by_key(|s| (Reverse(s.registration_date), s.certificate_number.clone()));
 }
 
-/// The paging block of a search.
+/// The paging block of a search. Both fields matter: the total says how many
+/// records there are, so that a listing that ends early is noticed.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct Pagination {
+    pub total_records: u64,
     #[serde(default)]
     pub next_page: Option<u32>,
 }
 
-/// `{ "data": [...], "pagination": {...} }`.
+/// `{ "data": [...], "pagination": {...} }`. The records are decoded one by
+/// one, so that one the client cannot read is skipped, not the whole search.
 #[derive(Debug, Deserialize)]
 pub(super) struct SearchPage {
-    pub data: Vec<RawSummary>,
+    pub data: Vec<serde_json::Value>,
     pub pagination: Pagination,
+}
+
+/// A whole search, as the cache stores it.
+#[derive(Clone, Serialize, Deserialize)]
+pub(super) struct RawSearch {
+    pub found: Vec<RawSummary>,
+    /// Records the client could not read and left out.
+    pub skipped: u32,
+}
+
+/// The certificates a search found, newest first.
+///
+/// It has no `Serialize`: see [`Address`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SearchResults {
+    pub certificates: Vec<CertificateSummary>,
+    /// Records the register listed that the client could not read and so left
+    /// out (each is logged). When this is not zero, `certificates` is **not**
+    /// everything the register has: a caller that would show "no certificate"
+    /// or the latest one must say so.
+    pub skipped: u32,
+}
+
+impl From<RawSearch> for SearchResults {
+    fn from(raw: RawSearch) -> Self {
+        let mut certificates: Vec<CertificateSummary> =
+            raw.found.into_iter().map(Into::into).collect();
+        newest_first(&mut certificates);
+        Self {
+            certificates,
+            skipped: raw.skipped,
+        }
+    }
 }
 
 // -- Full certificates ------------------------------------------------------
@@ -600,4 +636,61 @@ pub(super) struct ErrorPage {
 #[derive(Debug, Deserialize)]
 pub(super) struct ErrorBody {
     pub error: String,
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    fn summary(number: &str, uprn: Option<u64>, date: &str, line: &str) -> CertificateSummary {
+        let raw: RawSummary = serde_json::from_value(json!({
+            "certificateNumber": number,
+            "addressLine1": line,
+            "postcode": "ZZ1 1ZZ",
+            "registrationDate": date,
+            "uprn": uprn,
+        }))
+        .unwrap();
+        raw.into()
+    }
+
+    #[test]
+    fn the_newest_wins_and_a_tie_goes_to_the_higher_number_whatever_the_order() {
+        let a = summary(
+            "1111-1111-1111-1111-0001",
+            Some(5),
+            "2026-01-01",
+            "1 A Street",
+        );
+        let b = summary(
+            "1111-1111-1111-1111-0002",
+            Some(5),
+            "2026-01-01",
+            "1 A Street",
+        );
+        let old = summary(
+            "1111-1111-1111-1111-0009",
+            Some(5),
+            "2020-01-01",
+            "1 A Street",
+        );
+        for order in [
+            vec![a.clone(), b.clone(), old.clone()],
+            vec![old.clone(), b.clone(), a.clone()],
+            vec![b.clone(), old, a],
+        ] {
+            assert_eq!(latest_per_uprn(order), vec![b.clone()]);
+        }
+    }
+
+    #[test]
+    fn a_property_without_a_uprn_is_told_by_its_address() {
+        let one = summary("1111-1111-1111-1111-0001", None, "2026-01-01", "Flat  1");
+        let again = summary("1111-1111-1111-1111-0002", None, "2025-01-01", "flat 1");
+        let other = summary("1111-1111-1111-1111-0003", None, "2024-01-01", "Flat 2");
+        let latest = latest_per_uprn(vec![again, other.clone(), one.clone()]);
+        assert_eq!(latest, [one, other]);
+    }
 }

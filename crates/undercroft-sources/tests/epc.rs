@@ -5,9 +5,8 @@
 //! The client makes no cards, so the tests drive it from a `Probe` source that
 //! stands in for the address picker and the energy catches of 3.3 and 3.4.
 //!
-//! The fixtures are recorded from the live API (December 2026) with every
-//! address, certificate number and UPRN replaced by a made-up one: see
-//! `fixtures/README.md`.
+//! The fixtures follow the structure of the live API's responses (December
+//! 2026) with fictional values throughout: see `fixtures/README.md`.
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -24,8 +23,8 @@ use undercroft_engine::{
 };
 use undercroft_sources::SourcesConfig;
 use undercroft_sources::epc::{
-    Certificate, CertificateNumber, CertificateSummary, EnergyBand, Epc, EpcToken, UprnConfidence,
-    UprnSource, latest_per_uprn,
+    Certificate, CertificateNumber, CertificateSummary, EnergyBand, Epc, EpcToken, SearchResults,
+    UprnConfidence, UprnSource, latest_per_uprn,
 };
 use undercroft_upstream::{FixtureMode, UpstreamConfig, Url};
 use wiremock::matchers::{header, method, path, query_param};
@@ -46,7 +45,7 @@ enum Task {
 
 #[derive(Debug)]
 enum Outcome {
-    Summaries(Vec<CertificateSummary>),
+    Summaries(SearchResults),
     Certificate(Option<Box<Certificate>>),
 }
 
@@ -147,7 +146,7 @@ fn source_ref() -> SourceRef {
 fn ctx() -> ReportContext {
     ReportContext::new(
         ReportQuery {
-            postcode: "BA1 1LN".parse().unwrap(),
+            postcode: "ZZ1 1ZZ".parse().unwrap(),
             uprn: None,
         },
         Precision::PostcodeCentroidOnly,
@@ -184,11 +183,18 @@ impl Run {
         self.report.cards[0].unavailable_reason()
     }
 
-    fn summaries(self) -> Vec<CertificateSummary> {
+    fn search(self) -> SearchResults {
         match self.outcome {
             Some(Outcome::Summaries(s)) => s,
             ref other => panic!("expected summaries, got {other:?} ({:?})", self.reason()),
         }
+    }
+
+    /// The certificates found, with none skipped.
+    fn summaries(self) -> Vec<CertificateSummary> {
+        let found = self.search();
+        assert_eq!(found.skipped, 0);
+        found.certificates
     }
 
     fn certificate(self) -> Option<Certificate> {
@@ -238,7 +244,7 @@ fn mocked(server: &MockServer) -> Epc {
 
 #[tokio::test]
 async fn a_postcode_search_decodes_the_recorded_summaries() {
-    let summaries = run(replaying(), Task::Postcode("BA1 1LN"))
+    let summaries = run(replaying(), Task::Postcode("ZZ1 1ZZ"))
         .await
         .summaries();
 
@@ -253,8 +259,8 @@ async fn a_postcode_search_decodes_the_recorded_summaries() {
         "2222-2222-2222-2222-0001"
     );
     assert_eq!(flat3.address.lines(), ["Flat 3", "8 Example Street"]);
-    assert_eq!(flat3.address.post_town(), Some("BATH"));
-    assert_eq!(flat3.address.postcode(), Some("BA1 1LN"));
+    assert_eq!(flat3.address.post_town(), Some("EXAMPLETON"));
+    assert_eq!(flat3.address.postcode(), Some("ZZ1 1ZZ"));
     assert_eq!(flat3.band, Some(EnergyBand::D));
     assert_eq!(flat3.uprn, Some(Uprn::new(10_000_000_001).unwrap()));
     assert_eq!(flat3.schema_type.as_deref(), Some("RdSAP-Schema-21.0.1"));
@@ -266,7 +272,7 @@ async fn a_postcode_search_decodes_the_recorded_summaries() {
 
 #[tokio::test]
 async fn the_latest_certificate_is_kept_for_each_property() {
-    let summaries = run(replaying(), Task::Postcode("BA1 1LN"))
+    let summaries = run(replaying(), Task::Postcode("ZZ1 1ZZ"))
         .await
         .summaries();
     let latest = latest_per_uprn(summaries);
@@ -280,8 +286,8 @@ async fn the_latest_certificate_is_kept_for_each_property() {
         [
             // UPRN ...001: one certificate.
             "2222-2222-2222-2222-0001",
-            // UPRN ...002: four certificates, two on the same newest day
-            // for different addresses; the higher number wins the tie.
+            // UPRN ...002: four certificates, at two different addresses;
+            // the newest wins.
             "2222-2222-2222-2222-0002",
             // UPRN ...003.
             "2222-2222-2222-2222-0008",
@@ -314,7 +320,7 @@ async fn a_uprn_search_is_zero_padded_and_decodes() {
 
 #[tokio::test]
 async fn no_certificates_is_an_empty_list_not_an_error() {
-    let run = run(replaying(), Task::Postcode("SW1A 2AA")).await;
+    let run = run(replaying(), Task::Postcode("ZZ1 2ZZ")).await;
     assert_eq!(run.reason(), None);
     assert_eq!(run.summaries().len(), 0);
 }
@@ -330,13 +336,16 @@ async fn a_certificate_decodes_and_tells_where_its_uprn_came_from() {
     assert_eq!(c1.uprn_confidence(), Some(UprnConfidence::Lower));
     assert_eq!(c1.band, Some(EnergyBand::D));
     assert_eq!(c1.potential_band, Some(EnergyBand::C));
-    assert_eq!(c1.rating, Some(68));
-    assert_eq!(c1.total_floor_area, Some(24.0));
-    assert_eq!(c1.dwelling_type.as_deref(), Some("Mid-floor flat"));
+    assert_eq!(c1.rating, Some(61));
+    assert_eq!(c1.total_floor_area, Some(27.5));
+    assert_eq!(c1.dwelling_type.as_deref(), Some("Ground-floor flat"));
     assert_eq!(c1.country_code.as_deref(), Some("ENG"));
     assert_eq!(c1.walls.len(), 1);
     assert_eq!(c1.walls[0].energy_efficiency_rating, Some(2));
-    assert_eq!(c1.window.as_ref().unwrap().description, "Single glazed");
+    assert_eq!(
+        c1.window.as_ref().unwrap().description,
+        "Fully double glazed"
+    );
     assert_eq!(c1.address.lines(), ["Flat 3", "8 Example Street"]);
 
     // An older schema: no window, `heating_cost_current` a bare number and a
@@ -360,8 +369,8 @@ async fn a_certificate_decodes_and_tells_where_its_uprn_came_from() {
     assert_eq!(c3.uprn, None);
     assert_eq!(c3.uprn_source, UprnSource::NotRecorded);
     assert_eq!(c3.uprn_confidence(), None);
-    assert_eq!(c3.dwelling_type.as_deref(), Some("Top-floor flat"));
-    assert!(c3.walls[0].description.starts_with("Sandstone"));
+    assert_eq!(c3.dwelling_type.as_deref(), Some("Mid-floor flat"));
+    assert!(c3.walls[0].description.starts_with("Solid brick"));
     assert_eq!(
         c3.hot_water.as_ref().unwrap().energy_efficiency_rating,
         Some(1)
@@ -382,16 +391,21 @@ fn summary_json(number: &str, uprn: Option<u64>, date: &str) -> Value {
         "certificateNumber": number,
         "addressLine1": "1 Example Street", "addressLine2": null,
         "addressLine3": null, "addressLine4": null,
-        "postcode": "BA1 1LN", "postTown": "BATH",
+        "postcode": "ZZ1 1ZZ", "postTown": "EXAMPLETON",
         "currentEnergyEfficiencyBand": "C", "registrationDate": date,
         "uprn": uprn, "schemaType": "RdSAP-Schema-21.0.1"
     })
 }
 
 fn page(items: &[Value], next: Option<u32>) -> Value {
+    page_of(items, next, items.len())
+}
+
+/// A page of a search with `total` records in all.
+fn page_of(items: &[Value], next: Option<u32>, total: usize) -> Value {
     json!({
         "data": items,
-        "pagination": { "totalRecords": items.len(), "currentPage": 1,
+        "pagination": { "totalRecords": total, "currentPage": 1,
                         "totalPages": 1, "nextPage": next, "prevPage": null,
                         "pageSize": 5000 }
     })
@@ -403,7 +417,7 @@ async fn searches_send_the_bearer_token_and_the_documented_parameters() {
     Mock::given(method("GET"))
         .and(path(SEARCH))
         .and(header("authorization", format!("Bearer {TOKEN}").as_str()))
-        .and(query_param("postcode", "BA1 1LN"))
+        .and(query_param("postcode", "ZZ1 1ZZ"))
         .and(query_param("page_size", "5000"))
         .and(query_param("current_page", "1"))
         .respond_with(ResponseTemplate::new(200).set_body_json(page(
@@ -434,7 +448,7 @@ async fn searches_send_the_bearer_token_and_the_documented_parameters() {
         .await;
 
     let epc = mocked(&server);
-    let by_postcode = run(epc.clone(), Task::Postcode("BA1 1LN"))
+    let by_postcode = run(epc.clone(), Task::Postcode("ZZ1 1ZZ"))
         .await
         .summaries();
     let by_uprn = run(epc, Task::Uprn(7)).await.summaries();
@@ -509,13 +523,13 @@ async fn a_search_follows_the_pages() {
         Mock::given(method("GET"))
             .and(path(SEARCH))
             .and(query_param("current_page", number.to_string().as_str()))
-            .respond_with(ResponseTemplate::new(200).set_body_json(page(&items, next)))
+            .respond_with(ResponseTemplate::new(200).set_body_json(page_of(&items, next, 2)))
             .expect(1)
             .mount(&server)
             .await;
     }
 
-    let summaries = run(mocked(&server), Task::Postcode("BA1 1LN"))
+    let summaries = run(mocked(&server), Task::Postcode("ZZ1 1ZZ"))
         .await
         .summaries();
     assert_eq!(summaries.len(), 2);
@@ -534,19 +548,20 @@ async fn paging_that_does_not_end_is_an_error_not_a_short_list() {
                 .find(|(name, _)| name == "current_page")
                 .and_then(|(_, value)| value.parse().ok())
                 .unwrap();
-            ResponseTemplate::new(200).set_body_json(page(
+            ResponseTemplate::new(200).set_body_json(page_of(
                 &[summary_json(
                     "3333-3333-3333-3333-0001",
                     Some(1),
                     "2026-01-01",
                 )],
                 Some(current + 1),
+                1_000,
             ))
         })
         .mount(&server)
         .await;
 
-    let run = run(mocked(&server), Task::Postcode("BA1 1LN")).await;
+    let run = run(mocked(&server), Task::Postcode("ZZ1 1ZZ")).await;
     assert_eq!(run.reason(), Some(UnavailableReason::UpstreamError));
     assert!(run.outcome.is_none());
 }
@@ -560,6 +575,11 @@ async fn failures_make_the_source_unavailable_and_are_never_read_as_empty() {
         (
             "403",
             ResponseTemplate::new(403).set_body_string("Access denied. Bad authentication header."),
+            UnavailableReason::UpstreamError,
+        ),
+        (
+            "401",
+            ResponseTemplate::new(401).set_body_json(json!({"message": "Unauthorized"})),
             UnavailableReason::UpstreamError,
         ),
         (
@@ -577,6 +597,13 @@ async fn failures_make_the_source_unavailable_and_are_never_read_as_empty() {
         (
             "404 other json",
             ResponseTemplate::new(404).set_body_json(json!({"message": "Not Found"})),
+            UnavailableReason::UpstreamError,
+        ),
+        // In the API's error format, but not its "none found": a moved route
+        // must not make every postcode empty for a month.
+        (
+            "404 api error, other message",
+            ResponseTemplate::new(404).set_body_json(json!({"data": {"error": "Route not found"}})),
             UnavailableReason::UpstreamError,
         ),
         (
@@ -612,7 +639,7 @@ async fn failures_make_the_source_unavailable_and_are_never_read_as_empty() {
             .mount(&server)
             .await;
 
-        let postcode = run(mocked(&server), Task::Postcode("BA1 1LN")).await;
+        let postcode = run(mocked(&server), Task::Postcode("ZZ1 1ZZ")).await;
         assert_eq!(postcode.reason(), Some(reason), "{name}: postcode search");
         assert!(postcode.outcome.is_none(), "{name}");
 
@@ -648,10 +675,163 @@ async fn a_failed_search_is_not_cached_as_empty() {
         .await;
 
     let cache = Cache::builder().build();
-    let failed = run_with(&cache, mocked(&server), Task::Postcode("BA1 1LN"), true).await;
+    let failed = run_with(&cache, mocked(&server), Task::Postcode("ZZ1 1ZZ"), true).await;
     assert_eq!(failed.reason(), Some(UnavailableReason::UpstreamError));
-    let fixed = run_with(&cache, mocked(&server), Task::Postcode("BA1 1LN"), true).await;
+    let fixed = run_with(&cache, mocked(&server), Task::Postcode("ZZ1 1ZZ"), true).await;
     assert_eq!(fixed.summaries().len(), 1);
+}
+
+#[tokio::test]
+async fn a_404_with_the_other_endpoints_message_is_an_error_not_none_found() {
+    // Each endpoint has its own "none found" message, and only that one counts.
+    let search = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(
+            ResponseTemplate::new(404)
+                .set_body_json(json!({"data": {"error": "Certificate not found"}})),
+        )
+        .mount(&search)
+        .await;
+    let found = run(mocked(&search), Task::Postcode("ZZ1 1ZZ")).await;
+    assert_eq!(found.reason(), Some(UnavailableReason::UpstreamError));
+
+    let certificate = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(404).set_body_json(
+            json!({"data": {"error": "No certificates could be found for that query"}}),
+        ))
+        .mount(&certificate)
+        .await;
+    let found = run(
+        mocked(&certificate),
+        Task::Certificate("1111-1111-1111-1111-0001"),
+    )
+    .await;
+    assert_eq!(found.reason(), Some(UnavailableReason::UpstreamError));
+}
+
+#[tokio::test]
+async fn an_unrecognised_404_is_not_cached_as_none_found() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(
+            ResponseTemplate::new(404).set_body_json(json!({"data": {"error": "Route not found"}})),
+        )
+        .up_to_n_times(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(page(
+            &[summary_json(
+                "3333-3333-3333-3333-0001",
+                Some(1),
+                "2026-01-01",
+            )],
+            None,
+        )))
+        .mount(&server)
+        .await;
+
+    let cache = Cache::builder().build();
+    let moved = run_with(&cache, mocked(&server), Task::Postcode("ZZ1 1ZZ"), true).await;
+    assert_eq!(moved.reason(), Some(UnavailableReason::UpstreamError));
+    let back = run_with(&cache, mocked(&server), Task::Postcode("ZZ1 1ZZ"), true).await;
+    assert_eq!(back.summaries().len(), 1);
+}
+
+// -- Paging that does not add up --------------------------------------------
+
+#[tokio::test]
+async fn a_listing_that_does_not_add_up_is_an_error_not_a_short_list() {
+    let one = summary_json("3333-3333-3333-3333-0001", Some(1), "2026-01-01");
+    let two = summary_json("3333-3333-3333-3333-0002", Some(2), "2026-02-01");
+    let cases: Vec<(&str, Value)> = vec![
+        // The API counted five and listed one, and says there is no more.
+        ("ends early", page_of(std::slice::from_ref(&one), None, 5)),
+        // No next page, though the count says more; same, with the field absent.
+        (
+            "next page missing",
+            json!({"data": [one.clone()], "pagination": {"totalRecords": 2}}),
+        ),
+        // Skips a page.
+        (
+            "skips a page",
+            page_of(std::slice::from_ref(&one), Some(3), 3),
+        ),
+        // Does not move on.
+        (
+            "repeats a page",
+            page_of(std::slice::from_ref(&one), Some(1), 3),
+        ),
+        // No paging block at all.
+        ("no pagination", json!({"data": [one.clone(), two.clone()]})),
+        // More listed than counted.
+        ("lists more", page_of(&[one.clone(), two], None, 1)),
+    ];
+    for (name, body) in cases {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(body))
+            .mount(&server)
+            .await;
+        let run = run(mocked(&server), Task::Postcode("ZZ1 1ZZ")).await;
+        assert_eq!(
+            run.reason(),
+            Some(UnavailableReason::UpstreamError),
+            "{name}"
+        );
+        assert!(run.outcome.is_none(), "{name}");
+    }
+
+    // The count changes between pages.
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(query_param("current_page", "1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(page_of(
+            std::slice::from_ref(&one),
+            Some(2),
+            2,
+        )))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(query_param("current_page", "2"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(page_of(&[one], None, 3)))
+        .mount(&server)
+        .await;
+    let run = run(mocked(&server), Task::Postcode("ZZ1 1ZZ")).await;
+    assert_eq!(run.reason(), Some(UnavailableReason::UpstreamError));
+}
+
+#[tokio::test]
+async fn one_unreadable_record_is_skipped_and_counted_not_fatal() {
+    let good = summary_json("3333-3333-3333-3333-0001", Some(1), "2026-01-01");
+    // Right number, but a date that is not one; and no number at all.
+    let bad_date = summary_json("3333-3333-3333-3333-0002", Some(2), "last Tuesday");
+    let bad_number = json!({"addressLine1": "1 Example Street", "registrationDate": "2026-01-01"});
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(page(&[good, bad_date, bad_number], None)),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    // The skip is counted, and stays counted when the search is served from
+    // the cache.
+    let cache = Cache::builder().build();
+    for _ in 0..2 {
+        let found = run_with(&cache, mocked(&server), Task::Postcode("ZZ1 1ZZ"), true)
+            .await
+            .search();
+        assert_eq!(found.skipped, 2);
+        assert_eq!(found.certificates.len(), 1);
+        assert_eq!(
+            found.certificates[0].certificate_number.as_str(),
+            "3333-3333-3333-3333-0001"
+        );
+    }
 }
 
 // -- Not configured ---------------------------------------------------------
@@ -675,7 +855,7 @@ async fn without_a_token_nothing_is_called_and_the_source_is_not_configured() {
     let declared = run_with(
         &Cache::builder().build(),
         epc.clone(),
-        Task::Postcode("BA1 1LN"),
+        Task::Postcode("ZZ1 1ZZ"),
         true,
     )
     .await;
@@ -700,7 +880,7 @@ async fn searches_and_certificates_are_cached_including_empty_ones() {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path(SEARCH))
-        .and(query_param("postcode", "BA1 1LN"))
+        .and(query_param("postcode", "ZZ1 1ZZ"))
         .respond_with(ResponseTemplate::new(200).set_body_json(page(
             &[summary_json(
                 "3333-3333-3333-3333-0001",
@@ -714,7 +894,7 @@ async fn searches_and_certificates_are_cached_including_empty_ones() {
         .await;
     Mock::given(method("GET"))
         .and(path(SEARCH))
-        .and(query_param("postcode", "SW1A 2AA"))
+        .and(query_param("postcode", "ZZ1 2ZZ"))
         .respond_with(ResponseTemplate::new(404).set_body_json(
             json!({"data": {"error": "No certificates could be found for that query"}}),
         ))
@@ -734,9 +914,9 @@ async fn searches_and_certificates_are_cached_including_empty_ones() {
     // Two engines (two reports) sharing one cache: the second is served from it.
     let cache = Cache::builder().build();
     for _ in 0..2 {
-        let found = run_with(&cache, mocked(&server), Task::Postcode("BA1 1LN"), true).await;
+        let found = run_with(&cache, mocked(&server), Task::Postcode("ZZ1 1ZZ"), true).await;
         assert_eq!(found.summaries().len(), 1);
-        let none = run_with(&cache, mocked(&server), Task::Postcode("SW1A 2AA"), true).await;
+        let none = run_with(&cache, mocked(&server), Task::Postcode("ZZ1 2ZZ"), true).await;
         assert_eq!(none.summaries().len(), 0);
         let missing = run_with(
             &cache,
@@ -778,7 +958,7 @@ fn certificate_numbers_are_checked_before_they_reach_a_query() {
 
 #[tokio::test]
 async fn addresses_do_not_show_in_debug_output() {
-    let summaries = run(replaying(), Task::Postcode("BA1 1LN"))
+    let summaries = run(replaying(), Task::Postcode("ZZ1 1ZZ"))
         .await
         .summaries();
     let shown = format!("{summaries:?}");
@@ -791,11 +971,44 @@ async fn addresses_do_not_show_in_debug_output() {
 
 // -- The fixtures -----------------------------------------------------------
 
-/// The recorded fixtures are public: they must hold no token and no real
-/// address (the licence and UK GDPR forbid it), so every address in them is
-/// made up.
+/// Fixture values that are made up. Anything else in an address, a postcode
+/// or an identifier of a fixture is not.
+const FICTIONAL_ADDRESS_LINES: &[&str] = &[
+    "Flat 1",
+    "Flat 3",
+    "Flat 5",
+    "Top Floor Flat",
+    "Example House",
+    "Example Quarter",
+    "1 Example Street",
+    "2 Example Street",
+    "6 Example Street",
+    "8 Example Street",
+    "8 example street",
+];
+const FICTIONAL_TOWNS: &[&str] = &["EXAMPLETON", "Exampleton"];
+const FICTIONAL_POSTCODES: &[&str] = &["ZZ1 1ZZ", "ZZ1 2ZZ"];
+const FICTIONAL_COUNCILS: &[&str] = &["Example Council"];
+const FICTIONAL_CONSTITUENCIES: &[&str] = &["Example North"];
+const FICTIONAL_UPRNS: &[u64] = &[
+    10_000_000_001,
+    10_000_000_002,
+    10_000_000_003,
+    10_000_000_004,
+];
+const FICTIONAL_NUMBER_PREFIXES: &[&str] = &["1111-1111-1111-1111-", "2222-2222-2222-2222-"];
+
+/// The recorded fixtures are public: they must hold no token and nothing that
+/// identifies a real property. The licence limits the address and postcode
+/// fields and UK GDPR covers them, and a real postcode, date and rating
+/// together would find the certificate in the public register. So every
+/// address line, town, postcode, council, certificate number and UPRN must be
+/// one of the made-up values above, in the request as well as the response.
+///
+/// A fresh `cargo xtask fixtures record` fails this on purpose: edit the new
+/// fixtures to made-up values, perturbing dates, ratings and floor areas.
 #[test]
-fn the_fixtures_hold_no_token_and_only_made_up_addresses() {
+fn the_fixtures_hold_no_token_and_only_fictional_identifying_values() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/epc");
     let mut files = 0;
     for entry in std::fs::read_dir(dir).unwrap() {
@@ -804,20 +1017,77 @@ fn the_fixtures_hold_no_token_and_only_made_up_addresses() {
         let doc: Value = serde_json::from_str(&text).unwrap();
         files += 1;
         assert!(!text.to_lowercase().contains("bearer"), "{path:?}");
-        assert!(doc["request"].get("headers").is_none(), "{path:?}");
-        walk(&doc, &mut |name, value| {
-            let is_address = name.starts_with("addressLine") || name.starts_with("address_line");
-            if let (true, Value::String(text)) = (is_address, value) {
+
+        // The recorder writes the header, redacted.
+        if let Some(headers) = doc["request"].get("headers") {
+            for (name, value) in headers.as_object().unwrap() {
+                assert_eq!(value, "REDACTED", "{path:?}: request header {name}");
+            }
+        }
+        // The request names only made-up values.
+        let key = doc["key"].as_str().unwrap();
+        assert!(!key.contains('@'), "{key}");
+        for (name, value) in url_query(key) {
+            match name.as_str() {
+                "postcode" => assert!(FICTIONAL_POSTCODES.contains(&value.as_str()), "{key}"),
+                "certificate_number" => assert!(is_fictional_number(&value), "{key}"),
+                "uprn" => assert!(
+                    FICTIONAL_UPRNS.contains(&value.parse().unwrap_or(0)),
+                    "{key}"
+                ),
+                _ => {}
+            }
+        }
+
+        walk(&doc["response"], &mut |name, value| {
+            let allowed: Option<&[&str]> = match name {
+                "addressLine1" | "addressLine2" | "addressLine3" | "addressLine4"
+                | "address_line_1" | "address_line_2" | "address_line_3" | "address_line_4" => {
+                    Some(FICTIONAL_ADDRESS_LINES)
+                }
+                "postTown" | "post_town" => Some(FICTIONAL_TOWNS),
+                "postcode" => Some(FICTIONAL_POSTCODES),
+                "council" => Some(FICTIONAL_COUNCILS),
+                "constituency" => Some(FICTIONAL_CONSTITUENCIES),
+                _ => None,
+            };
+            match (allowed, value) {
+                (_, Value::Null) | (None, _) => {}
+                (Some(allowed), Value::String(text)) => {
+                    assert!(
+                        allowed.contains(&text.as_str()),
+                        "{path:?}: {name} = {text}"
+                    );
+                }
+                (Some(_), other) => panic!("{path:?}: {name} is {other}"),
+            }
+            if name == "certificateNumber" {
+                assert!(is_fictional_number(value.as_str().unwrap()), "{path:?}");
+            }
+            if name == "uprn" && !value.is_null() {
                 assert!(
-                    text.to_lowercase().contains("example")
-                        || text.starts_with("Flat ")
-                        || text.starts_with("Top Floor"),
-                    "{path:?}: {name} = {text}"
+                    FICTIONAL_UPRNS.contains(&value.as_u64().unwrap()),
+                    "{path:?}: uprn = {value}"
                 );
             }
         });
     }
     assert!(files >= 7, "{files} fixtures");
+}
+
+fn is_fictional_number(number: &str) -> bool {
+    FICTIONAL_NUMBER_PREFIXES
+        .iter()
+        .any(|prefix| number.starts_with(prefix))
+}
+
+fn url_query(key: &str) -> Vec<(String, String)> {
+    let url = key.split_once(' ').map_or(key, |(_, url)| url);
+    Url::parse(url)
+        .unwrap()
+        .query_pairs()
+        .map(|(name, value)| (name.into_owned(), value.into_owned()))
+        .collect()
 }
 
 fn walk(value: &Value, visit: &mut impl FnMut(&str, &Value)) {

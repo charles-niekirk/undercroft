@@ -3,7 +3,10 @@
  "recorded_at": "2026-12-08T16:01:26Z",
  "request": {
   "method": "GET",
-  "url": "https://api.get-energy-performance-data.communities.gov.uk/api/certificate?certificate_number=1111-1111-1111-1111-0003"
+  "url": "https://api.get-energy-performance-data.communities.gov.uk/api/certificate?certificate_number=1111-1111-1111-1111-0003",
+  "headers": {
+   "authorization": "REDACTED"
+  }
  },
  "response": {
   "status": 200,
@@ -15,25 +18,25 @@
     "data": {
      "uprn": null,
      "uprn_source": "",
-     "post_town": "BATH",
-     "postcode": "BA1 1LN",
+     "post_town": "EXAMPLETON",
+     "postcode": "ZZ1 1ZZ",
      "current_energy_efficiency_band": "D",
-     "potential_energy_efficiency_band": "B",
-     "energy_rating_current": 65,
-     "energy_rating_potential": 81,
-     "total_floor_area": 22,
-     "registration_date": "2025-06-10",
+     "potential_energy_efficiency_band": "C",
+     "energy_rating_current": 63,
+     "energy_rating_potential": 74,
+     "total_floor_area": 19.2,
+     "registration_date": "2025-04-17",
      "assessment_type": "RdSAP",
      "schema_type": "RdSAP-Schema-20.0.0",
      "country_code": "EAW",
      "dwelling_type": {
-      "value": "Top-floor flat",
+      "value": "Mid-floor flat",
       "language": "1"
      },
      "walls": [
       {
        "description": {
-        "value": "Sandstone or limestone, as built, no insulation (assumed)",
+        "value": "Solid brick, as built, no insulation (assumed)",
         "language": "1"
        },
        "energy_efficiency_rating": 1,
@@ -43,7 +46,7 @@
      "roofs": [
       {
        "description": {
-        "value": "Pitched, 250 mm loft insulation",
+        "value": "Pitched, 100 mm loft insulation",
         "language": "1"
        },
        "energy_efficiency_rating": 4,
@@ -53,7 +56,7 @@
      "floors": [
       {
        "description": {
-        "value": "(another dwelling below)",
+        "value": "Solid, no insulation (assumed)",
         "language": "1"
        },
        "energy_efficiency_rating": 0,
@@ -62,7 +65,7 @@
      ],
      "window": {
       "description": {
-       "value": "Single glazed",
+       "value": "Fully double glazed",
        "language": "1"
       },
       "energy_efficiency_rating": 1,
@@ -71,7 +74,7 @@
      "main_heating": [
       {
        "description": {
-        "value": "Room heaters, electric",
+        "value": "Boiler and radiators, mains gas",
         "language": "1"
        },
        "energy_efficiency_rating": 1,
@@ -80,7 +83,7 @@
      ],
      "hot_water": {
       "description": {
-       "value": "Electric instantaneous at point of use",
+       "value": "From main system",
        "language": "1"
       },
       "energy_efficiency_rating": 1,
@@ -89,11 +92,11 @@
      "status": "entered",
      "built_form": 4,
      "heating_cost_current": {
-      "value": 492,
+      "value": 431,
       "currency": "GBP"
      },
      "sap_heating": {
-      "water_heating_code": 909
+      "water_heating_code": 901
      },
      "address_line_1": "Flat 5",
      "address_line_2": "8 Example Street"

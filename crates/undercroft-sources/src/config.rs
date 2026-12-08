@@ -2,7 +2,7 @@
 
 use undercroft_upstream::{InvalidFixtureMode, RateLimit, UpstreamConfig, Url};
 
-use crate::epc::{self, EpcToken};
+use crate::epc::{self, EpcToken, SharedEpc};
 
 /// Environment variable naming a self-hosted postcodes.io.
 pub const POSTCODES_URL_ENV: &str = "UNDERCROFT_POSTCODES_URL";
@@ -19,6 +19,9 @@ pub struct SourcesConfig {
     /// The EPC register's bearer token. `None` leaves the EPC client
     /// `NOT_CONFIGURED`; it does not stop startup.
     pub epc_token: Option<EpcToken>,
+    /// Where `Epc::new` keeps the deployment's one EPC client, so that its
+    /// rate limit is shared. Leave it at its default.
+    pub epc_instance: SharedEpc,
     /// Where each source's upstream is, in place of the real one. Not read
     /// from the environment: for tests that run every registered source
     /// against a mock server.
@@ -64,6 +67,7 @@ impl SourcesConfig {
             upstream: UpstreamConfig::from_env()?,
             postcodes_url: postcodes_url(std::env::var(POSTCODES_URL_ENV).ok().as_deref())?,
             epc_token: epc_token(std::env::var(epc::TOKEN_ENV).ok().as_deref())?,
+            epc_instance: SharedEpc::default(),
             overrides: Overrides::default(),
         })
     }
