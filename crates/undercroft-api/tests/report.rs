@@ -14,11 +14,9 @@ use time::OffsetDateTime;
 use tower::ServiceExt as _;
 use undercroft_api::{AppState, Config, PROBLEM_JSON, Reports, router};
 use undercroft_cache::Cache;
+use undercroft_core::SourceId;
 use undercroft_engine::Engine;
-use undercroft_sources::{
-    SourcesConfig, crime::PoliceUk, flood_live::FloodLive, flood_risk::FloodRisk,
-    planning::PlanningData, postcodes::Geocoder,
-};
+use undercroft_sources::{Overrides, SourcesConfig, postcodes::Geocoder, register};
 use undercroft_upstream::{RateLimit, Url};
 use wiremock::{
     Mock, MockServer, ResponseTemplate,
@@ -166,30 +164,48 @@ fn burglaries(month: &str, n: usize) -> Value {
     Value::Array(vec![burglary; n])
 }
 
-/// Every source, its upstream on `server`, as `undercroft_sources::register`
-/// would add it.
+/// How a test's reports differ from production's.
+#[derive(Default)]
+struct Setup {
+    /// The cache, e.g. with a source's TTL capped.
+    cache: Option<Cache>,
+    /// The report deadline, in place of the engine's 6 s.
+    deadline: Option<Duration>,
+    /// How long postcodes are kept, in place of 30 days.
+    postcode_ttl: Option<Duration>,
+}
+
+/// Every registered source and postcodes.io, as `serve` builds them, with
+/// their upstreams on `server`.
 fn reports(server: &MockServer) -> Reports {
+    reports_with(server, Setup::default())
+}
+
+fn reports_with(server: &MockServer, setup: Setup) -> Reports {
     let base = Url::parse(&server.uri()).unwrap();
     let config = SourcesConfig {
         postcodes_url: Some(base.clone()),
+        overrides: Overrides {
+            planning_url: Some(base.clone()),
+            flood_live_url: Some(base.clone()),
+            flood_risk_url: Some(base.clone()),
+            police_url: Some(base),
+            // A cold report in milliseconds, not the 4 s the real pace takes.
+            police_rate_limit: Some(RateLimit::per_second(1_000)),
+        },
         ..SourcesConfig::default()
     };
-    let cache = Cache::builder().build();
-    let engine = Engine::builder(cache.clone())
-        .source(PlanningData::with_base_url(&config.upstream, &server.uri()).unwrap())
-        .source(FloodLive::with_base_url(&config, &base).unwrap())
-        .source(FloodRisk::with_base_url(&config.upstream, &base).unwrap())
-        .source(
-            PoliceUk::with_base_url_and_rate_limit(
-                &config.upstream,
-                &base,
-                RateLimit::per_second(1_000),
-            )
-            .unwrap(),
-        )
-        .build()
-        .unwrap();
-    Reports::new(engine, Geocoder::new(cache, &config).unwrap())
+    let cache = setup.cache.unwrap_or_else(|| Cache::builder().build());
+    let mut builder = Engine::builder(cache.clone());
+    if let Some(deadline) = setup.deadline {
+        builder = builder.deadline(deadline);
+    }
+    let engine = register(builder, &config).unwrap().build().unwrap();
+    let mut geocoder = Geocoder::new(cache, &config).unwrap();
+    if let Some(ttl) = setup.postcode_ttl {
+        geocoder = geocoder.with_ttl(ttl);
+    }
+    Reports::new(engine, geocoder)
 }
 
 fn app(reports: &Reports) -> Router {
@@ -375,6 +391,123 @@ async fn a_report_with_a_failed_source_is_returned_but_not_cached() {
     );
 }
 
+#[tokio::test]
+async fn a_report_expires_with_its_shortest_source_ttl() {
+    let server = MockServer::start().await;
+    serve_postcode(&server).await;
+    serve_sources(&server).await;
+    // Live flood warnings, the shortest-lived source, last 1 s here.
+    let cache = Cache::builder()
+        .max_ttl(SourceId::EaFloodWarnings, Duration::from_secs(1))
+        .build();
+    let reports = reports_with(
+        &server,
+        Setup {
+            cache: Some(cache),
+            ..Setup::default()
+        },
+    );
+    let generated = |report: &Value| report["generated_at"].clone();
+
+    let first = body(get(&reports, "/v1/report?postcode=BA1%201LN").await).await;
+    let again = body(get(&reports, "/v1/report?postcode=BA1%201LN").await).await;
+    assert_eq!(
+        generated(&again),
+        generated(&first),
+        "served from the cache"
+    );
+    assert_eq!(requests_to(&server, "/id/floods").await, 1);
+
+    tokio::time::sleep(Duration::from_millis(1_200)).await;
+    let later = body(get(&reports, "/v1/report?postcode=BA1%201LN").await).await;
+
+    assert_ne!(generated(&later), generated(&first), "assembled again");
+    assert_eq!(requests_to(&server, "/id/floods").await, 2);
+    // The longer-lived sources answered from their own caches.
+    assert_eq!(card(&later, "flood.zone")["provenance"]["cached"], true);
+    assert_eq!(card(&later, "flood.live")["provenance"]["cached"], false);
+}
+
+#[tokio::test]
+async fn the_uprn_is_part_of_the_key_and_a_stale_geocode_is_not_cached() {
+    let server = MockServer::start().await;
+    // postcodes.io answers once, then fails.
+    Mock::given(path("/postcodes/BA11LN"))
+        .respond_with(ResponseTemplate::new(200).set_body_raw(BATH, "application/json"))
+        .up_to_n_times(1)
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    Mock::given(path("/postcodes/BA11LN"))
+        .respond_with(ResponseTemplate::new(503))
+        .with_priority(2)
+        .mount(&server)
+        .await;
+    serve_sources(&server).await;
+    // Postcode records expire at once, so the next lookup asks again.
+    let reports = reports_with(
+        &server,
+        Setup {
+            postcode_ttl: Some(Duration::ZERO),
+            ..Setup::default()
+        },
+    );
+    let generated = |report: &Value| report["generated_at"].clone();
+    let with_uprn = "/v1/report?postcode=BA1%201LN&uprn=100121112345";
+
+    let plain = body(get(&reports, "/v1/report?postcode=BA1%201LN").await).await;
+    let first = body(get(&reports, with_uprn).await).await;
+    let second = body(get(&reports, with_uprn).await).await;
+
+    // Another key: assembled, not the plain report from the cache.
+    assert_eq!(first["query"]["uprn"], "100121112345");
+    assert_ne!(generated(&first), generated(&plain));
+    // Built on a stale geocode (postcodes.io failed), so not cached either.
+    assert_ne!(generated(&second), generated(&first));
+    // The plain report is still cached under its own key.
+    let plain_again = body(get(&reports, "/v1/report?postcode=BA1%201LN").await).await;
+    assert_eq!(generated(&plain_again), generated(&plain));
+}
+
+#[tokio::test]
+async fn a_slow_source_still_answers_within_the_deadline_and_is_not_cached() {
+    let server = MockServer::start().await;
+    serve_postcode(&server).await;
+    // One month of crime hangs; everything else answers at once.
+    serve_month(
+        &server,
+        "2026-09",
+        json_body(&burglaries("2026-09", 3)).set_delay(Duration::from_secs(30)),
+    )
+    .await;
+    serve_sources(&server).await;
+    let reports = reports_with(
+        &server,
+        Setup {
+            deadline: Some(Duration::from_secs(1)),
+            ..Setup::default()
+        },
+    );
+
+    let started = std::time::Instant::now();
+    let response = get(&reports, "/v1/report?postcode=BA1%201LN").await;
+    let took = started.elapsed();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(took < Duration::from_millis(1_500), "{took:?}");
+    let first = body(response).await;
+    assert_eq!(card(&first, "flood.live")["severity"], "RED");
+    let crime = card(&first, "crime.street");
+    assert!(
+        crime["severity"] == "UNAVAILABLE" || crime["details"]["period"]["months_covered"] == 11,
+        "{crime:#}"
+    );
+
+    // Crime was incomplete, so the next request assembles the report again.
+    let second = body(get(&reports, "/v1/report?postcode=BA1%201LN").await).await;
+    assert_ne!(second["generated_at"], first["generated_at"]);
+}
+
 // --- geocoding failures ---------------------------------------------------------
 
 #[tokio::test]
@@ -440,17 +573,13 @@ async fn postcodes_io_too_slow_is_504() {
         .respond_with(ResponseTemplate::new(200).set_delay(Duration::from_secs(30)))
         .mount(&server)
         .await;
-    let base = Url::parse(&server.uri()).unwrap();
-    let config = SourcesConfig {
-        postcodes_url: Some(base),
-        ..SourcesConfig::default()
-    };
-    let cache = Cache::builder().build();
-    let engine = Engine::builder(cache.clone())
-        .deadline(Duration::from_millis(300))
-        .build()
-        .unwrap();
-    let reports = Reports::new(engine, Geocoder::new(cache, &config).unwrap());
+    let reports = reports_with(
+        &server,
+        Setup {
+            deadline: Some(Duration::from_millis(300)),
+            ..Setup::default()
+        },
+    );
 
     let response = get(&reports, "/v1/report?postcode=BA1%201LN").await;
 
