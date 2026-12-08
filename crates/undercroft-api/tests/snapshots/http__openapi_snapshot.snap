@@ -75,7 +75,7 @@ expression: "undercroft_api::openapi()"
           "reports"
         ],
         "summary": "The Catch Cards for a property.",
-        "description": "Geocodes the postcode, then asks every source that covers its nation, all\nwithin the report deadline (6 seconds by default). A source that fails, is\nslow, or does not cover the property still contributes a card, as\n`UNAVAILABLE` with its reason, so a report is returned even when some\nsources are down. Only a postcode that cannot be geocoded fails the request.\n\nThe UPRN is echoed in the report's query; building-level precision from it\narrives in a later release.",
+        "description": "Geocodes the postcode, then asks every source that covers its nation, all\nwithin the report deadline (6 seconds by default). A source that fails, is\nslow, or does not cover the property still contributes a card, as\n`UNAVAILABLE` with its reason, so a report is returned even when some\nsources are down. Only a postcode that cannot be geocoded fails the request.\n\nWith `uprn`, the report is for that building (precision `BUILDING_UPRN`,\nits point from OS Open UPRN) when the ONS UPRN Directory places it in the\npostcode. Otherwise, including for a UPRN listed under another postcode and\nin Northern Ireland, the report is for the postcode's centre and\n`precision_note` says why. Pick a UPRN from\n`GET /v1/postcodes/{postcode}/addresses`.",
         "operationId": "report",
         "parameters": [
           {

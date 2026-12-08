@@ -45,7 +45,10 @@ pub(crate) async fn serve(listen: SocketAddr, config: Config) -> anyhow::Result<
 
     let sources = SourcesConfig::from_env().context("reading source configuration")?;
     let cache = cache(pool.clone());
-    let reports = reports(cache.clone(), &sources)?;
+    let mut reports = reports(cache.clone(), &sources)?;
+    if let Some(pool) = &pool {
+        reports = reports.with_uprn_lookup(pool.clone());
+    }
     let state = AppState::new(pool.clone()).with_reports(reports);
 
     let app = undercroft_api::router(state, &config);

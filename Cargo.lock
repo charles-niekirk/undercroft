@@ -3165,6 +3165,7 @@ dependencies = [
  "undercroft-core",
  "undercroft-engine",
  "undercroft-geo",
+ "undercroft-ingest",
  "undercroft-sources",
  "undercroft-upstream",
  "utoipa",

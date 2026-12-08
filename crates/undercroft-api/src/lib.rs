@@ -13,6 +13,7 @@ mod router;
 mod serve;
 mod state;
 mod telemetry;
+mod uprn;
 
 pub use config::{Config, ConfigError, CorsOrigins, LogFormat};
 pub use openapi::openapi;

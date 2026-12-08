@@ -99,7 +99,7 @@ pub(super) fn context(
     context.lsoa21 = record
         .lsoa21_code
         .as_deref()
-        .filter(|code| is_lsoa_code(code))
+        .filter(|code| is_lsoa21_code(code))
         .map(str::to_owned);
     context.attributions = vec![attribution(year)];
     Ok(context)
@@ -151,7 +151,7 @@ fn wgs84(postcode: &Postcode, record: &Record) -> Result<Wgs84, GeocodeError> {
 }
 
 /// `E01…` (England) or `W01…` (Wales) followed by digits: a 2021 LSOA's GSS code.
-fn is_lsoa_code(code: &str) -> bool {
+pub fn is_lsoa21_code(code: &str) -> bool {
     code.len() == 9
         && (code.starts_with("E01") || code.starts_with("W01"))
         && code[3..].bytes().all(|b| b.is_ascii_digit())

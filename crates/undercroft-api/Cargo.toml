@@ -27,6 +27,7 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 undercroft-core = { path = "../undercroft-core" }
 undercroft-engine = { path = "../undercroft-engine" }
+undercroft-ingest = { path = "../undercroft-ingest" }
 undercroft-sources = { path = "../undercroft-sources" }
 undercroft-upstream = { path = "../undercroft-upstream" }
 utoipa.workspace = true

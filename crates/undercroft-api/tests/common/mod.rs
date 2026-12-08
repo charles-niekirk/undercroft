@@ -11,11 +11,13 @@ use axum::{
     http::{Request, Response},
 };
 use serde_json::{Value, json};
+use sqlx::PgPool;
 use time::OffsetDateTime;
 use tower::ServiceExt as _;
 use undercroft_api::{AppState, Config, Reports, router};
 use undercroft_cache::Cache;
 use undercroft_engine::Engine;
+use undercroft_ingest::{IngestError, Load, Release, RowWriter};
 use undercroft_sources::{SourcesConfig, postcodes::Geocoder, register};
 
 /// How a test's reports differ from production's.
@@ -27,6 +29,8 @@ pub struct Setup {
     pub deadline: Option<Duration>,
     /// How long postcodes are kept, in place of 30 days.
     pub postcode_ttl: Option<Duration>,
+    /// The database holding OS Open UPRN and ONSUD, as `serve` passes it.
+    pub uprns: Option<PgPool>,
 }
 
 /// Every registered source and postcodes.io, as `serve` builds them from
@@ -42,7 +46,85 @@ pub fn reports_from(config: &SourcesConfig, setup: Setup) -> Reports {
     if let Some(ttl) = setup.postcode_ttl {
         geocoder = geocoder.with_ttl(ttl);
     }
-    Reports::new(engine, geocoder)
+    let reports = Reports::new(engine, geocoder);
+    match setup.uprns {
+        Some(pool) => reports.with_uprn_lookup(pool),
+        None => reports,
+    }
+}
+
+/// A UPRN as OS Open UPRN and ONSUD list it, for [`load_uprns`].
+#[derive(Debug, Clone)]
+pub struct UprnRow {
+    pub uprn: u64,
+    /// ONSUD's postcode; `None` leaves it out of ONSUD altogether.
+    pub postcode: Option<&'static str>,
+    pub lsoa21: &'static str,
+    /// OS Open UPRN's point (latitude, longitude, easting, northing); `None`
+    /// leaves it out of OS Open UPRN.
+    pub point: Option<(&'static str, &'static str, &'static str, &'static str)>,
+}
+
+/// Loads `rows` into OS Open UPRN and ONSUD with the real loaders' tables
+/// and `datasets` rows, as `undercroft ingest` would.
+pub async fn load_uprns(pool: &PgPool, rows: &[UprnRow]) {
+    let os: Vec<_> = rows
+        .iter()
+        .filter_map(|row| row.point.map(|point| (row.uprn, point)))
+        .collect();
+    load(
+        pool,
+        "os-open-uprn",
+        "Contains OS data © Crown copyright and database right 2026",
+        move |out| {
+            for (uprn, (lat, lon, e, n)) in &os {
+                out.field(&uprn.to_string())
+                    .field(&format!("SRID=27700;POINT({e} {n})"))
+                    .field(&format!("SRID=4326;POINT({lon} {lat})"))
+                    .end_row()?;
+            }
+            Ok(())
+        },
+    )
+    .await;
+    let onsud: Vec<_> = rows
+        .iter()
+        .filter_map(|row| {
+            row.postcode
+                .map(|postcode| (row.uprn, postcode, row.lsoa21))
+        })
+        .collect();
+    load(
+        pool,
+        "onsud",
+        "Contains OS data © Crown copyright and database right 2026; Source: Office for National Statistics licensed under the Open Government Licence v.3.0",
+        move |out| {
+            for (uprn, postcode, lsoa21) in &onsud {
+                out.field(&uprn.to_string())
+                    .field(postcode)
+                    .field(lsoa21)
+                    .end_row()?;
+            }
+            Ok(())
+        },
+    )
+    .await;
+}
+
+async fn load<F>(pool: &PgPool, name: &str, attribution: &str, write: F)
+where
+    F: FnOnce(&mut RowWriter) -> Result<(), IngestError> + Send + 'static,
+{
+    let dataset = undercroft_ingest::dataset(name).unwrap();
+    let mut load = Load::begin(pool, dataset.meta(), dataset.table())
+        .await
+        .unwrap();
+    load.copy(write).await.unwrap();
+    let release = Release {
+        version: "test".to_owned(),
+        attribution: attribution.to_owned(),
+    };
+    load.commit(&release, true).await.unwrap();
 }
 
 pub fn app(reports: &Reports) -> Router {

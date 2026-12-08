@@ -10,8 +10,9 @@ use axum::{
     body::Body,
     http::{Response, StatusCode, header},
 };
-use common::{Setup, body, card, get, reports_from, stable};
+use common::{Setup, UprnRow, body, card, get, load_uprns, reports_from, stable};
 use serde_json::{Value, json};
+use sqlx::PgPool;
 use time::OffsetDateTime;
 use undercroft_api::{PROBLEM_JSON, Reports};
 use undercroft_cache::{Cache, Clock};
@@ -589,4 +590,237 @@ async fn sources_lists_postcodes_io_then_every_source_with_its_circuit() {
     };
     assert_eq!(ttl("EA_FLOOD_WARNINGS"), 15 * 60);
     assert_eq!(ttl("POSTCODES_IO"), 30 * 24 * 60 * 60);
+}
+
+// --- building precision (?uprn=) --------------------------------------------------
+
+/// A building in BA1 1LN, about a kilometre from the postcode's centre so
+/// that a request made at either point is told apart. The UPRNs are made up.
+const BUILDING: u64 = 900_000_000_001;
+const BUILDING_LAT: &str = "51.3900000";
+const BUILDING_LON: &str = "-2.3700000";
+/// In BA1 1LN by ONSUD, with no OS Open UPRN point.
+const NO_POINT: u64 = 900_000_000_002;
+/// In ONSUD under another postcode.
+const ELSEWHERE: u64 = 900_000_000_003;
+/// In OS Open UPRN only.
+const UNLISTED: u64 = 900_000_000_004;
+/// In neither.
+const UNKNOWN: u64 = 900_000_000_099;
+
+async fn load_bath(pool: &PgPool) {
+    let point = Some((BUILDING_LAT, BUILDING_LON, "374330.00", "165740.00"));
+    load_uprns(
+        pool,
+        &[
+            UprnRow {
+                uprn: BUILDING,
+                postcode: Some("BA1 1LN"),
+                lsoa21: "E01014371",
+                point,
+            },
+            UprnRow {
+                uprn: NO_POINT,
+                postcode: Some("BA1 1LN"),
+                lsoa21: "E01014370",
+                point: None,
+            },
+            UprnRow {
+                uprn: ELSEWHERE,
+                postcode: Some("BA2 2AA"),
+                lsoa21: "E01014400",
+                point,
+            },
+            UprnRow {
+                uprn: UNLISTED,
+                postcode: None,
+                lsoa21: "",
+                point,
+            },
+        ],
+    )
+    .await;
+}
+
+/// The latest certificate the register has for `BUILDING`, made up.
+async fn serve_certificate(server: &MockServer) {
+    Mock::given(method("GET"))
+        .and(path("/api/domestic/search"))
+        .and(query_param("uprn", "900000000001"))
+        .respond_with(json_body(&json!({
+            "data": [{
+                "certificateNumber": "1111-1111-1111-1111-0009",
+                "addressLine1": "1 Example Street",
+                "postcode": "BA1 1LN",
+                "currentEnergyEfficiencyBand": "E",
+                "registrationDate": "2021-06-01",
+                "uprn": BUILDING,
+            }],
+            "pagination": { "totalRecords": 1, "currentPage": 1, "totalPages": 1,
+                            "nextPage": null, "prevPage": null, "pageSize": 5000 },
+        })))
+        .mount(server)
+        .await;
+}
+
+async fn bath_with_uprns(server: &MockServer, pool: &PgPool) -> Reports {
+    serve_postcode(server).await;
+    serve_sources(server).await;
+    serve_certificate(server).await;
+    reports_with(
+        server,
+        Setup {
+            uprns: Some(pool.clone()),
+            ..Setup::default()
+        },
+    )
+}
+
+/// Every request a source made, as `path?query`, leaving out postcodes.io.
+async fn source_requests(server: &MockServer) -> Vec<String> {
+    server
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .filter(|request| !request.url.path().starts_with("/postcodes/"))
+        .map(|request| {
+            format!(
+                "{}?{}",
+                request.url.path(),
+                request.url.query().unwrap_or_default()
+            )
+        })
+        .collect()
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_uprn_in_the_postcode_puts_every_source_at_the_building(pool: PgPool) {
+    load_bath(&pool).await;
+    let server = MockServer::start().await;
+    let reports = bath_with_uprns(&server, &pool).await;
+
+    let response = get(&reports, "/v1/report?postcode=BA1%201LN&uprn=900000000001").await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let report = body(response).await;
+    assert_eq!(report["precision"], "BUILDING_UPRN");
+    assert!(report.get("precision_note").is_none(), "{report:#}");
+    assert_eq!(
+        report["coordinates"],
+        json!({
+            "wgs84": { "latitude": 51.39, "longitude": -2.37 },
+            "bng": { "easting": 374_330.0, "northing": 165_740.0 },
+        })
+    );
+
+    // Every point-based source asked about the building, none about the
+    // postcode's centre (51.38115, -2.357863).
+    let requests = source_requests(&server).await;
+    for prefix in ["/entity.json", "/id/floods", "/geoservices/", CRIME_PATH] {
+        let asked: Vec<_> = requests.iter().filter(|r| r.starts_with(prefix)).collect();
+        assert!(!asked.is_empty(), "{prefix}: {requests:#?}");
+        for request in asked {
+            if request.starts_with("/id/floods?") || request.starts_with("/api/crimes-street-dates")
+            {
+                continue;
+            }
+            assert!(request.contains("51.39"), "{request}");
+            assert!(!request.contains("51.381"), "{request}");
+        }
+    }
+    // No card speaks of the postcode's centre.
+    for card in report["cards"].as_array().unwrap() {
+        assert!(!card.to_string().contains("postcode's centre"), "{card:#}");
+    }
+    let epc = card(&report, "epc.certificate");
+    assert_eq!(epc["severity"], "INFO", "{epc:#}");
+    assert_eq!(epc["details"]["band"], "E");
+    assert!(!epc.to_string().contains("Example Street"), "{epc:#}");
+    let attributions = report["attributions"].to_string();
+    for owed in [
+        "Contains OS data",
+        "Office for National Statistics",
+        "Royal Mail",
+    ] {
+        assert!(attributions.contains(owed), "{owed}: {attributions}");
+    }
+    insta::assert_json_snapshot!(stable(report));
+}
+
+/// The report's cards with every `cached` flag cleared.
+fn uncached(report: &Value) -> Value {
+    let mut cards = report["cards"].clone();
+    for card in cards.as_array_mut().unwrap() {
+        card["provenance"]["cached"] = json!(false);
+    }
+    cards
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_uprn_that_cannot_be_placed_in_the_postcode_falls_back_to_its_centre(pool: PgPool) {
+    load_bath(&pool).await;
+    let server = MockServer::start().await;
+    let reports = bath_with_uprns(&server, &pool).await;
+    let plain = body(get(&reports, "/v1/report?postcode=BA1%201LN").await).await;
+
+    for (uprn, reason) in [
+        (NO_POINT, "UPRN_NOT_FOUND"),
+        (UNKNOWN, "UPRN_NOT_FOUND"),
+        (ELSEWHERE, "UPRN_NOT_IN_POSTCODE"),
+        (UNLISTED, "UPRN_NOT_IN_POSTCODE"),
+    ] {
+        let uri = format!("/v1/report?postcode=BA1%201LN&uprn={uprn}");
+        let response = get(&reports, &uri).await;
+        assert_eq!(response.status(), StatusCode::OK, "{uprn}");
+        let report = body(response).await;
+
+        assert_eq!(report["query"]["uprn"], uprn.to_string());
+        assert_eq!(report["precision"], "POSTCODE_CENTROID_ONLY", "{uprn}");
+        assert_eq!(report["precision_note"]["reason"], reason, "{uprn}");
+        assert_eq!(report["coordinates"], plain["coordinates"], "{uprn}");
+        // The same cards as the postcode's own report (read from the cache
+        // it warmed): EPC has no property.
+        assert!(uncached(&report) == uncached(&plain), "{uprn}");
+        assert_eq!(report["attributions"], plain["attributions"], "{uprn}");
+    }
+    // The building in another postcode was never asked about.
+    let requests = source_requests(&server).await;
+    assert!(
+        requests.iter().all(|r| !r.contains("51.39")),
+        "{requests:#?}"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn before_the_uprn_datasets_are_loaded_a_uprn_cannot_be_checked(pool: PgPool) {
+    let server = MockServer::start().await;
+    let reports = bath_with_uprns(&server, &pool).await;
+
+    let report = body(get(&reports, "/v1/report?postcode=BA1%201LN&uprn=900000000001").await).await;
+
+    assert_eq!(report["precision"], "POSTCODE_CENTROID_ONLY");
+    assert_eq!(
+        report["precision_note"]["reason"],
+        "UPRN_LOOKUP_UNAVAILABLE"
+    );
+    assert_eq!(
+        card(&report, "epc.certificate")["unavailable_reason"],
+        "NO_PROPERTY_MATCH"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_failed_uprn_lookup_is_not_cached(pool: PgPool) {
+    load_bath(&pool).await;
+    let server = MockServer::start().await;
+    let reports = bath_with_uprns(&server, &pool).await;
+    pool.close().await;
+    let uri = "/v1/report?postcode=BA1%201LN&uprn=900000000001";
+
+    let first = body(get(&reports, uri).await).await;
+    let second = body(get(&reports, uri).await).await;
+
+    assert_eq!(first["precision_note"]["reason"], "UPRN_LOOKUP_UNAVAILABLE");
+    assert_ne!(first["generated_at"], second["generated_at"]);
 }
