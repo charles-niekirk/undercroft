@@ -11,7 +11,7 @@ use undercroft_core::Uprn;
 
 use crate::archive::{Archive, Row};
 use crate::dataset::Dataset;
-use crate::{DatasetMeta, IngestError, Release, RowWriter, TableSpec};
+use crate::{DatasetMeta, IngestError, Locator, Release, RowWriter, TableSpec};
 
 /// The OS Open UPRN dataset.
 pub struct OsOpenUprn;
@@ -53,6 +53,14 @@ impl Dataset for OsOpenUprn {
 
     fn table(&self) -> &'static TableSpec {
         &TABLE
+    }
+
+    fn locator(&self) -> Locator {
+        Locator::OsDownloads {
+            product: "OpenUPRN",
+            area: "GB",
+            format: "CSV",
+        }
     }
 
     fn inspect(&self, archive: &mut Archive) -> Result<Release, IngestError> {

@@ -14,7 +14,7 @@ use undercroft_core::Postcode;
 use crate::archive::{Archive, Row};
 use crate::dataset::Dataset;
 use crate::os_open_uprn::uprn_field;
-use crate::{DatasetMeta, IndexSpec, IngestError, Release, RowWriter, TableSpec};
+use crate::{DatasetMeta, IndexSpec, IngestError, Locator, Release, RowWriter, TableSpec};
 
 /// The ONSUD dataset.
 pub struct Onsud;
@@ -112,6 +112,14 @@ impl Dataset for Onsud {
 
     fn table(&self) -> &'static TableSpec {
         &TABLE
+    }
+
+    fn locator(&self) -> Locator {
+        // `ONSUD_LATEST` on the ONS Open Geography Portal, which is replaced
+        // with each release. Each release also gets an item of its own.
+        Locator::ArcGisItem {
+            id: "9beb2361978146f8ac85da18d21ee266",
+        }
     }
 
     fn inspect(&self, archive: &mut Archive) -> Result<Release, IngestError> {

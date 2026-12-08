@@ -15,14 +15,16 @@
 mod archive;
 mod dataset;
 mod error;
+mod fetch;
 mod load;
 mod lookup;
 mod onsud;
 mod os_open_uprn;
 
 pub use archive::{Archive, CsvFile, Row};
-pub use dataset::{Dataset, Outcome, dataset, datasets, load_archive};
+pub use dataset::{Dataset, Options, Outcome, dataset, datasets, ingest, load_archive};
 pub use error::IngestError;
+pub use fetch::{Download, Endpoints, Locator, fetch, locate, verify};
 pub use load::{
     DatasetMeta, IndexSpec, Load, LoadedDataset, Release, RowWriter, TableSpec, loaded_dataset,
 };

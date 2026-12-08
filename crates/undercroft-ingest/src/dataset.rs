@@ -4,7 +4,10 @@ use std::path::{Path, PathBuf};
 
 use sqlx::PgPool;
 
+use undercroft_upstream::Downloader;
+
 use crate::archive::Archive;
+use crate::fetch::{Endpoints, Locator, fetch, locate};
 use crate::{DatasetMeta, IngestError, Load, Release, RowWriter, TableSpec, onsud, os_open_uprn};
 
 /// A bulk dataset: where its table goes and how to read its releases.
@@ -14,6 +17,9 @@ pub trait Dataset: Send + Sync + 'static {
 
     /// The table it loads into.
     fn table(&self) -> &'static TableSpec;
+
+    /// Where its current release is published.
+    fn locator(&self) -> Locator;
 
     /// Checks that `archive` is laid out as expected (its files and headers)
     /// and says which release it holds.
@@ -53,6 +59,33 @@ pub enum Outcome {
         /// The release.
         version: String,
     },
+}
+
+/// How [`ingest`] runs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Options {
+    /// Downloads go in `<data_dir>/<dataset>/`, and stay there so that a rerun
+    /// can reuse them.
+    pub data_dir: PathBuf,
+    /// Where releases are published.
+    pub endpoints: Endpoints,
+    /// Reload even if `datasets` already records the release.
+    pub force: bool,
+}
+
+/// Finds `dataset`'s current release, downloads and verifies it (or reuses an
+/// earlier download that still verifies), then loads it with
+/// [`load_archive`].
+pub async fn ingest(
+    pool: &PgPool,
+    http: &Downloader,
+    dataset: &'static dyn Dataset,
+    options: &Options,
+) -> Result<Outcome, IngestError> {
+    let download = locate(http, &options.endpoints, dataset.locator()).await?;
+    let dir = options.data_dir.join(dataset.meta().name);
+    let archive = fetch(http, &dir, &download).await?;
+    load_archive(pool, dataset, &archive, options.force).await
 }
 
 /// Loads the release in `archive` into `dataset`'s table and swaps it in.

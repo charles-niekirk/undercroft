@@ -1,0 +1,13 @@
+{
+    "id": "9beb2361978146f8ac85da18d21ee266",
+    "owner": "ONSGeography_data",
+    "created": 1658245202000,
+    "modified": 1795163261000,
+    "name": "ONSUD_LATEST.zip",
+    "title": "ONSUD_LATEST",
+    "type": "CSV Collection",
+    "snippet": "Address Products",
+    "licenseInfo": "<a href='https://www.ons.gov.uk/methodology/geography/licences' target='_blank' rel='nofollow ugc noopener noreferrer'>https://www.ons.gov.uk/methodology/geography/licences</a>",
+    "accessInformation": "Office for National Statistics",
+    "size": 1197089029
+}

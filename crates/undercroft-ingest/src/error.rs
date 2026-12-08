@@ -6,6 +6,27 @@ use std::path::PathBuf;
 /// `datasets` row are left as they were.
 #[derive(Debug, thiserror::Error)]
 pub enum IngestError {
+    /// The publisher's listing does not say where the current release is.
+    #[error("could not find the current release: {reason}")]
+    Locate {
+        /// What is missing.
+        reason: String,
+    },
+
+    /// A download, or a request for release metadata, failed.
+    #[error(transparent)]
+    Download(#[from] undercroft_upstream::DownloadError),
+
+    /// A downloaded file does not match the size or checksum the publisher
+    /// gives for it.
+    #[error("{} failed verification: {reason}", path.display())]
+    Verify {
+        /// The downloaded file.
+        path: PathBuf,
+        /// What does not match.
+        reason: String,
+    },
+
     /// A database statement failed, including a `COPY` that rejected a row.
     #[error("database error")]
     Database(#[from] sqlx::Error),
