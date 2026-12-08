@@ -97,6 +97,14 @@ fn assert_nothing_failed(report: &Value) {
                 card["unavailable_reason"], "OUT_OF_JURISDICTION",
                 "{card:#}"
             );
+        } else if card["id"] == "crime.street" {
+            // Not a recording made while the police refused some months.
+            assert_eq!(
+                card["details"]["by_month"].as_array().unwrap().len(),
+                12,
+                "{card:#}"
+            );
+            assert!(card["details"].get("months_missing").is_none(), "{card:#}");
         }
     }
 }

@@ -19,7 +19,6 @@ expression: stable(report)
       "caveats": [
         "This counts crimes the police recorded within about a mile of the middle of the 250 m grid square the property is in, not at the property itself, and busy town centres, shops and stations raise it. Locations are rounded to the nearest street, and not every crime is reported or recorded.",
         "Shown for context, not rated: Undercroft does not yet compare this count with other neighbourhoods, so it cannot say whether it is high or low.",
-        "4 of 12 months could not be fetched in time (Oct 2025, Nov 2025, Dec 2025 and Jan 2026), so the total covers only 8 months and is lower than a full year's. The months that were fetched are kept: ask again shortly to fill in the rest.",
         "This uses the centre of the postcode, not the property. A property elsewhere in the postcode will see a different area."
       ],
       "details": {
@@ -35,47 +34,47 @@ expression: stable(report)
         "by_category": [
           {
             "category": "anti-social-behaviour",
-            "count": 69,
+            "count": 100,
             "label": "Anti-social behaviour"
           },
           {
             "category": "violent-crime",
-            "count": 55,
+            "count": 82,
             "label": "Violence and sexual offences"
           },
           {
             "category": "shoplifting",
-            "count": 19,
+            "count": 30,
             "label": "Shoplifting"
           },
           {
             "category": "drugs",
-            "count": 17,
+            "count": 25,
             "label": "Drugs"
           },
           {
             "category": "criminal-damage-arson",
-            "count": 14,
+            "count": 22,
             "label": "Criminal damage and arson"
           },
           {
             "category": "other-theft",
-            "count": 14,
+            "count": 21,
             "label": "Other theft"
           },
           {
             "category": "vehicle-crime",
-            "count": 5,
+            "count": 7,
             "label": "Vehicle crime"
           },
           {
             "category": "burglary",
-            "count": 2,
+            "count": 4,
             "label": "Burglary"
           },
           {
             "category": "public-order",
-            "count": 2,
+            "count": 4,
             "label": "Public order"
           },
           {
@@ -87,9 +86,35 @@ expression: stable(report)
             "category": "bicycle-theft",
             "count": 1,
             "label": "Bicycle theft"
+          },
+          {
+            "category": "possession-of-weapons",
+            "count": 1,
+            "label": "Possession of weapons"
+          },
+          {
+            "category": "theft-from-the-person",
+            "count": 1,
+            "label": "Theft from the person"
           }
         ],
         "by_month": [
+          {
+            "count": 25,
+            "month": "2025-10"
+          },
+          {
+            "count": 25,
+            "month": "2025-11"
+          },
+          {
+            "count": 25,
+            "month": "2025-12"
+          },
+          {
+            "count": 25,
+            "month": "2026-01"
+          },
           {
             "count": 25,
             "month": "2026-02"
@@ -127,23 +152,18 @@ expression: stable(report)
           "concluded": 0,
           "no_further_action": 0,
           "no_further_action_share": null,
-          "recorded": 131,
-          "unknown": 65
+          "recorded": 200,
+          "unknown": 134
         },
         "period": {
-          "from": "2026-02",
-          "months_covered": 8,
+          "from": "2025-10",
+          "months_covered": 12,
           "months_expected": 12,
-          "months_missing": [
-            "2025-10",
-            "2025-11",
-            "2025-12",
-            "2026-01"
-          ],
+          "months_missing": [],
           "months_unpublished": [],
           "to": "2026-09"
         },
-        "total": 200
+        "total": 300
       },
       "id": "crime.street",
       "provenance": {
@@ -158,7 +178,7 @@ expression: stable(report)
         "stale": false
       },
       "severity": "INFO",
-      "summary": "200 crimes recorded by the police in the area around the centre of BT1 5GS (within about a mile, 1.6 km, of the middle of its 250 m grid square) in 8 of the 12 months to Sep 2026. This is less than a full year's total. Most common: anti-social behaviour (69).",
+      "summary": "300 crimes recorded by the police in the area around the centre of BT1 5GS (within about a mile, 1.6 km, of the middle of its 250 m grid square) in the 12 months to Sep 2026. Most common: anti-social behaviour (100).",
       "title": "Crime nearby"
     },
     {

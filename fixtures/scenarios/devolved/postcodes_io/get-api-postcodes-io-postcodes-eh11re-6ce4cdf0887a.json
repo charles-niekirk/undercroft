@@ -1,6 +1,6 @@
 {
   "key": "GET https://api.postcodes.io/postcodes/EH11RE",
-  "recorded_at": "2026-12-08T15:23:24.047039Z",
+  "recorded_at": "2026-12-08T15:45:19.365961Z",
   "request": {
     "method": "GET",
     "url": "https://api.postcodes.io/postcodes/EH11RE"

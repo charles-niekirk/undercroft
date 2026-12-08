@@ -145,10 +145,10 @@ expression: stable(report)
         ],
         "outcomes": {
           "concluded": 193,
-          "no_further_action": 186,
-          "no_further_action_share": 0.9637305699481864,
+          "no_further_action": 185,
+          "no_further_action_share": 0.9585492227979274,
           "recorded": 264,
-          "unknown": 20
+          "unknown": 21
         },
         "period": {
           "from": "2025-10",
