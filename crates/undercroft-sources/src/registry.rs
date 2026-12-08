@@ -1,7 +1,7 @@
 //! The source registry: every source module, added to the engine's builder.
 
 use undercroft_engine::EngineBuilder;
-use undercroft_upstream::BuildError;
+use undercroft_upstream::{BuildError, FixtureMode, UpstreamConfig};
 
 use crate::SourcesConfig;
 
@@ -29,29 +29,39 @@ pub fn register(
     tracing::debug!(fixtures = ?config.upstream.fixtures, "registering sources");
 
     let urls = &config.overrides;
+    // A source pointed at a mock server talks to it directly, whatever the
+    // fixture mode: fixtures are keyed by the real upstream's URL, so this is
+    // how a test replays some sources and mocks others.
+    let mocked = SourcesConfig {
+        upstream: UpstreamConfig {
+            fixtures: FixtureMode::Off,
+            ..config.upstream.clone()
+        },
+        ..config.clone()
+    };
 
     // 2.2 planning constraints
     let builder = builder.source(match &urls.planning_url {
-        Some(url) => crate::planning::PlanningData::with_base_url(&config.upstream, url.as_str())?,
+        Some(url) => crate::planning::PlanningData::with_base_url(&mocked.upstream, url.as_str())?,
         None => crate::planning::PlanningData::new(&config.upstream)?,
     });
 
     // 2.3 live flood warnings
     let builder = builder.source(match &urls.flood_live_url {
-        Some(url) => crate::flood_live::FloodLive::with_base_url(config, url)?,
+        Some(url) => crate::flood_live::FloodLive::with_base_url(&mocked, url)?,
         None => crate::flood_live::FloodLive::new(config)?,
     });
 
     // 2.4 flood risk
     let builder = builder.source(match &urls.flood_risk_url {
-        Some(url) => crate::flood_risk::FloodRisk::with_base_url(&config.upstream, url)?,
+        Some(url) => crate::flood_risk::FloodRisk::with_base_url(&mocked.upstream, url)?,
         None => crate::flood_risk::FloodRisk::new(&config.upstream)?,
     });
 
     // 2.5 crime
     let builder = builder.source(match &urls.police_url {
         Some(url) => crate::crime::PoliceUk::with_base_url_and_rate_limit(
-            &config.upstream,
+            &mocked.upstream,
             url,
             urls.police_rate_limit
                 .unwrap_or(crate::crime::DEFAULT_RATE_LIMIT),

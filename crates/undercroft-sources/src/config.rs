@@ -22,7 +22,9 @@ pub struct SourcesConfig {
 
 /// Replacements for the sources' upstreams, so that
 /// [`register`](crate::register) can be tested end to end against a mock
-/// server. Every field defaults to the real upstream.
+/// server. Every field defaults to the real upstream. A source given a URL
+/// here calls it directly even when [`SourcesConfig::upstream`] replays
+/// fixtures, so a test can replay some sources and mock others.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Overrides {
     /// planning.data.gov.uk.
