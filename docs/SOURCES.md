@@ -666,19 +666,45 @@ Loaded by `undercroft ingest os-open-uprn` and `undercroft ingest onsud` (PR 3.1
 
 ## HM Land Registry — Price Paid Data
 
-- **SPARQL:** `https://landregistry.data.gov.uk/landregistry/query`. It is live; the
-  latest sale seen for BA1 1LN was 2026-08-26.
+- **SPARQL:** `https://landregistry.data.gov.uk/landregistry/query`, as
+  `GET ?query=` (or `POST`) with `Accept: application/sparql-results+json`. It is
+  live; the latest sale seen for BA1 1LN was 2026-08-26.
+  - Checked 2026-12-08: a postcode answers in under a second. A syntax error is a
+    `400` with a `text/plain` parse error. No server-side cap on rows was seen (a
+    query with `LIMIT 20000` returned all 13,703 matching rows), so Undercroft
+    sets its own limit and asks for one row more to know when it was reached.
+  - Every transaction record has `recordStatus` `add` (31.8 million of them):
+    the store holds the current state, with HMLR's later changes and deletions
+    already applied, so there are no change or delete records to reconcile.
+  - Queries that scan the whole store (e.g. every predicate in use) time out;
+    keep queries anchored on a postcode.
 - **Linked Data API:**
   `https://landregistry.data.gov.uk/data/ppi/transaction-record.json?propertyAddress.postcode=…`
 - **Fields:** price, date, property type, new build, **duration (freehold or
-  leasehold)**, PAON, SAON, street, and category A/B.
-- **UPRN:** since 28 Aug 2026, HMLR publishes monthly UPRN lookup tables keyed on
-  transaction ID (plus INSPIRE IDs for freeholds). They are **not retrospective** and
-  not every sale has one, so match on PAON/SAON for history.
+  leasehold)**, PAON, SAON, street, locality, town, district, county, and category
+  A/B. The PAON can hold a building name and a number together
+  (`BRIDGE HOUSE, 2`), and the SAON a floor (`FIRST FLOOR FLAT`).
+- **UPRN:** the SPARQL transaction records and addresses carry **no UPRN**
+  (checked 2026-12-08 on every predicate of BA1 1LN's records, including a sale of
+  2026-08-26). Since 28 Aug 2026, HMLR publishes a monthly "Transaction unique
+  identifier and UPRN look-up table" as a separate CSV download, with its own
+  licence conditions (UPRNs are OS data under OGL; the address data stays under
+  the Price Paid terms). HMLR does not say it is retrospective, and a transaction
+  gets a UPRN only where AddressBase links to it. So Undercroft (3.6) matches the
+  chosen property on PAON/SAON against its EPC address; using the look-up table
+  would need a bulk ingest.
 - **Coverage:** England and Wales. Published on the 20th working day of each month.
-- **Licence:** OGL. Address fields derive from Royal Mail PAF via OS AddressBase;
-  personal and non-commercial use and displaying price information are allowed, and
-  other uses need Royal Mail's permission. Flag this before any commercial deployment.
+  Category A from January 1995, category B from October 2013. It leaves out
+  Right to Buy sales at a discount, transfers not for value, and leases of 7
+  years or less, among others.
+- **Licence:** OGL. HMLR asks for this attribution, word for word: "Contains HM
+  Land Registry data © Crown copyright and database right 2021. This data is
+  licensed under the Open Government Licence v3.0." Address fields derive from
+  Royal Mail PAF via OS AddressBase Premium. Royal Mail and OS permit their use
+  "for personal and/or non-commercial use" and to display them "for the purpose
+  of providing residential property price information services"; other uses
+  need Royal Mail's permission (address.management@royalmail.com). Flag this
+  before any commercial deployment.
 
 ## PlanIt (nearby planning applications)
 

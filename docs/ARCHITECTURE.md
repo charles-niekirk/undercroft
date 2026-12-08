@@ -173,6 +173,18 @@ attributions and the full Ordnance Survey / Royal Mail notice (`address_notice`)
 which the EPC licence asks to accompany shared address data. The response is
 `Cache-Control: no-store`.
 
+### Price paid matching
+
+Price Paid Data has no UPRN, so at building precision the price paid source
+(PR 3.6, `undercroft-sources/src/price_paid/`) reads the address on the EPC
+registered for the UPRN (through EPC's own cache entry, never shown) and matches
+the postcode's sales on SAON and PAON. The rule is strict: every word of the
+sale's flat and house number or name must be in the address, in order and whole
+(`2` is not `2A` or `12`), and nothing else in the address (another number, a
+flat, a building name) may be missing from the sale's. When no sale matches,
+sales at two addresses match, or the address is unknown, the card shows the
+postcode's sales and says why. Only the property's own sales raise its catches.
+
 ### Coordinates
 
 postcodes.io and OS Open UPRN both supply WGS84 and British National Grid
