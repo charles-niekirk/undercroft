@@ -65,5 +65,9 @@ Trimming keeps the fixtures to about a megabyte in all:
   are not the real ones. The month list
   keeps only the months.
 - Coordinate pairs and other number arrays are written on one line.
-- **HM Land Registry Price Paid** answers are kept whole: they are public, and
-  the scenario postcodes have a few dozen sales between them.
+- **HM Land Registry Price Paid** answers keep every row, but with made-up
+  streets, house and flat numbers, building names, prices (each ending in
+  123) and transaction ids, and a locality only where it is the town: a real
+  address and price would name a real sale and its buyer's home. Postcodes,
+  dates, towns and the kinds of sale are kept. A test in
+  `crates/undercroft-sources/tests/price_paid.rs` checks this.

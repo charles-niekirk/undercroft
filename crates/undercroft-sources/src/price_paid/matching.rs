@@ -474,17 +474,17 @@ mod tests {
         ));
         // Building name and number in the PAON.
         assert!(matches(
-            &["First Floor Flat", "Bridge House", "2 Terrace Walk"],
+            &["First Floor Flat", "Bridge House", "2 Example Walk"],
             Some("FIRST FLOOR FLAT"),
             "BRIDGE HOUSE, 2",
-            "TERRACE WALK"
+            "EXAMPLE WALK"
         ));
         // ... but not when the property's address leaves the name out.
         assert!(!matches(
-            &["First Floor Flat", "2 Terrace Walk"],
+            &["First Floor Flat", "2 Example Walk"],
             Some("FIRST FLOOR FLAT"),
             "BRIDGE HOUSE, 2",
-            "TERRACE WALK"
+            "EXAMPLE WALK"
         ));
     }
 

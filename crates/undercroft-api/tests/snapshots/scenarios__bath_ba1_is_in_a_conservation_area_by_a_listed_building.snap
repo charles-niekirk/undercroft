@@ -3029,94 +3029,94 @@ expression: stable(report)
         },
         "sales": [
           {
-            "address": "FIRST FLOOR FLAT, BRIDGWATER HOUSE, 2 TERRACE WALK",
+            "address": "FLAT 1, EXAMPLE HOUSE EXAMPLE TERRACE",
             "category": "A",
             "date": "2026-08-26",
             "new_build": false,
-            "price": 323000,
+            "price": 132123,
             "property_type": "FLAT_MAISONETTE",
             "tenure": "LEASEHOLD",
-            "transaction_id": "5CD70F5D-AC12-FB1F-E063-4704A8C08825"
+            "transaction_id": "00000000-0000-4000-8000-000000000001"
           },
           {
-            "address": "3 TERRACE WALK",
+            "address": "1 EXAMPLE TERRACE",
             "category": "B",
             "date": "2024-10-18",
             "new_build": false,
-            "price": 335000,
+            "price": 169123,
             "property_type": "TERRACED",
             "tenure": "FREEHOLD",
-            "transaction_id": "42C129E5-9CAC-60A9-E063-4804A8C0C25D"
+            "transaction_id": "00000000-0000-4000-8000-000000000002"
           },
           {
-            "address": "TOP FLOOR FLAT, BRIDGWATER HOUSE, 2 TERRACE WALK",
+            "address": "FLAT 2, EXAMPLE HOUSE EXAMPLE TERRACE",
             "category": "A",
             "date": "2024-04-26",
             "new_build": false,
-            "price": 280000,
+            "price": 206123,
             "property_type": "FLAT_MAISONETTE",
             "tenure": "LEASEHOLD",
-            "transaction_id": "25E9DA81-6297-555E-E063-4704A8C066F2"
+            "transaction_id": "00000000-0000-4000-8000-000000000003"
           },
           {
-            "address": "8A TERRACE WALK",
+            "address": "3 EXAMPLE TERRACE",
             "category": "B",
             "date": "2018-10-12",
             "new_build": false,
-            "price": 511000,
+            "price": 243123,
             "property_type": "OTHER",
             "tenure": "LEASEHOLD",
-            "transaction_id": "85866A65-A917-143F-E053-6B04A8C06A15"
+            "transaction_id": "00000000-0000-4000-8000-000000000004"
           },
           {
-            "address": "SECOND FLOOR FLAT, BRIDGWATER HOUSE, 2 TERRACE WALK",
+            "address": "FLAT 3, EXAMPLE HOUSE EXAMPLE TERRACE",
             "category": "A",
             "date": "2008-01-14",
             "new_build": false,
-            "price": 215000,
+            "price": 280123,
             "property_type": "FLAT_MAISONETTE",
             "tenure": "LEASEHOLD",
-            "transaction_id": "7E6294B4-AE58-4D04-9321-FBEF088179E9"
+            "transaction_id": "00000000-0000-4000-8000-000000000005"
           },
           {
-            "address": "FIRST FLOOR FLAT, BRIDGWATER HOUSE, 2 TERRACE WALK",
+            "address": "FLAT 1, EXAMPLE HOUSE EXAMPLE TERRACE",
             "category": "A",
             "date": "2007-02-09",
             "new_build": false,
-            "price": 230000,
+            "price": 317123,
             "property_type": "FLAT_MAISONETTE",
             "tenure": "LEASEHOLD",
-            "transaction_id": "2E70D1EF-972A-4906-A6C2-8522D379F047"
+            "transaction_id": "00000000-0000-4000-8000-000000000006"
           },
           {
-            "address": "TOP FLOOR FLAT, BRIDGWATER HOUSE, 2 TERRACE WALK",
+            "address": "FLAT 2, EXAMPLE HOUSE EXAMPLE TERRACE",
             "category": "A",
             "date": "2003-10-31",
             "new_build": false,
-            "price": 180000,
+            "price": 354123,
             "property_type": "FLAT_MAISONETTE",
             "tenure": "LEASEHOLD",
-            "transaction_id": "A440E4A1-80A7-49C9-BA4C-872CFC61F3F5"
+            "transaction_id": "00000000-0000-4000-8000-000000000007"
           },
           {
-            "address": "SECOND FLOOR FLAT, BRIDGWATER HOUSE, 2 TERRACE WALK",
+            "address": "FLAT 3, EXAMPLE HOUSE EXAMPLE TERRACE",
             "category": "A",
             "date": "2003-10-31",
             "new_build": true,
-            "price": 189000,
+            "price": 391123,
             "property_type": "FLAT_MAISONETTE",
             "tenure": "LEASEHOLD",
-            "transaction_id": "BD24D283-27EC-402E-B0C0-8638108354D6"
+            "transaction_id": "00000000-0000-4000-8000-000000000008"
           },
           {
-            "address": "9 TERRACE WALK",
+            "address": "5 EXAMPLE TERRACE",
             "category": "A",
             "date": "1996-04-24",
             "new_build": false,
-            "price": 150000,
+            "price": 428123,
             "property_type": "TERRACED",
             "tenure": "FREEHOLD",
-            "transaction_id": "42D5DE72-1040-4425-8535-477008C85360"
+            "transaction_id": "00000000-0000-4000-8000-000000000009"
           }
         ],
         "sales_listed": 9,
@@ -3135,7 +3135,7 @@ expression: stable(report)
         "stale": false
       },
       "severity": "INFO",
-      "summary": "Price Paid Data records 9 sales in this postcode since 1996. The latest was £323,000 on 26 August 2026.",
+      "summary": "Price Paid Data records 9 sales in this postcode since 1996. The latest was £132,123 on 26 August 2026.",
       "title": "Sales history"
     },
     {

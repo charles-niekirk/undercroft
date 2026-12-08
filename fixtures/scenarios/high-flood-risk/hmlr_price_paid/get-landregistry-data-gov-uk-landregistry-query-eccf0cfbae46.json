@@ -60,7 +60,7 @@
               "id": {
                 "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
                 "type": "literal",
-                "value": "F87E72F8-ED10-176C-E053-6B04A8C0D2BE"
+                "value": "00000000-0000-4000-8000-00000000002B"
               },
               "new": {
                 "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
@@ -69,16 +69,16 @@
               },
               "paon": {
                 "type": "literal",
-                "value": "4"
+                "value": "1"
               },
               "price": {
                 "datatype": "http://www.w3.org/2001/XMLSchema#integer",
                 "type": "literal",
-                "value": "315000"
+                "value": "486123"
               },
               "street": {
                 "type": "literal",
-                "value": "ST MARYS LANE"
+                "value": "SPECIMEN LANE"
               },
               "town": {
                 "type": "literal",
@@ -114,7 +114,7 @@
               "id": {
                 "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
                 "type": "literal",
-                "value": "726BF13A-C17C-0A46-E053-6C04A8C01D0D"
+                "value": "00000000-0000-4000-8000-00000000002C"
               },
               "new": {
                 "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
@@ -123,16 +123,16 @@
               },
               "paon": {
                 "type": "literal",
-                "value": "6"
+                "value": "3"
               },
               "price": {
                 "datatype": "http://www.w3.org/2001/XMLSchema#integer",
                 "type": "literal",
-                "value": "200000"
+                "value": "123123"
               },
               "street": {
                 "type": "literal",
-                "value": "ST MARYS LANE"
+                "value": "SPECIMEN LANE"
               },
               "town": {
                 "type": "literal",
@@ -168,7 +168,7 @@
               "id": {
                 "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
                 "type": "literal",
-                "value": "BE49B308-641F-40FD-9A14-BFC3F2861EF5"
+                "value": "00000000-0000-4000-8000-00000000002D"
               },
               "locality": {
                 "type": "literal",
@@ -181,16 +181,16 @@
               },
               "paon": {
                 "type": "literal",
-                "value": "3"
+                "value": "5"
               },
               "price": {
                 "datatype": "http://www.w3.org/2001/XMLSchema#integer",
                 "type": "literal",
-                "value": "90000"
+                "value": "160123"
               },
               "street": {
                 "type": "literal",
-                "value": "ST MARYS LANE"
+                "value": "SPECIMEN LANE"
               },
               "town": {
                 "type": "literal",
@@ -226,7 +226,7 @@
               "id": {
                 "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
                 "type": "literal",
-                "value": "E36A8CF8-1051-4293-A617-9ECDF1EF0EE1"
+                "value": "00000000-0000-4000-8000-00000000002E"
               },
               "locality": {
                 "type": "literal",
@@ -239,16 +239,16 @@
               },
               "paon": {
                 "type": "literal",
-                "value": "4"
+                "value": "1"
               },
               "price": {
                 "datatype": "http://www.w3.org/2001/XMLSchema#integer",
                 "type": "literal",
-                "value": "207000"
+                "value": "197123"
               },
               "street": {
                 "type": "literal",
-                "value": "ST MARYS LANE"
+                "value": "SPECIMEN LANE"
               },
               "town": {
                 "type": "literal",
@@ -284,7 +284,7 @@
               "id": {
                 "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
                 "type": "literal",
-                "value": "D61CFD3A-DE33-40FE-B73D-4DF954B06B5A"
+                "value": "00000000-0000-4000-8000-00000000002F"
               },
               "locality": {
                 "type": "literal",
@@ -297,16 +297,16 @@
               },
               "paon": {
                 "type": "literal",
-                "value": "3"
+                "value": "5"
               },
               "price": {
                 "datatype": "http://www.w3.org/2001/XMLSchema#integer",
                 "type": "literal",
-                "value": "65350"
+                "value": "234123"
               },
               "street": {
                 "type": "literal",
-                "value": "ST MARYS LANE"
+                "value": "SPECIMEN LANE"
               },
               "town": {
                 "type": "literal",
@@ -342,7 +342,7 @@
               "id": {
                 "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
                 "type": "literal",
-                "value": "9E297161-5CE2-46F2-BCAC-43A19BBCC2EB"
+                "value": "00000000-0000-4000-8000-000000000030"
               },
               "locality": {
                 "type": "literal",
@@ -355,16 +355,16 @@
               },
               "paon": {
                 "type": "literal",
-                "value": "4"
+                "value": "1"
               },
               "price": {
                 "datatype": "http://www.w3.org/2001/XMLSchema#integer",
                 "type": "literal",
-                "value": "142000"
+                "value": "271123"
               },
               "street": {
                 "type": "literal",
-                "value": "ST MARYS LANE"
+                "value": "SPECIMEN LANE"
               },
               "town": {
                 "type": "literal",
@@ -400,7 +400,7 @@
               "id": {
                 "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
                 "type": "literal",
-                "value": "D989F2F1-A640-412F-BE37-3C7117A0FF3E"
+                "value": "00000000-0000-4000-8000-000000000031"
               },
               "locality": {
                 "type": "literal",
@@ -413,16 +413,16 @@
               },
               "paon": {
                 "type": "literal",
-                "value": "3"
+                "value": "5"
               },
               "price": {
                 "datatype": "http://www.w3.org/2001/XMLSchema#integer",
                 "type": "literal",
-                "value": "40000"
+                "value": "308123"
               },
               "street": {
                 "type": "literal",
-                "value": "ST MARYS LANE"
+                "value": "SPECIMEN LANE"
               },
               "town": {
                 "type": "literal",
@@ -458,7 +458,7 @@
               "id": {
                 "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
                 "type": "literal",
-                "value": "E54324D1-C27D-472B-A99B-B7570CFA5A78"
+                "value": "00000000-0000-4000-8000-000000000032"
               },
               "locality": {
                 "type": "literal",
@@ -471,16 +471,16 @@
               },
               "paon": {
                 "type": "literal",
-                "value": "2"
+                "value": "7"
               },
               "price": {
                 "datatype": "http://www.w3.org/2001/XMLSchema#integer",
                 "type": "literal",
-                "value": "47500"
+                "value": "345123"
               },
               "street": {
                 "type": "literal",
-                "value": "ST MARYS LANE"
+                "value": "SPECIMEN LANE"
               },
               "town": {
                 "type": "literal",

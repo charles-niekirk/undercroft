@@ -7276,84 +7276,84 @@ expression: stable(report)
         },
         "sales": [
           {
-            "address": "4 ST MARYS LANE",
+            "address": "1 SPECIMEN LANE",
             "category": "A",
             "date": "2023-02-23",
             "new_build": false,
-            "price": 315000,
+            "price": 486123,
             "property_type": "TERRACED",
             "tenure": "FREEHOLD",
-            "transaction_id": "F87E72F8-ED10-176C-E053-6B04A8C0D2BE"
+            "transaction_id": "00000000-0000-4000-8000-00000000002B"
           },
           {
-            "address": "6 ST MARYS LANE",
+            "address": "3 SPECIMEN LANE",
             "category": "A",
             "date": "2017-11-09",
             "new_build": false,
-            "price": 200000,
+            "price": 123123,
             "property_type": "TERRACED",
             "tenure": "FREEHOLD",
-            "transaction_id": "726BF13A-C17C-0A46-E053-6C04A8C01D0D"
+            "transaction_id": "00000000-0000-4000-8000-00000000002C"
           },
           {
-            "address": "3 ST MARYS LANE",
+            "address": "5 SPECIMEN LANE",
             "category": "A",
             "date": "2005-06-17",
             "new_build": false,
-            "price": 90000,
+            "price": 160123,
             "property_type": "TERRACED",
             "tenure": "FREEHOLD",
-            "transaction_id": "BE49B308-641F-40FD-9A14-BFC3F2861EF5"
+            "transaction_id": "00000000-0000-4000-8000-00000000002D"
           },
           {
-            "address": "4 ST MARYS LANE",
+            "address": "1 SPECIMEN LANE",
             "category": "A",
             "date": "2004-04-08",
             "new_build": false,
-            "price": 207000,
+            "price": 197123,
             "property_type": "TERRACED",
             "tenure": "FREEHOLD",
-            "transaction_id": "E36A8CF8-1051-4293-A617-9ECDF1EF0EE1"
+            "transaction_id": "00000000-0000-4000-8000-00000000002E"
           },
           {
-            "address": "3 ST MARYS LANE",
+            "address": "5 SPECIMEN LANE",
             "category": "A",
             "date": "2003-01-14",
             "new_build": false,
-            "price": 65350,
+            "price": 234123,
             "property_type": "TERRACED",
             "tenure": "FREEHOLD",
-            "transaction_id": "D61CFD3A-DE33-40FE-B73D-4DF954B06B5A"
+            "transaction_id": "00000000-0000-4000-8000-00000000002F"
           },
           {
-            "address": "4 ST MARYS LANE",
+            "address": "1 SPECIMEN LANE",
             "category": "A",
             "date": "2002-11-22",
             "new_build": false,
-            "price": 142000,
+            "price": 271123,
             "property_type": "TERRACED",
             "tenure": "FREEHOLD",
-            "transaction_id": "9E297161-5CE2-46F2-BCAC-43A19BBCC2EB"
+            "transaction_id": "00000000-0000-4000-8000-000000000030"
           },
           {
-            "address": "3 ST MARYS LANE",
+            "address": "5 SPECIMEN LANE",
             "category": "A",
             "date": "1997-04-11",
             "new_build": false,
-            "price": 40000,
+            "price": 308123,
             "property_type": "TERRACED",
             "tenure": "FREEHOLD",
-            "transaction_id": "D989F2F1-A640-412F-BE37-3C7117A0FF3E"
+            "transaction_id": "00000000-0000-4000-8000-000000000031"
           },
           {
-            "address": "2 ST MARYS LANE",
+            "address": "7 SPECIMEN LANE",
             "category": "A",
             "date": "1996-09-06",
             "new_build": false,
-            "price": 47500,
+            "price": 345123,
             "property_type": "SEMI_DETACHED",
             "tenure": "FREEHOLD",
-            "transaction_id": "E54324D1-C27D-472B-A99B-B7570CFA5A78"
+            "transaction_id": "00000000-0000-4000-8000-000000000032"
           }
         ],
         "sales_listed": 8,
@@ -7372,7 +7372,7 @@ expression: stable(report)
         "stale": false
       },
       "severity": "INFO",
-      "summary": "Price Paid Data records 8 sales in this postcode since 1996. The latest was £315,000 on 23 February 2023.",
+      "summary": "Price Paid Data records 8 sales in this postcode since 1996. The latest was £486,123 on 23 February 2023.",
       "title": "Sales history"
     },
     {

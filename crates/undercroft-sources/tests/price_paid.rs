@@ -465,3 +465,84 @@ async fn scotland_and_northern_ireland_are_out_of_jurisdiction_without_a_request
         assert_eq!(sales["unavailable_reason"], "OUT_OF_JURISDICTION");
     }
 }
+
+/// Made-up streets, one per contract scenario.
+const FICTIONAL_STREETS: &[&str] = &["EXAMPLE TERRACE", "SAMPLE AVENUE", "SPECIMEN LANE"];
+
+/// Made-up building names.
+const FICTIONAL_BUILDINGS: &[&str] = &[
+    "EXAMPLE HOUSE",
+    "SAMPLE COURT",
+    "SPECIMEN HOUSE",
+    "MODEL HOUSE",
+    "PATTERN HOUSE",
+    "TEMPLATE COURT",
+    "MOCK HOUSE",
+    "DUMMY COURT",
+];
+
+/// Made-up transaction ids start with this.
+const FICTIONAL_ID_PREFIX: &str = "00000000-0000-4000-8000-";
+
+/// The contract scenarios' recorded price paid answers
+/// (`fixtures/scenarios/*/hmlr_price_paid/`) are public, and a real street,
+/// house number and price would name a real sale and its buyer's home. So
+/// every street, building name and transaction id is one of the made-up
+/// values above, a house or flat number is only a number, a locality is
+/// only the town, and every price ends in 123 (a made-up price, not one
+/// recorded). Postcodes, dates, towns and the kinds of sale are kept.
+///
+/// A fresh `cargo xtask fixtures record` fails this on purpose: edit the new
+/// fixtures to made-up values.
+#[test]
+fn the_scenario_fixtures_hold_only_fictional_addresses_and_prices() {
+    let scenarios =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/scenarios");
+    let mut rows = 0;
+    for scenario in std::fs::read_dir(scenarios).unwrap() {
+        let dir = scenario.unwrap().path().join("hmlr_price_paid");
+        if !dir.is_dir() {
+            continue;
+        }
+        for file in std::fs::read_dir(dir).unwrap() {
+            let path = file.unwrap().path();
+            let doc: Value =
+                serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+            let bindings = doc["response"]["body"]["json"]["results"]["bindings"]
+                .as_array()
+                .unwrap_or_else(|| panic!("{path:?}: no bindings"));
+            for row in bindings {
+                rows += 1;
+                let field = |name: &str| row[name]["value"].as_str();
+                let number = |text: &str| {
+                    text.trim_start_matches("FLAT ")
+                        .chars()
+                        .all(|c| c.is_ascii_digit())
+                };
+                if let Some(street) = field("street") {
+                    assert!(FICTIONAL_STREETS.contains(&street), "{path:?}: {street}");
+                }
+                if let Some(paon) = field("paon") {
+                    assert!(
+                        number(paon) || FICTIONAL_BUILDINGS.contains(&paon),
+                        "{path:?}: {paon}"
+                    );
+                }
+                if let Some(saon) = field("saon") {
+                    assert!(
+                        saon.starts_with("FLAT ") && number(saon),
+                        "{path:?}: {saon}"
+                    );
+                }
+                if let Some(locality) = field("locality") {
+                    assert_eq!(Some(locality), field("town"), "{path:?}");
+                }
+                let id = field("id").unwrap();
+                assert!(id.starts_with(FICTIONAL_ID_PREFIX), "{path:?}: {id}");
+                let price: u64 = field("price").unwrap().parse().unwrap();
+                assert_eq!(price % 1_000, 123, "{path:?}: {price}");
+            }
+        }
+    }
+    assert!(rows >= 40, "{rows} rows");
+}
