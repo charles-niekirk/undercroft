@@ -30,6 +30,34 @@ pub enum Precision {
     PostcodeCentroidOnly,
 }
 
+/// Why a report that named a UPRN is only at postcode precision.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize, ToSchema,
+)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub enum PrecisionFallback {
+    /// OS Open UPRN has no point for the UPRN.
+    UprnNotFound,
+    /// The ONS UPRN Directory does not place the UPRN in the report's
+    /// postcode, so it may be another building.
+    UprnNotInPostcode,
+    /// The postcode is outside Great Britain, which OS Open UPRN covers.
+    OutsideGreatBritain,
+    /// The UPRN datasets could not be read (not loaded, or the database
+    /// failed), so the UPRN could not be checked.
+    UprnLookupUnavailable,
+}
+
+/// Explains a report's precision when it is not what the request asked for:
+/// a UPRN was named, but the report is for the postcode's centre.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+pub struct PrecisionNote {
+    pub reason: PrecisionFallback,
+    /// A sentence for people, e.g. "This UPRN is not in this postcode, so
+    /// the report is for the postcode's centre."
+    pub message: String,
+}
+
 /// A WGS84 point in decimal degrees.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, ToSchema)]
 pub struct Wgs84 {
@@ -128,6 +156,10 @@ pub struct PropertyReport {
     #[serde(with = "time::serde::rfc3339")]
     pub generated_at: OffsetDateTime,
     pub precision: Precision,
+    /// Set when the request named a UPRN but the report fell back to the
+    /// postcode's centre, saying why.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub precision_note: Option<PrecisionNote>,
     pub coordinates: Coordinates,
     pub jurisdiction: Jurisdiction,
     pub summary: Summary,

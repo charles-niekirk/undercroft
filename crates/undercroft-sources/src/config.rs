@@ -46,6 +46,9 @@ pub struct Overrides {
     /// The pace of requests to `police_url`, in place of
     /// [`DEFAULT_RATE_LIMIT`](crate::crime::DEFAULT_RATE_LIMIT).
     pub police_rate_limit: Option<RateLimit>,
+    /// The EPC register's API. [`Epc::new`](crate::epc::Epc::new) reads it,
+    /// so the report source and the address picker share the mocked client.
+    pub epc_url: Option<Url>,
 }
 
 /// A setting could not be read.

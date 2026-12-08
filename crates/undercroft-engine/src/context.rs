@@ -1,6 +1,8 @@
 //! What every source is given about the property.
 
-use undercroft_core::{Attribution, Coordinates, Country, Precision, ReportQuery, Uprn};
+use undercroft_core::{
+    Attribution, Coordinates, Country, Precision, PrecisionNote, ReportQuery, Uprn,
+};
 
 use crate::Retrieval;
 
@@ -13,6 +15,9 @@ pub struct ReportContext {
     /// How precisely `coordinates` locate the property. Card wording must stay
     /// true at this precision.
     pub precision: Precision,
+    /// Why `precision` is the postcode's centre although the request named a
+    /// UPRN. `None` otherwise. Carried into the report as is.
+    pub precision_note: Option<PrecisionNote>,
     /// The property's point. Every report has one.
     pub coordinates: Coordinates,
     /// The nation the property is in. It decides which sources apply.
@@ -53,6 +58,7 @@ impl ReportContext {
         Self {
             query,
             precision,
+            precision_note: None,
             coordinates,
             country,
             admin_district: None,

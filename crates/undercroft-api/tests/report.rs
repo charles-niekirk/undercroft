@@ -10,12 +10,13 @@ use axum::{
     body::Body,
     http::{Response, StatusCode, header},
 };
-use common::{Setup, body, card, get, reports_from, stable};
+use common::{Setup, UprnRow, body, card, get, load_uprns, reports_from, stable};
 use serde_json::{Value, json};
+use sqlx::PgPool;
 use time::OffsetDateTime;
 use undercroft_api::{PROBLEM_JSON, Reports};
 use undercroft_cache::{Cache, Clock};
-use undercroft_sources::{Overrides, SourcesConfig};
+use undercroft_sources::{Overrides, SourcesConfig, epc::EpcToken};
 use undercroft_upstream::{RateLimit, Url};
 use wiremock::{
     Mock, MockServer, ResponseTemplate,
@@ -177,10 +178,12 @@ fn reports_with(server: &MockServer, setup: Setup) -> Reports {
             planning_url: Some(base.clone()),
             flood_live_url: Some(base.clone()),
             flood_risk_url: Some(base.clone()),
-            police_url: Some(base),
+            police_url: Some(base.clone()),
             // A cold report in milliseconds, not the 4 s the real pace takes.
             police_rate_limit: Some(RateLimit::per_second(1_000)),
+            epc_url: Some(base),
         },
+        epc_token: Some(EpcToken::new("test-token").unwrap()),
         ..SourcesConfig::default()
     };
     reports_from(&config, setup)
@@ -241,7 +244,12 @@ async fn a_report_for_bath_has_a_card_from_every_source() {
     assert_eq!(card(&report, "flood.live")["severity"], "RED");
     assert_eq!(card(&report, "crime.street")["severity"], "INFO");
     for card in report["cards"].as_array().unwrap() {
-        assert_ne!(card["severity"], "UNAVAILABLE", "{card:#}");
+        if card["id"] == "epc.certificate" {
+            // A postcode-only report has no property to match a certificate to.
+            assert_eq!(card["unavailable_reason"], "NO_PROPERTY_MATCH", "{card:#}");
+        } else {
+            assert_ne!(card["severity"], "UNAVAILABLE", "{card:#}");
+        }
     }
     insta::assert_json_snapshot!(stable(report));
 }
@@ -259,17 +267,34 @@ async fn a_report_is_served_again_from_the_cache() {
 
     assert_eq!(server.received_requests().await.unwrap().len(), asked);
     assert_eq!(second["generated_at"], first["generated_at"]);
-    for card in first["cards"].as_array().unwrap() {
+    // Every card but EPC's, which has no property to match and so no
+    // provenance.
+    let rated = |report: &Value| -> Vec<Value> {
+        report["cards"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|card| card["severity"] != "UNAVAILABLE")
+            .cloned()
+            .collect()
+    };
+    assert_eq!(
+        rated(&first).len(),
+        first["cards"].as_array().unwrap().len() - 1
+    );
+    for card in rated(&first) {
         assert_eq!(card["provenance"]["cached"], false, "{card:#}");
     }
-    for card in second["cards"].as_array().unwrap() {
+    for card in rated(&second) {
         assert_eq!(card["provenance"]["cached"], true, "{card:#}");
         assert_eq!(card["provenance"]["stale"], false, "{card:#}");
     }
     // Apart from the cached flags, the very same report, retrieval times included.
     let mut as_live = second.clone();
     for card in as_live["cards"].as_array_mut().unwrap() {
-        card["provenance"]["cached"] = json!(false);
+        if card["severity"] != "UNAVAILABLE" {
+            card["provenance"]["cached"] = json!(false);
+        }
     }
     assert_eq!(as_live, first);
 }
@@ -550,7 +575,8 @@ async fn sources_lists_postcodes_io_then_every_source_with_its_circuit() {
             "PLANNING_DATA",
             "EA_FLOOD_WARNINGS",
             "EA_FLOOD_RISK",
-            "POLICE_UK"
+            "POLICE_UK",
+            "EPC"
         ]
     );
     for source in &sources {
@@ -564,4 +590,355 @@ async fn sources_lists_postcodes_io_then_every_source_with_its_circuit() {
     };
     assert_eq!(ttl("EA_FLOOD_WARNINGS"), 15 * 60);
     assert_eq!(ttl("POSTCODES_IO"), 30 * 24 * 60 * 60);
+}
+
+// --- building precision (?uprn=) --------------------------------------------------
+
+/// A building in BA1 1LN, about a kilometre from the postcode's centre so
+/// that a request made at either point is told apart. The UPRNs are made up.
+const BUILDING: u64 = 900_000_000_001;
+const BUILDING_LAT: &str = "51.3900000";
+const BUILDING_LON: &str = "-2.3700000";
+/// In BA1 1LN by ONSUD, with no OS Open UPRN point.
+const NO_POINT: u64 = 900_000_000_002;
+/// In ONSUD under another postcode.
+const ELSEWHERE: u64 = 900_000_000_003;
+/// In OS Open UPRN only.
+const UNLISTED: u64 = 900_000_000_004;
+/// In neither.
+const UNKNOWN: u64 = 900_000_000_099;
+
+async fn load_bath(pool: &PgPool) {
+    let point = Some((BUILDING_LAT, BUILDING_LON, "374330.00", "165740.00"));
+    load_uprns(
+        pool,
+        &[
+            UprnRow {
+                uprn: BUILDING,
+                postcode: Some("BA1 1LN"),
+                lsoa21: "E01014371",
+                point,
+            },
+            UprnRow {
+                uprn: NO_POINT,
+                postcode: Some("BA1 1LN"),
+                lsoa21: "E01014370",
+                point: None,
+            },
+            UprnRow {
+                uprn: ELSEWHERE,
+                postcode: Some("BA2 2AA"),
+                lsoa21: "E01014400",
+                point,
+            },
+            UprnRow {
+                uprn: UNLISTED,
+                postcode: None,
+                lsoa21: "",
+                point,
+            },
+        ],
+    )
+    .await;
+}
+
+/// The latest certificate the register has for `BUILDING`, made up.
+async fn serve_certificate(server: &MockServer) {
+    Mock::given(method("GET"))
+        .and(path("/api/domestic/search"))
+        .and(query_param("uprn", "900000000001"))
+        .respond_with(json_body(&json!({
+            "data": [{
+                "certificateNumber": "1111-1111-1111-1111-0009",
+                "addressLine1": "1 Example Street",
+                "postcode": "BA1 1LN",
+                "currentEnergyEfficiencyBand": "E",
+                "registrationDate": "2021-06-01",
+                "uprn": BUILDING,
+            }],
+            "pagination": { "totalRecords": 1, "currentPage": 1, "totalPages": 1,
+                            "nextPage": null, "prevPage": null, "pageSize": 5000 },
+        })))
+        .mount(server)
+        .await;
+}
+
+async fn bath_with_uprns(server: &MockServer, pool: &PgPool) -> Reports {
+    serve_postcode(server).await;
+    serve_sources(server).await;
+    serve_certificate(server).await;
+    reports_with(
+        server,
+        Setup {
+            uprns: Some(pool.clone()),
+            ..Setup::default()
+        },
+    )
+}
+
+/// Every request a source made, as `path?query`, leaving out postcodes.io.
+async fn source_requests(server: &MockServer) -> Vec<String> {
+    server
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .filter(|request| !request.url.path().starts_with("/postcodes/"))
+        .map(|request| {
+            format!(
+                "{}?{}",
+                request.url.path(),
+                request.url.query().unwrap_or_default()
+            )
+        })
+        .collect()
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_uprn_in_the_postcode_puts_every_source_at_the_building(pool: PgPool) {
+    load_bath(&pool).await;
+    let server = MockServer::start().await;
+    let reports = bath_with_uprns(&server, &pool).await;
+
+    let response = get(&reports, "/v1/report?postcode=BA1%201LN&uprn=900000000001").await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let report = body(response).await;
+    assert_eq!(report["precision"], "BUILDING_UPRN");
+    assert!(report.get("precision_note").is_none(), "{report:#}");
+    assert_eq!(
+        report["coordinates"],
+        json!({
+            "wgs84": { "latitude": 51.39, "longitude": -2.37 },
+            "bng": { "easting": 374_330.0, "northing": 165_740.0 },
+        })
+    );
+
+    // Every point-based source asked about the building, none about the
+    // postcode's centre (51.38115, -2.357863).
+    let requests = source_requests(&server).await;
+    for prefix in ["/entity.json", "/id/floods", "/geoservices/", CRIME_PATH] {
+        let asked: Vec<_> = requests.iter().filter(|r| r.starts_with(prefix)).collect();
+        assert!(!asked.is_empty(), "{prefix}: {requests:#?}");
+        for request in asked {
+            if request.starts_with("/id/floods?") || request.starts_with("/api/crimes-street-dates")
+            {
+                continue;
+            }
+            assert!(request.contains("51.39"), "{request}");
+            assert!(!request.contains("51.381"), "{request}");
+        }
+    }
+    // No card speaks of the postcode's centre.
+    for card in report["cards"].as_array().unwrap() {
+        assert!(!card.to_string().contains("postcode's centre"), "{card:#}");
+    }
+    let epc = card(&report, "epc.certificate");
+    assert_eq!(epc["severity"], "INFO", "{epc:#}");
+    assert_eq!(epc["details"]["band"], "E");
+    assert!(!epc.to_string().contains("Example Street"), "{epc:#}");
+    let attributions = report["attributions"].to_string();
+    for owed in [
+        "Contains OS data",
+        "Office for National Statistics",
+        "Royal Mail",
+    ] {
+        assert!(attributions.contains(owed), "{owed}: {attributions}");
+    }
+    insta::assert_json_snapshot!(stable(report));
+}
+
+/// The report's cards with every `cached` flag cleared.
+fn uncached(report: &Value) -> Value {
+    let mut cards = report["cards"].clone();
+    for card in cards.as_array_mut().unwrap() {
+        card["provenance"]["cached"] = json!(false);
+    }
+    cards
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_uprn_that_cannot_be_placed_in_the_postcode_falls_back_to_its_centre(pool: PgPool) {
+    load_bath(&pool).await;
+    let server = MockServer::start().await;
+    let reports = bath_with_uprns(&server, &pool).await;
+    let plain = body(get(&reports, "/v1/report?postcode=BA1%201LN").await).await;
+
+    for (uprn, reason) in [
+        (NO_POINT, "UPRN_NOT_FOUND"),
+        (UNKNOWN, "UPRN_NOT_FOUND"),
+        (ELSEWHERE, "UPRN_NOT_IN_POSTCODE"),
+        (UNLISTED, "UPRN_NOT_IN_POSTCODE"),
+    ] {
+        let uri = format!("/v1/report?postcode=BA1%201LN&uprn={uprn}");
+        let response = get(&reports, &uri).await;
+        assert_eq!(response.status(), StatusCode::OK, "{uprn}");
+        let report = body(response).await;
+
+        assert_eq!(report["query"]["uprn"], uprn.to_string());
+        assert_eq!(report["precision"], "POSTCODE_CENTROID_ONLY", "{uprn}");
+        assert_eq!(report["precision_note"]["reason"], reason, "{uprn}");
+        assert_eq!(report["coordinates"], plain["coordinates"], "{uprn}");
+        // The same cards as the postcode's own report (read from the cache
+        // it warmed): EPC has no property, and says why the UPRN was not
+        // used rather than asking for one.
+        let (mut cards, mut plain_cards) = (uncached(&report), uncached(&plain));
+        for cards in [&mut cards, &mut plain_cards] {
+            for card in cards.as_array_mut().unwrap() {
+                if card["id"] == "epc.certificate" {
+                    card["summary"] = Value::Null;
+                }
+            }
+        }
+        assert!(cards == plain_cards, "{uprn}");
+        let summary = card(&report, "epc.certificate")["summary"].to_string();
+        assert!(
+            summary.contains("See the report's precision note"),
+            "{summary}"
+        );
+        assert_eq!(report["attributions"], plain["attributions"], "{uprn}");
+    }
+    // The building in another postcode was never asked about.
+    let requests = source_requests(&server).await;
+    assert!(
+        requests.iter().all(|r| !r.contains("51.39")),
+        "{requests:#?}"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_picker_on_a_cold_postcode_leaves_the_register_to_reports(pool: PgPool) {
+    load_bath(&pool).await;
+    let server = MockServer::start().await;
+    let reports = bath_with_uprns(&server, &pool).await;
+    // 40 addresses, each with a UPRN of its own and a certificate saying the
+    // assessor gave it: more than the picker reads, and more than its share
+    // of the register's rate limit lets it read at once.
+    let flats: Vec<Value> = (1..=40_u64)
+        .map(|n| {
+            json!({
+                "certificateNumber": format!("2222-2222-2222-2222-{n:04}"),
+                "addressLine1": format!("Flat {n}"),
+                "addressLine2": "1 Example Street",
+                "postcode": "BA1 1LN",
+                "currentEnergyEfficiencyBand": "C",
+                "registrationDate": "2024-01-02",
+                "uprn": 900_000_000_100 + n,
+            })
+        })
+        .collect();
+    Mock::given(method("GET"))
+        .and(path("/api/domestic/search"))
+        .and(query_param("postcode", "BA1 1LN"))
+        .respond_with(json_body(&json!({
+            "data": flats,
+            "pagination": { "totalRecords": 40, "currentPage": 1, "totalPages": 1,
+                            "nextPage": null, "prevPage": null, "pageSize": 5000 },
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/api/certificate"))
+        .respond_with(json_body(&json!({ "data": {
+            "uprn": 900_000_000_101_u64, "uprn_source": "Energy Assessor",
+            "address_line_1": "Flat 1", "postcode": "BA1 1LN",
+            "registration_date": "2024-01-02",
+        }})))
+        .mount(&server)
+        .await;
+
+    let (listing, report) = tokio::join!(
+        async { body(get(&reports, "/v1/postcodes/BA11LN/addresses").await).await },
+        async {
+            body(get(&reports, "/v1/report?postcode=BA1%201LN&uprn=900000000001").await).await
+        },
+    );
+
+    // The report's own lookup landed.
+    let epc = card(&report, "epc.certificate");
+    assert_eq!(epc["severity"], "INFO", "{epc:#}");
+    assert_eq!(epc["details"]["band"], "E");
+
+    // The picker read at most its burst of 10 (and the odd token refilled
+    // meanwhile), never the 30 it would like, let alone all 40.
+    let requests = server.received_requests().await.unwrap();
+    let read = requests
+        .iter()
+        .filter(|r| r.url.path() == "/api/certificate")
+        .count();
+    let budget = undercroft_sources::epc::PICKER_BUDGET.burst().get() as usize;
+    assert!((budget..=budget + 2).contains(&read), "{read}");
+    let assessor = listing["addresses"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|a| a["uprn_confidence"] == "ASSESSOR")
+        .count();
+    assert_eq!(assessor, read);
+    let unchecked = &listing["sources"][0]["uprn_confidence_unchecked"];
+    assert_eq!(unchecked["over_limit"], 10, "{unchecked}");
+    assert_eq!(unchecked["rate_limited"], 30 - read, "{unchecked}");
+    assert_eq!(unchecked["failed"], 0, "{unchecked}");
+    assert_eq!(unchecked["out_of_time"], 0, "{unchecked}");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn before_the_uprn_datasets_are_loaded_a_uprn_cannot_be_checked(pool: PgPool) {
+    let server = MockServer::start().await;
+    let reports = bath_with_uprns(&server, &pool).await;
+
+    let uri = "/v1/report?postcode=BA1%201LN&uprn=900000000001";
+    let report = body(get(&reports, uri).await).await;
+
+    assert_eq!(report["precision"], "POSTCODE_CENTROID_ONLY");
+    assert_eq!(
+        report["precision_note"]["reason"],
+        "UPRN_LOOKUP_UNAVAILABLE"
+    );
+    let epc = card(&report, "epc.certificate");
+    assert_eq!(epc["unavailable_reason"], "NO_PROPERTY_MATCH");
+    // The UPRN was given: the card says why it was not used, not "choose".
+    let summary = epc["summary"].as_str().unwrap();
+    assert!(!summary.contains("Choose"), "{summary}");
+    assert!(summary.contains("could not be checked"), "{summary}");
+
+    // Not cached: once the datasets load, the next request is at the
+    // building.
+    load_bath(&pool).await;
+    let loaded = body(get(&reports, uri).await).await;
+    assert_eq!(loaded["precision"], "BUILDING_UPRN", "{loaded:#}");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_dataset_without_its_attribution_is_not_used(pool: PgPool) {
+    load_bath(&pool).await;
+    sqlx::query("DELETE FROM datasets WHERE name = 'onsud'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let server = MockServer::start().await;
+    let reports = bath_with_uprns(&server, &pool).await;
+
+    let report = body(get(&reports, "/v1/report?postcode=BA1%201LN&uprn=900000000001").await).await;
+
+    assert_eq!(report["precision"], "POSTCODE_CENTROID_ONLY");
+    assert_eq!(
+        report["precision_note"]["reason"],
+        "UPRN_LOOKUP_UNAVAILABLE"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_failed_uprn_lookup_is_not_cached(pool: PgPool) {
+    load_bath(&pool).await;
+    let server = MockServer::start().await;
+    let reports = bath_with_uprns(&server, &pool).await;
+    pool.close().await;
+    let uri = "/v1/report?postcode=BA1%201LN&uprn=900000000001";
+
+    let first = body(get(&reports, uri).await).await;
+    let second = body(get(&reports, uri).await).await;
+
+    assert_eq!(first["precision_note"]["reason"], "UPRN_LOOKUP_UNAVAILABLE");
+    assert_ne!(first["generated_at"], second["generated_at"]);
 }

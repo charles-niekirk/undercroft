@@ -35,6 +35,7 @@ pub(crate) fn assemble<'a>(
         query: ctx.query,
         generated_at,
         precision: ctx.precision,
+        precision_note: ctx.precision_note,
         coordinates: ctx.coordinates,
         jurisdiction,
         summary: Summary::from_cards(&cards),
@@ -139,8 +140,9 @@ fn collect_attributions<'a>(
 mod tests {
     use time::macros::datetime;
     use undercroft_core::{
-        CardId, Category, Coordinates, Country, MatchType, OGL_V3, Precision, Provenance, Rating,
-        ReportQuery, Severity, SourceId, SourceRef, UnavailableReason, Wgs84,
+        CardId, Category, Coordinates, Country, MatchType, OGL_V3, Precision, PrecisionFallback,
+        PrecisionNote, Provenance, Rating, ReportQuery, Severity, SourceId, SourceRef,
+        UnavailableReason, Wgs84,
     };
 
     use super::*;
@@ -380,5 +382,29 @@ mod tests {
             }
         );
         assert_eq!(report.cards.len(), 3);
+    }
+
+    #[test]
+    fn the_precision_note_is_carried_into_the_report() {
+        let note = PrecisionNote {
+            reason: PrecisionFallback::UprnNotFound,
+            message: "no point".to_owned(),
+        };
+        let mut ctx = context();
+        ctx.precision_note = Some(note.clone());
+        let jurisdiction = Jurisdiction {
+            country: Country::England,
+            unsupported_sources: Vec::new(),
+            banner_message: None,
+        };
+
+        let report = assemble(
+            ctx,
+            jurisdiction,
+            Vec::new(),
+            |_| &[],
+            datetime!(2026-12-07 09:30 UTC),
+        );
+        assert_eq!(report.precision_note, Some(note));
     }
 }

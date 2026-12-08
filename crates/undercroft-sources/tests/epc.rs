@@ -995,10 +995,13 @@ const FICTIONAL_UPRNS: &[u64] = &[
     10_000_000_002,
     10_000_000_003,
     10_000_000_004,
+    // `epc-fallback`'s UPRN with no certificate (xtask `EPC_FALLBACK_UPRN`).
+    999_000_000_001,
 ];
 const FICTIONAL_NUMBER_PREFIXES: &[&str] = &["1111-1111-1111-1111-", "2222-2222-2222-2222-"];
 
-/// The recorded fixtures are public: they must hold no token and nothing that
+/// The recorded fixtures (`fixtures/epc/` and every
+/// `fixtures/scenarios/*/epc/`) are public: they must hold no token and nothing that
 /// identifies a real property. The licence limits the address and postcode
 /// fields and UK GDPR covers them, and a real postcode, date and rating
 /// together would find the certificate in the public register. So every
@@ -1009,10 +1012,22 @@ const FICTIONAL_NUMBER_PREFIXES: &[&str] = &["1111-1111-1111-1111-", "2222-2222-
 /// fixtures to made-up values, perturbing dates, ratings and floor areas.
 #[test]
 fn the_fixtures_hold_no_token_and_only_fictional_identifying_values() {
-    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/epc");
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
+    // The client's fixtures, and every contract scenario's EPC fixtures.
+    let mut dirs = vec![fixtures.join("epc")];
+    for scenario in std::fs::read_dir(fixtures.join("scenarios")).unwrap() {
+        let epc = scenario.unwrap().path().join("epc");
+        if epc.is_dir() {
+            dirs.push(epc);
+        }
+    }
+    let paths: Vec<_> = dirs
+        .iter()
+        .flat_map(|dir| std::fs::read_dir(dir).unwrap())
+        .map(|entry| entry.unwrap().path())
+        .collect();
     let mut files = 0;
-    for entry in std::fs::read_dir(dir).unwrap() {
-        let path = entry.unwrap().path();
+    for path in paths {
         let text = std::fs::read_to_string(&path).unwrap();
         let doc: Value = serde_json::from_str(&text).unwrap();
         files += 1;
@@ -1072,7 +1087,7 @@ fn the_fixtures_hold_no_token_and_only_fictional_identifying_values() {
             }
         });
     }
-    assert!(files >= 7, "{files} fixtures");
+    assert!(files >= 8, "{files} fixtures");
 }
 
 fn is_fictional_number(number: &str) -> bool {

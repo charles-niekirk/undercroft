@@ -21,8 +21,8 @@ pub use card_id::{CardId, InvalidCardId};
 pub use postcode::{InvalidPostcode, Postcode};
 pub use provenance::{Freshness, MatchType, OGL_V3, Provenance, SourceRef};
 pub use report::{
-    Attribution, Bng, Coordinates, Country, Jurisdiction, Precision, PropertyReport, ReportQuery,
-    Summary, Wgs84,
+    Attribution, Bng, Coordinates, Country, Jurisdiction, Precision, PrecisionFallback,
+    PrecisionNote, PropertyReport, ReportQuery, Summary, Wgs84,
 };
 pub use source::{CircuitState, SourceId, SourceInfo};
 pub use uprn::{InvalidUprn, Uprn};

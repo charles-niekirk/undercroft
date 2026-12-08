@@ -23,7 +23,7 @@ use undercroft_upstream::{Instant, UpstreamError};
 
 use crate::{SourcesConfig, SourcesError};
 use client::{Lookup, PostcodesClient};
-pub use context::Territory;
+pub use context::{Territory, is_lsoa21_code};
 use model::Record;
 pub use model::Terminated;
 

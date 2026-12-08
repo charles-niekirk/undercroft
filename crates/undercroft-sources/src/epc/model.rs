@@ -219,7 +219,7 @@ impl Address {
 
     /// The address, lower-cased with runs of spaces collapsed, to tell
     /// whether two certificates are for the same address. Not for display.
-    fn identity(&self) -> String {
+    pub(super) fn identity(&self) -> String {
         let mut text = self.lines.join(" ");
         text.push(' ');
         text.push_str(self.postcode.as_deref().unwrap_or_default());
@@ -373,6 +373,79 @@ pub fn latest_per_uprn(summaries: Vec<CertificateSummary>) -> Vec<CertificateSum
                 latest.insert(property, summary);
             }
         }
+    }
+    latest.into_values().collect()
+}
+
+/// Keeps the latest certificate for each address: like [`latest_per_uprn`],
+/// but two addresses under one UPRN stay apart.
+///
+/// This is the list to pick a property from. Address-matched UPRNs can put
+/// two flats under one number, and collapsing by UPRN would hide one of
+/// them, so here a property is its UPRN *and* its address. "Latest" and the
+/// tie-break are as in [`latest_per_uprn`].
+///
+/// A certificate without a UPRN is the same property as one with a UPRN at
+/// the same address (the register gave one certificate a UPRN and not the
+/// other), so the address shows once, with whichever is newer: the newest
+/// certificate without a UPRN replaces the address's certificates with one
+/// only when it is newer than all of them.
+///
+/// Ordered by UPRN (the UPRN-less last), then by address.
+#[must_use]
+pub fn latest_per_address(summaries: Vec<CertificateSummary>) -> Vec<CertificateSummary> {
+    let newer = |a: &CertificateSummary, b: &CertificateSummary| {
+        (a.registration_date, &a.certificate_number) > (b.registration_date, &b.certificate_number)
+    };
+    // `None` sorts first; the UPRN-less are put last below.
+    let mut latest: BTreeMap<(bool, Option<Uprn>, String), CertificateSummary> = BTreeMap::new();
+    for summary in summaries {
+        let key = (
+            summary.uprn.is_none(),
+            summary.uprn,
+            summary.address.identity(),
+        );
+        match latest.get(&key) {
+            Some(kept) if !newer(&summary, kept) => {}
+            _ => {
+                latest.insert(key, summary);
+            }
+        }
+    }
+
+    // The newest certificate with a UPRN at each address.
+    let mut with_uprn: BTreeMap<String, &CertificateSummary> = BTreeMap::new();
+    for ((_, uprn, identity), summary) in &latest {
+        if uprn.is_some()
+            && with_uprn
+                .get(identity)
+                .is_none_or(|kept| newer(summary, kept))
+        {
+            with_uprn.insert(identity.clone(), summary);
+        }
+    }
+    let superseded: Vec<(bool, Option<Uprn>, String)> = latest
+        .iter()
+        .filter_map(|((_, uprn, identity), summary)| {
+            let other = with_uprn.get(identity)?;
+            match uprn {
+                // Without a UPRN, and older: the address is listed with one.
+                None if !newer(summary, other) => Some(vec![(true, None, identity.clone())]),
+                // Without a UPRN, and newest: it replaces those with one.
+                None => Some(
+                    latest
+                        .keys()
+                        .filter(|(_, u, i)| u.is_some() && i == identity)
+                        .cloned()
+                        .collect(),
+                ),
+                Some(_) => None,
+            }
+        })
+        .flatten()
+        .collect();
+    for key in superseded {
+        latest.remove(&key);
     }
     latest.into_values().collect()
 }
@@ -692,5 +765,46 @@ mod tests {
         let other = summary("1111-1111-1111-1111-0003", None, "2024-01-01", "Flat 2");
         let latest = latest_per_uprn(vec![again, other.clone(), one.clone()]);
         assert_eq!(latest, [one, other]);
+    }
+
+    #[test]
+    fn per_address_keeps_two_flats_under_one_uprn_apart() {
+        let flat1 = summary("1111-1111-1111-1111-0001", Some(5), "2026-01-01", "Flat 1");
+        let flat1_old = summary("1111-1111-1111-1111-0002", Some(5), "2020-01-01", "flat  1");
+        let flat3 = summary("1111-1111-1111-1111-0003", Some(5), "2025-01-01", "Flat 3");
+        let no_uprn = summary("1111-1111-1111-1111-0004", None, "2024-01-01", "Flat 5");
+        let other = summary("1111-1111-1111-1111-0005", Some(9), "2024-01-01", "Flat 7");
+
+        let latest = latest_per_address(vec![
+            no_uprn.clone(),
+            flat3.clone(),
+            flat1_old,
+            other.clone(),
+            flat1.clone(),
+        ]);
+
+        assert_eq!(latest, [flat1, flat3, other, no_uprn]);
+        // Collapsing by UPRN would have hidden Flat 3.
+        assert_eq!(latest_per_uprn(latest.clone()).len(), latest.len() - 1);
+    }
+
+    #[test]
+    fn per_address_lists_an_address_once_with_or_without_a_uprn() {
+        // An old certificate without a UPRN, a newer one with: the newer.
+        let old = summary("1111-1111-1111-1111-0001", None, "2014-01-01", "Flat 2");
+        let new = summary("1111-1111-1111-1111-0002", Some(5), "2024-01-01", "flat 2");
+        assert_eq!(
+            latest_per_address(vec![old.clone(), new.clone()]),
+            std::slice::from_ref(&new)
+        );
+
+        // The newest has no UPRN: it replaces the older ones with a UPRN.
+        let newest = summary("1111-1111-1111-1111-0003", None, "2025-01-01", "Flat 2");
+        let other_uprn = summary("1111-1111-1111-1111-0004", Some(6), "2020-01-01", "Flat 2");
+        let flat3 = summary("1111-1111-1111-1111-0005", None, "2010-01-01", "Flat 3");
+        assert_eq!(
+            latest_per_address(vec![new, old, other_uprn, newest.clone(), flat3.clone()]),
+            [newest, flat3]
+        );
     }
 }

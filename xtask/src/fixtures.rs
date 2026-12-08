@@ -26,7 +26,10 @@ use std::{
 use anyhow::{Context as _, bail, ensure};
 use serde_json::Value;
 use undercroft_core::{CatchCard, UnavailableReason};
-use undercroft_sources::SourcesConfig;
+use undercroft_sources::{
+    SourcesConfig,
+    epc::{CERTIFICATE_CARD, EpcToken},
+};
 use undercroft_upstream::{FixtureMode, UpstreamConfig};
 
 use crate::{pipeline::Pipeline, trim};
@@ -36,28 +39,76 @@ pub struct Scenario {
     pub name: &'static str,
     pub about: &'static str,
     pub postcodes: &'static [&'static str],
+    /// Reports for a made-up UPRN in a postcode, pinned at the postcode's
+    /// centre (see [`Pipeline::report_at`]). Recording them asks the EPC
+    /// register about the UPRN, so it needs `UNDERCROFT_EPC_TOKEN`. Use
+    /// UPRNs no property has, and add them to the EPC fixtures' allow-list.
+    pub uprns: &'static [(&'static str, u64)],
 }
 
-/// The scenarios of roadmap 2.7. Scenario 5 (the police failing) replays
-/// `constraint-dense` with the police mocked, so it records nothing of its
-/// own; scenario 4 arrives with 3.3.
+/// One report a scenario records.
+#[derive(Debug, Clone, Copy)]
+struct Query {
+    postcode: &'static str,
+    pinned: Option<u64>,
+}
+
+impl std::fmt::Display for Query {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.pinned {
+            Some(uprn) => write!(f, "{} UPRN {uprn}", self.postcode),
+            None => f.write_str(self.postcode),
+        }
+    }
+}
+
+impl Scenario {
+    fn queries(&self) -> Vec<Query> {
+        let plain = self.postcodes.iter().map(|&postcode| Query {
+            postcode,
+            pinned: None,
+        });
+        let pinned = self.uprns.iter().map(|&(postcode, uprn)| Query {
+            postcode,
+            pinned: Some(uprn),
+        });
+        plain.chain(pinned).collect()
+    }
+}
+
+/// The scenarios of roadmap 2.7 and 3.3. Scenario 5 (the police failing)
+/// replays `constraint-dense` with the police mocked, so it records nothing
+/// of its own.
 pub const SCENARIOS: &[Scenario] = &[
     Scenario {
         name: "constraint-dense",
         about: "Bath and Westminster: conservation areas, listed buildings, WKT to GeoJSON",
         postcodes: &["BA1 1LN", "SW1P 3PA"],
+        uprns: &[],
     },
     Scenario {
         name: "devolved",
         about: "Cardiff, Edinburgh and Belfast: England-only sources out of jurisdiction",
         postcodes: &["CF10 3RB", "EH1 1RE", "BT1 5GS"],
+        uprns: &[],
     },
     Scenario {
         name: "high-flood-risk",
         about: "Tewkesbury: Flood Zone 3 and NaFRA2 risk bands",
         postcodes: &["GL20 5SL"],
+        uprns: &[],
+    },
+    Scenario {
+        name: "epc-fallback",
+        about: "Derby: no UPRN, or a UPRN with no certificate; EPC alone has no property match",
+        postcodes: &["DE22 1HN"],
+        uprns: &[("DE22 1HN", EPC_FALLBACK_UPRN)],
     },
 ];
+
+/// The made-up UPRN of `epc-fallback`, which the register has no
+/// certificate for (as for a property never assessed, or opted out).
+pub const EPC_FALLBACK_UPRN: u64 = 999_000_000_001;
 
 /// The pause before recording each postcode after the first, so that the
 /// police are asked for at most one report's months (13 requests) at a time.
@@ -70,7 +121,12 @@ pub fn list() {
             scenario.name,
             scenario.about,
             "",
-            scenario.postcodes.join(", ")
+            scenario
+                .queries()
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>()
+                .join(", ")
         );
     }
 }
@@ -90,6 +146,12 @@ pub fn record(name: &str) -> anyhow::Result<()> {
         let names: Vec<_> = SCENARIOS.iter().map(|s| s.name).collect();
         bail!("no scenario `{name}`; expected one of {}", names.join(", "));
     };
+    let token = SourcesConfig::from_env()?.epc_token;
+    ensure!(
+        scenario.uprns.is_empty() || token.is_some(),
+        "`{}` asks the EPC register about a UPRN: set UNDERCROFT_EPC_TOKEN",
+        scenario.name
+    );
     let dir = scenarios_dir().join(scenario.name);
     let staging = scenarios_dir().join(format!("{}.recording", scenario.name));
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -101,8 +163,8 @@ pub fn record(name: &str) -> anyhow::Result<()> {
     }
     println!("recording `{}` into {}", scenario.name, staging.display());
     let result = runtime
-        .block_on(run(scenario, &staging, FixtureMode::Record))
-        .and_then(|recorded| check(&staging, scenario, &recorded, &runtime));
+        .block_on(run(scenario, &staging, FixtureMode::Record, token.clone()))
+        .and_then(|recorded| check(&staging, scenario, &recorded, &runtime, token));
     if let Err(err) = result {
         fs::remove_dir_all(&staging)?;
         return Err(err.context(format!(
@@ -126,8 +188,9 @@ fn check(
     scenario: &Scenario,
     recorded: &[Recorded],
     runtime: &tokio::runtime::Runtime,
+    token: Option<EpcToken>,
 ) -> anyhow::Result<()> {
-    for (postcode, report) in scenario.postcodes.iter().zip(recorded) {
+    for (postcode, report) in scenario.queries().iter().zip(recorded) {
         println!("{postcode}");
         for card in &report.cards {
             println!("  {}", describe(card));
@@ -137,7 +200,7 @@ fn check(
             .iter()
             .filter(|card| {
                 card.unavailable_reason()
-                    .is_some_and(|reason| reason != UnavailableReason::OutOfJurisdiction)
+                    .is_some_and(|reason| !expected(card, reason))
             })
             .map(describe)
             .collect();
@@ -161,8 +224,8 @@ fn check(
     let (files, bytes) = trim_dir(staging)?;
     println!("trimmed {files} fixtures to {} KiB", bytes / 1024);
 
-    let replayed = runtime.block_on(run(scenario, staging, FixtureMode::Replay))?;
-    for ((postcode, recorded), replayed) in scenario.postcodes.iter().zip(recorded).zip(&replayed) {
+    let replayed = runtime.block_on(run(scenario, staging, FixtureMode::Replay, token))?;
+    for ((postcode, recorded), replayed) in scenario.queries().iter().zip(recorded).zip(&replayed) {
         let (recorded, replayed) = (comparable(&recorded.cards), comparable(&replayed.cards));
         ensure!(
             recorded == replayed,
@@ -170,6 +233,18 @@ fn check(
         );
     }
     Ok(())
+}
+
+/// Whether a card's `UNAVAILABLE` is what the deployment and query make it,
+/// not an upstream's bad moment: out of jurisdiction anywhere, and for EPC,
+/// no property to match (no UPRN, or no certificate) or no token.
+fn expected(card: &CatchCard, reason: UnavailableReason) -> bool {
+    reason == UnavailableReason::OutOfJurisdiction
+        || (*card.id() == CERTIFICATE_CARD
+            && matches!(
+                reason,
+                UnavailableReason::NoPropertyMatch | UnavailableReason::NotConfigured
+            ))
 }
 
 /// Fixtures of an upstream failing: a 429 or a 5xx, as `status key`.
@@ -205,14 +280,20 @@ fn scenarios_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../fixtures/scenarios")
 }
 
-/// Each postcode's report, run with the transport in `mode` against the
+/// Each query's report, run with the transport in `mode` against the
 /// fixtures in `dir`.
-async fn run(scenario: &Scenario, dir: &Path, mode: FixtureMode) -> anyhow::Result<Vec<Recorded>> {
+async fn run(
+    scenario: &Scenario,
+    dir: &Path,
+    mode: FixtureMode,
+    epc_token: Option<EpcToken>,
+) -> anyhow::Result<Vec<Recorded>> {
     let config = SourcesConfig {
         upstream: UpstreamConfig {
             fixtures: mode,
             fixtures_dir: dir.to_owned(),
         },
+        epc_token,
         ..SourcesConfig::default()
     };
     let pipeline = Pipeline::new(&config)?;
@@ -222,16 +303,18 @@ async fn run(scenario: &Scenario, dir: &Path, mode: FixtureMode) -> anyhow::Resu
     // every request a complete report makes has its fixture.
     let passes = if mode == FixtureMode::Record { 2 } else { 1 };
     let mut reports = Vec::new();
-    for (i, postcode) in scenario.postcodes.iter().enumerate() {
-        if mode == FixtureMode::Record && i > 0 {
+    for (i, query) in scenario.queries().into_iter().enumerate() {
+        // A pinned UPRN's report asks the police what its postcode's did,
+        // from the cache.
+        if mode == FixtureMode::Record && i > 0 && query.pinned.is_none() {
             tokio::time::sleep(POLICE_PAUSE).await;
         }
         let mut last = None;
         for _ in 0..passes {
             let run = pipeline
-                .report(postcode)
+                .report_at(query.postcode, query.pinned)
                 .await?
-                .with_context(|| format!("geocoding {postcode}"))?;
+                .with_context(|| format!("geocoding {query}"))?;
             last = Some(Recorded {
                 complete: run.cache_for.is_some(),
                 cards: run.report.cards,
@@ -335,6 +418,13 @@ mod tests {
         names.sort_unstable();
         names.dedup();
         assert_eq!(names.len(), SCENARIOS.len());
+    }
+
+    #[test]
+    fn pinned_uprns_are_recorded_after_the_postcodes() {
+        let scenario = SCENARIOS.iter().find(|s| s.name == "epc-fallback").unwrap();
+        let queries: Vec<String> = scenario.queries().iter().map(ToString::to_string).collect();
+        assert_eq!(queries, ["DE22 1HN", "DE22 1HN UPRN 999000000001"]);
     }
 
     #[test]

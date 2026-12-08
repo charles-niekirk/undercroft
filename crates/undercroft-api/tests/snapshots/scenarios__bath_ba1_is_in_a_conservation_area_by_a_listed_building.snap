@@ -3108,6 +3108,23 @@ expression: stable(report)
       "severity": "CLEAR",
       "summary": "This postcode's centre is in Flood Zone 1: outside Flood Zones 2 and 3, with less than a 0.1% (1 in 1,000) chance of flooding from rivers or the sea each year.",
       "title": "Flood Zone 1 (rivers and the sea)"
+    },
+    {
+      "category": "RUNNING_COSTS",
+      "caveats": [],
+      "id": "epc.certificate",
+      "provenance": {
+        "cached": false,
+        "licence": "OGL-UK-3.0",
+        "source_dataset": "Energy Performance of Buildings Register (domestic)",
+        "source_id": "EPC",
+        "source_url": "https://get-energy-performance-data.communities.gov.uk",
+        "stale": false
+      },
+      "severity": "UNAVAILABLE",
+      "summary": "This check needs the specific property (its UPRN). Choose the address to see it.",
+      "title": "Energy Performance Certificate",
+      "unavailable_reason": "NO_PROPERTY_MATCH"
     }
   ],
   "coordinates": {
@@ -3134,6 +3151,6 @@ expression: stable(report)
     "clear": 4,
     "info": 1,
     "red": 1,
-    "unavailable": 0
+    "unavailable": 1
   }
 }

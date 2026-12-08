@@ -1,0 +1,66 @@
+{
+  "key": "GET https://environment.data.gov.uk/flood-monitoring/id/floodAreas/034FWFDEPRIDEPRK/polygon",
+  "recorded_at": "2026-12-08T17:22:04.046044Z",
+  "request": {
+    "method": "GET",
+    "url": "https://environment.data.gov.uk/flood-monitoring/id/floodAreas/034FWFDEPRIDEPRK/polygon"
+  },
+  "response": {
+    "body": {
+      "json": {
+        "features": [
+          {
+            "geometry": {
+              "coordinates": [
+                [
+                  [
+                    [-1.46242, 52.91906],
+                    [-1.4636, 52.91923],
+                    [-1.46358, 52.91906],
+                    [-1.46264, 52.91875],
+                    [-1.46226, 52.91858],
+                    [-1.46308, 52.91851],
+                    [-1.46285, 52.91834],
+                    [-1.46279, 52.91834],
+                    [-1.46279, 52.91837],
+                    [-1.46267, 52.91837],
+                    [-1.46267, 52.91834],
+                    [-1.46261, 52.91834],
+                    [-1.46261, 52.91837],
+                    [-1.4625, 52.91837],
+                    [-1.46249, 52.91846],
+                    [-1.46186, 52.91824],
+                    [-1.46092, 52.91786],
+                    [-1.460194, 52.917432],
+                    [-1.460194, 52.918558],
+                    [-1.46089, 52.91866],
+                    [-1.46242, 52.91906]
+                  ]
+                ]
+              ],
+              "type": "MultiPolygon"
+            },
+            "properties": {
+              "AREA": "East Midlands",
+              "DESCRIP": "River Derwent at Pride Park and Derby Railway Station including the Riverside Road",
+              "FWS_TACODE": "034FWFDEPRIDEPRK",
+              "LA_NAME": "Derby",
+              "PARENT": "034WAF409",
+              "QDIAL": "306065",
+              "RIVER_SEA": "River Derwent",
+              "TA_NAME": "River Derwent at Pride Park and Derby Railway Station"
+            },
+            "type": "Feature"
+          }
+        ],
+        "type": "FeatureCollection"
+      }
+    },
+    "headers": {
+      "content-type": "application/json",
+      "etag": "W/\"6afd7d17-e63e\"",
+      "last-modified": "Wed, 18 Nov 2026 10:25:27 GMT"
+    },
+    "status": 200
+  }
+}

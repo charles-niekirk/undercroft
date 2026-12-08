@@ -215,6 +215,33 @@ expression: schemas()
     ],
     "type": "string"
   },
+  "PrecisionFallback": {
+    "description": "Why a report that named a UPRN is only at postcode precision.",
+    "enum": [
+      "UPRN_NOT_FOUND",
+      "UPRN_NOT_IN_POSTCODE",
+      "OUTSIDE_GREAT_BRITAIN",
+      "UPRN_LOOKUP_UNAVAILABLE"
+    ],
+    "type": "string"
+  },
+  "PrecisionNote": {
+    "description": "Explains a report's precision when it is not what the request asked for:\na UPRN was named, but the report is for the postcode's centre.",
+    "properties": {
+      "message": {
+        "description": "A sentence for people, e.g. \"This UPRN is not in this postcode, so\nthe report is for the postcode's centre.\"",
+        "type": "string"
+      },
+      "reason": {
+        "$ref": "#/components/schemas/PrecisionFallback"
+      }
+    },
+    "required": [
+      "reason",
+      "message"
+    ],
+    "type": "object"
+  },
   "PropertyReport": {
     "description": "Everything Undercroft found about one property.",
     "properties": {
@@ -245,6 +272,17 @@ expression: schemas()
       },
       "precision": {
         "$ref": "#/components/schemas/Precision"
+      },
+      "precision_note": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/PrecisionNote",
+            "description": "Set when the request named a UPRN but the report fell back to the\npostcode's centre, saying why."
+          },
+          {
+            "type": "null"
+          }
+        ]
       },
       "query": {
         "$ref": "#/components/schemas/ReportQuery"

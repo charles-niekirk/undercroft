@@ -350,6 +350,30 @@ impl Inner {
         }
     }
 
+    /// Whether a flight for `key`, with this payload type, is in progress.
+    fn in_flight<T: Send + Sync + 'static, E: Send + Sync + 'static>(&self, key: &Key) -> bool {
+        self.lock_inflight()
+            .get(key)
+            .is_some_and(|slot| slot.as_any().is::<TypedSlot<T, E>>())
+    }
+
+    /// What L1, then L2, holds for `key` that can still be served, without
+    /// fetching. For a caller past its deadline.
+    async fn held<T: DeserializeOwned>(&self, key: &Key) -> Option<Hit<T>> {
+        if let Some(hit) = self.l1_fallback(key).await {
+            return Some(hit);
+        }
+        let entry = self.l2_get(key).await?;
+        let freshness = match entry.timing.age(self.clock.now()) {
+            Age::Fresh => Freshness::Cached,
+            Age::Stale => Freshness::Stale,
+            Age::Dead => return None,
+        };
+        let hit = entry.hit(freshness)?;
+        self.l1.insert(key.clone(), entry).await;
+        Some(hit)
+    }
+
     fn lock_inflight(&self) -> std::sync::MutexGuard<'_, HashMap<Key, Box<dyn Slot>>> {
         // The map stays consistent even if a holder panicked: every critical
         // section is a single get, insert or remove.
@@ -577,6 +601,12 @@ impl Cache {
     /// The fetch's own deadline can be later than `until`: that is what lets
     /// a slow upstream warm the cache for later callers when this one cannot
     /// wait for it.
+    ///
+    /// A caller whose `until` has already passed joins a flight in progress
+    /// but never starts one: it is served what L1 or L2 holds, or
+    /// [`CacheError::TimedOut`]. So every flight was started by a caller that
+    /// could still use it, and a flight outlives its caller's deadline only
+    /// by the fetch's own time limit (the cache's maximum flight time).
     pub async fn get_or_fetch_until<T, E, F, Fut>(
         &self,
         source: SourceId,
@@ -618,6 +648,20 @@ impl Cache {
             && let Some(hit) = entry.hit::<T>(Freshness::Cached)
         {
             return Ok(hit.into_cached());
+        }
+
+        // A caller already past its deadline may join a flight in progress
+        // but never starts one: nothing would wait for it, and it would still
+        // take upstream capacity (a rate-limit slot, a connection) from
+        // callers that can.
+        if let Some(until) = until
+            && until <= tokio::time::Instant::now()
+            && !self.inner.in_flight::<T, E>(&key)
+        {
+            return match self.inner.held::<T>(&key).await {
+                Some(hit) => Ok(hit.into_cached()),
+                None => Err(CacheError::TimedOut),
+            };
         }
 
         let flight = self.join::<T, E, F, Fut>(key.clone(), ttl, fetch);

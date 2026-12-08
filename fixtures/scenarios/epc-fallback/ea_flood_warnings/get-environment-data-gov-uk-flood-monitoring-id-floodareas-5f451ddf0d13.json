@@ -1,0 +1,169 @@
+{
+  "key": "GET https://environment.data.gov.uk/flood-monitoring/id/floodAreas?dist=2&lat=52.932375&long=-1.488512",
+  "recorded_at": "2026-12-08T17:21:59.191834Z",
+  "request": {
+    "method": "GET",
+    "url": "https://environment.data.gov.uk/flood-monitoring/id/floodAreas?dist=2&lat=52.932375&long=-1.488512"
+  },
+  "response": {
+    "body": {
+      "json": {
+        "@context": "http://environment.data.gov.uk/flood-monitoring/meta/context.jsonld",
+        "items": [
+          {
+            "@id": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/034WAF409",
+            "county": "Derby, Derbyshire, Leicestershire",
+            "description": "River Derwent from Rowsley to the River Trent at Shardlow",
+            "eaAreaName": "East Midlands",
+            "fwdCode": "034WAF409",
+            "label": "Lower Derwent in Derbyshire",
+            "lat": 52.94804,
+            "long": -1.43101,
+            "notation": "034WAF409",
+            "polygon": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/034WAF409/polygon",
+            "quickDialNumber": "206009",
+            "riverOrSea": "River Derwent"
+          },
+          {
+            "@id": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/034FWFDEDERCITY",
+            "county": "Derby",
+            "description": "River Derwent at Derby City Centre including areas near the Cathedral and West Field Centre",
+            "eaAreaName": "East Midlands",
+            "floodWatchArea": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/034WAF409",
+            "fwdCode": "034FWFDEDERCITY",
+            "label": "River Derwent at Derby City",
+            "lat": 52.92203,
+            "long": -1.47356,
+            "notation": "034FWFDEDERCITY",
+            "polygon": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/034FWFDEDERCITY/polygon",
+            "quickDialNumber": "306050",
+            "riverOrSea": "River Derwent"
+          },
+          {
+            "@id": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/034FWFDELITTLECH",
+            "county": "Derby",
+            "description": "River Derwent at Little Chester, Eastgate and Cattle Market areas",
+            "eaAreaName": "East Midlands",
+            "floodWatchArea": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/034WAF409",
+            "fwdCode": "034FWFDELITTLECH",
+            "label": "River Derwent at Little Chester, Eastgate and Cattle Market",
+            "lat": 52.92712,
+            "long": -1.46439,
+            "notation": "034FWFDELITTLECH",
+            "polygon": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/034FWFDELITTLECH/polygon",
+            "quickDialNumber": "306060",
+            "riverOrSea": "River Derwent"
+          },
+          {
+            "@id": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/034FWFDERACEPARK",
+            "county": "Derby, Derbyshire",
+            "description": "River Derwent at Racecourse Park and surrounding areas of Chaddesden, including Meteor Centre Park and Ride",
+            "eaAreaName": "East Midlands",
+            "floodWatchArea": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/034WAF409",
+            "fwdCode": "034FWFDERACEPARK",
+            "label": "River Derwent at Racecourse Park at Chaddesden",
+            "lat": 52.92945,
+            "long": -1.45997,
+            "notation": "034FWFDERACEPARK",
+            "polygon": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/034FWFDERACEPARK/polygon",
+            "quickDialNumber": "306066",
+            "riverOrSea": "River Derwent"
+          },
+          {
+            "@id": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/034FWFDEALLSTREE",
+            "county": "Derby, Derbyshire",
+            "description": "River Derwent at Allestree Ford Lane Bridge and Darley Abbey Park including Haslam's Lane and Ford Lane Caravan Park",
+            "eaAreaName": "East Midlands",
+            "floodWatchArea": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/034WAF409",
+            "fwdCode": "034FWFDEALLSTREE",
+            "label": "River Derwent at Allestree Ford Lane Bridge and Darley Abbey Park",
+            "lat": 52.94518,
+            "long": -1.46922,
+            "notation": "034FWFDEALLSTREE",
+            "polygon": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/034FWFDEALLSTREE/polygon",
+            "quickDialNumber": "306035",
+            "riverOrSea": "River Derwent"
+          },
+          {
+            "@id": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/034FWFDEPRIDEPRK",
+            "county": "Derby",
+            "description": "River Derwent at Pride Park and Derby Railway Station including the Riverside Road",
+            "eaAreaName": "East Midlands",
+            "floodWatchArea": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/034WAF409",
+            "fwdCode": "034FWFDEPRIDEPRK",
+            "label": "River Derwent at Pride Park and Derby Railway Station",
+            "lat": 52.91492,
+            "long": -1.44943,
+            "notation": "034FWFDEPRIDEPRK",
+            "polygon": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/034FWFDEPRIDEPRK/polygon",
+            "quickDialNumber": "306065",
+            "riverOrSea": "River Derwent"
+          },
+          {
+            "@id": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/034FWFDEDARLFOLL",
+            "county": "Derby",
+            "description": "River Derwent at the Folly Road area of Darley Abbey",
+            "eaAreaName": "East Midlands",
+            "floodWatchArea": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/034WAF409",
+            "fwdCode": "034FWFDEDARLFOLL",
+            "label": "River Derwent at Darley Abbey, Folly Road",
+            "lat": 52.94269,
+            "long": -1.47389,
+            "notation": "034FWFDEDARLFOLL",
+            "polygon": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/034FWFDEDARLFOLL/polygon",
+            "quickDialNumber": "306049",
+            "riverOrSea": "River Derwent"
+          },
+          {
+            "@id": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/034WAF411",
+            "county": "Derby, Derbyshire, Leicestershire, Staffordshire",
+            "description": "Tributaries to the River Derwent and River Trent in South Derbyshire, including Black Brook, Coppice Brook, Markeaton Brook, Chaddeston Brook, Wilne Drain, Cuttle Brook, Doles Brook, Ramsley Brook and Carr Brook",
+            "eaAreaName": "East Midlands",
+            "fwdCode": "034WAF411",
+            "label": "Tributaries in South Derbyshire",
+            "lat": 52.95606,
+            "long": -1.53707,
+            "notation": "034WAF411",
+            "polygon": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/034WAF411/polygon",
+            "quickDialNumber": "206028",
+            "riverOrSea": "Black Brook, Coppice Brook, Markeaton Brook, Chaddeston Brook, Wilne Drain, Cuttle Brook, Doles Brook, Ramsley Brook and Carr Brook"
+          },
+          {
+            "@id": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/034FWFMBMRKEAT",
+            "county": "Derby, Derbyshire",
+            "description": "Markeaton and Bramble Brooks at Derby City",
+            "eaAreaName": "East Midlands",
+            "floodWatchArea": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/034WAF411",
+            "fwdCode": "034FWFMBMRKEAT",
+            "label": "Markeaton and Bramble Brooks at Derby City",
+            "lat": 52.932,
+            "long": -1.49806,
+            "notation": "034FWFMBMRKEAT",
+            "polygon": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/034FWFMBMRKEAT/polygon",
+            "quickDialNumber": "306230",
+            "riverOrSea": "Markeaton Brook, Bramble Brook"
+          }
+        ],
+        "meta": {
+          "comment": "Status: Beta service",
+          "documentation": "http://environment.data.gov.uk/flood-monitoring/doc/reference",
+          "hasFormat": [
+            "http://environment.data.gov.uk/flood-monitoring/id/floodAreas.csv?lat=52.932375&long=-1.488512&dist=2",
+            "http://environment.data.gov.uk/flood-monitoring/id/floodAreas.rdf?lat=52.932375&long=-1.488512&dist=2",
+            "http://environment.data.gov.uk/flood-monitoring/id/floodAreas.ttl?lat=52.932375&long=-1.488512&dist=2",
+            "http://environment.data.gov.uk/flood-monitoring/id/floodAreas.html?lat=52.932375&long=-1.488512&dist=2"
+          ],
+          "licence": "http://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+          "limit": 500,
+          "publisher": "Environment Agency",
+          "version": "0.9"
+        }
+      }
+    },
+    "headers": {
+      "content-type": "application/json",
+      "last-modified": "Tue, 08 Dec 2026 17:18:13 GMT"
+    },
+    "status": 200
+  }
+}

@@ -15,14 +15,19 @@ use axum::{
 };
 use moka::{Expiry, future::Cache};
 use serde::{Deserialize, Serialize};
+use sqlx::PgPool;
 use time::OffsetDateTime;
-use undercroft_core::{PropertyReport, ReportQuery, SourceInfo};
+use undercroft_core::{Postcode, PropertyReport, ReportQuery, SourceInfo};
 use undercroft_engine::{Engine, Run};
-use undercroft_sources::postcodes::Geocoder;
+use undercroft_sources::{epc::Epc, postcodes::Geocoder};
 use undercroft_upstream::Instant;
 use utoipa::ToSchema;
 
-use crate::{ApiError, AppState, Problem};
+use crate::{
+    ApiError, AppState, Problem,
+    addresses::{self, AddressList},
+    uprn,
+};
 
 /// How many assembled reports are kept in memory by default.
 pub const DEFAULT_REPORT_CAPACITY: u64 = 2_000;
@@ -34,6 +39,11 @@ pub struct Reports {
     engine: Engine,
     geocoder: Geocoder,
     cache: Cache<ReportQuery, Cached>,
+    /// The database holding OS Open UPRN and ONSUD, for `?uprn=` and the
+    /// address picker.
+    uprns: Option<PgPool>,
+    /// The deployment's one EPC client, for the address picker.
+    epc: Option<Epc>,
 }
 
 /// An assembled report and how long it may be served again.
@@ -88,7 +98,29 @@ impl Reports {
                 .max_capacity(capacity)
                 .expire_after(ReportTtl)
                 .build(),
+            uprns: None,
+            epc: None,
         }
+    }
+
+    /// Lists the EPC register's addresses in the address picker, with `epc`,
+    /// which must be the deployment's one client (`Epc::new` on the same
+    /// config the sources were registered with), so they share its rate
+    /// limit.
+    #[must_use]
+    pub fn with_epc(mut self, epc: Epc) -> Self {
+        self.epc = Some(epc);
+        self
+    }
+
+    /// Reads OS Open UPRN and ONSUD (loaded by `undercroft ingest`) from
+    /// `pool`, so a report for a UPRN in its postcode is at building
+    /// precision. Without it, every `?uprn=` report is at the postcode's
+    /// centre, with a note.
+    #[must_use]
+    pub fn with_uprn_lookup(mut self, pool: PgPool) -> Self {
+        self.uprns = Some(pool);
+        self
     }
 
     /// The report for `query`: a cached one if it is still good, else a new
@@ -107,7 +139,10 @@ impl Reports {
 
         let deadline = Instant::now() + self.engine.deadline();
         let ctx = self.geocoder.geocode(query.clone(), deadline).await?;
+        let (ctx, lookup_failed) = uprn::resolve(self.uprns.as_ref(), ctx, deadline).await;
         let Run { report, cache_for } = self.engine.run_until(ctx, deadline).await;
+        // A UPRN lookup that failed may work next time: keep nothing.
+        let cache_for = cache_for.filter(|_| !lookup_failed);
         if let Some(ttl) = cache_for.filter(|ttl| !ttl.is_zero()) {
             // Kept as it will be served again: what was live now is cached.
             let cached = Cached {
@@ -118,6 +153,34 @@ impl Reports {
             self.cache.insert(query, cached).await;
         }
         Ok(Arc::new(report))
+    }
+
+    /// The buildings in `postcode`, to choose one from: see
+    /// [`addresses`](crate::addresses).
+    pub async fn addresses(&self, postcode: Postcode) -> Result<AddressList, ApiError> {
+        let deadline = Instant::now() + self.engine.deadline();
+        let ctx = self
+            .geocoder
+            .geocode(addresses::query(postcode.clone()), deadline)
+            .await?;
+        let (epc, uprns) = tokio::join!(
+            addresses::epc_listing(
+                &self.engine,
+                self.epc.as_ref(),
+                ctx.country,
+                &postcode,
+                deadline
+            ),
+            addresses::uprn_listing(self.uprns.as_ref(), ctx.country, &postcode),
+        );
+        Ok(addresses::list(
+            ctx.query.postcode,
+            ctx.country,
+            ctx.coordinates,
+            ctx.attributions,
+            &epc,
+            &uprns,
+        ))
     }
 
     /// Every upstream source: postcodes.io first, then the engine's sources
@@ -140,7 +203,7 @@ pub(crate) struct RawReportQuery {
 /// How much of a rejected value a problem's detail repeats.
 const ECHO_LIMIT: usize = 24;
 
-fn echo(value: &str) -> String {
+pub(crate) fn echo(value: &str) -> String {
     let value = value.trim();
     match value.char_indices().nth(ECHO_LIMIT) {
         Some((end, _)) => format!("{}…", &value[..end]),
@@ -176,7 +239,7 @@ impl TryFrom<RawReportQuery> for ReportQuery {
     }
 }
 
-fn reports(state: &AppState) -> Result<&Reports, ApiError> {
+pub(crate) fn reports(state: &AppState) -> Result<&Reports, ApiError> {
     state
         .reports
         .as_ref()
@@ -191,8 +254,12 @@ fn reports(state: &AppState) -> Result<&Reports, ApiError> {
 /// `UNAVAILABLE` with its reason, so a report is returned even when some
 /// sources are down. Only a postcode that cannot be geocoded fails the request.
 ///
-/// The UPRN is echoed in the report's query; building-level precision from it
-/// arrives in a later release.
+/// With `uprn`, the report is for that building (precision `BUILDING_UPRN`,
+/// its point from OS Open UPRN) when the ONS UPRN Directory places it in the
+/// postcode. Otherwise, including for a UPRN listed under another postcode and
+/// in Northern Ireland, the report is for the postcode's centre and
+/// `precision_note` says why. Pick a UPRN from
+/// `GET /v1/postcodes/{postcode}/addresses`.
 #[utoipa::path(
     get,
     path = "/report",

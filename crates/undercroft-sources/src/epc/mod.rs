@@ -1,10 +1,18 @@
 //! The EPC register's API (England and Wales): a typed client for the
 //! address list and the certificates behind it.
 //!
-//! This is a client, not a source: it makes no Catch Cards and is not
-//! registered. The address picker (3.3) and the energy and fabric catches
-//! (3.4) are built on it, each as the [`Source`](undercroft_engine::Source) it
-//! needs, and call it with the [`Fetcher`] the engine gives them.
+//! [`Epc`] is the client. Two things are built on it:
+//!
+//! - [`EpcCertificates`], the report source: at building precision it shows
+//!   the latest certificate registered for the property's UPRN (the
+//!   `epc.certificate` card). Without a UPRN, or with no certificate for it,
+//!   the card is `UNAVAILABLE` / `NO_PROPERTY_MATCH`. The energy and fabric
+//!   catches (3.4) extend its classifier.
+//! - The address picker (`GET /v1/postcodes/{postcode}/addresses`, in the API
+//!   crate), which lists the register's addresses for a postcode through
+//!   [`Engine::fetcher`](undercroft_engine::Engine::fetcher).
+//!
+//! Both call it with a [`Fetcher`], so every payload goes through the cache.
 //!
 //! | Call | Request | Cache key | TTL |
 //! | --- | --- | --- | --- |
@@ -60,6 +68,7 @@
 //! payload is cached for [`TTL`] and no longer (the cache's own ceiling for
 //! EPC is 30 days, whatever TTL a caller asks for).
 
+mod classify;
 mod client;
 mod model;
 mod token;
@@ -69,15 +78,20 @@ use std::time::Duration;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use undercroft_cache::Fetched;
-use undercroft_core::Attribution;
-use undercroft_core::{Postcode, Uprn};
-use undercroft_engine::{Fetcher, Requirements, SourceError};
-use undercroft_upstream::{BreakerState, Url};
+use undercroft_core::{
+    Attribution, CatchCard, Category, Country, OGL_V3, Postcode, SourceId, SourceRef, Uprn,
+};
+use undercroft_engine::{
+    Fetcher, ReportContext, Requirements, Retrieval, Source, SourceError, StandIn, coverage,
+};
+use undercroft_upstream::{BreakerState, UpstreamError, Url};
 
+pub use classify::{CARD_TITLE, CERTIFICATE_CARD};
 pub use client::{DEFAULT_BASE_URL, DEFAULT_RATE_LIMIT};
 pub use model::{
     Address, Certificate, CertificateNumber, CertificateSummary, Element, EnergyBand,
-    InvalidCertificateNumber, SearchResults, UprnConfidence, UprnSource, latest_per_uprn,
+    InvalidCertificateNumber, SearchResults, UprnConfidence, UprnSource, latest_per_address,
+    latest_per_uprn,
 };
 use model::{RawCertificate, RawSearch};
 pub use token::{EpcToken, InvalidToken};
@@ -113,10 +127,7 @@ pub fn attributions() -> Vec<Attribution> {
         },
         Attribution {
             text: ADDRESS_NOTICE.into(),
-            url: Some(
-                "https://get-energy-performance-data.communities.gov.uk/guidance/licensing-restrictions"
-                    .into(),
-            ),
+            url: Some(ADDRESS_NOTICE_URL.into()),
         },
     ]
 }
@@ -130,6 +141,85 @@ pub const ADDRESS_NOTICE: &str = "Address data (address lines and postcode) is p
     property rights. Its use is permitted solely for purposes related to the energy performance \
     of buildings.";
 
+/// Where the register's data can be checked: the service that publishes it.
+pub const REGISTER_URL: &str = "https://get-energy-performance-data.communities.gov.uk";
+
+/// The register, as the cards name it.
+pub(crate) fn source_ref() -> SourceRef {
+    SourceRef::new(
+        SourceId::Epc,
+        "Energy Performance of Buildings Register (domestic)",
+        REGISTER_URL,
+        OGL_V3,
+    )
+}
+
+/// The register's full "Ordnance Survey and Royal Mail Copyright and
+/// Database Right Notice", copied from the licensing page (December 2026).
+///
+/// The notice says that whoever shares the address data for a permitted
+/// purpose "must include a copy of this copyright and database right notice
+/// with the data". [`ADDRESS_NOTICE`] is a summary of it for `attributions`;
+/// wherever addresses are handed out (the address picker), this full copy
+/// goes with them.
+///
+/// Copied word for word, slips included, except that the page's stray
+/// `/li>` after the second purpose is left out and the purposes are put on
+/// lines of their own. Check it against
+/// [`ADDRESS_NOTICE_URL`] when the register's terms change.
+pub const ADDRESS_NOTICE_FULL: &str = "\
+This data contains address data (address 1, address 2, address 3, postcode – processed against \
+Ordnance Survey’s Address Base Premium product, which incorporates Royal Mail’s PAF® database \
+(Address Data). MHCLG has published the address data with the consent of Ordnance Survey and \
+Royal Mail Group Limited; Ordnance Survey and Royal Mail Group Limited reserve all their \
+respective copyright, database rights, trademarks and other intellectual property rights. \
+Ordnance Survey and Royal Mail Group Limited permit the use of ‘address data’ solely for \
+specific purposes related to the energy performance of buildings which are as follows:
+- The effective management of properties in the private or public sector with a view to \
+promoting energy efficiency (through consideration of factors such as patterns of use, \
+maintenance, repairs, improvements and upgrades of building structure or energy using systems).
+- Research to provide data, analysis and statistics intended to improve the understanding of \
+energy efficiency of buildings or to facilitate innovation and improvement in use, design, \
+materials and equipment to this end.
+- Research into the effectiveness or impact of energy efficiency improvements including those \
+delivered through Government or other energy improvement programmes.
+- Promoting and marketing energy efficiency improvements that may be made through a government \
+energy efficiency programme or initiative.
+- Promotion and better understanding of the current energy efficiency of buildings and \
+potential improvement in the building sale or rental markets and/or by building occupiers or \
+users.
+- To enable enforcement authorities to carry out enforcement duties as required by the Energy \
+Performance of Buildings Regulations (England and Wales) 2012 (SI 2012/3118).
+- By local authorities in the exercise of their duties under section 91 of the Building Act \
+1984, or an approved inspector for the purposes of the inspector’s functions under Part 2 of \
+the Building Act 1984.
+- For the prevention or detection of crime, the apprehension or prosecution of alleged \
+offenders, any proceedings in a court or tribunal or complying with an order or a court or a \
+tribunal.
+In addition to the purposes set out above there are certain exceptions to copyright which \
+permit you to use copyrighted material for specific and limited purposes. These include \
+non-commercial research and private study, subject to compliance with certain conditions. \
+Further information about these exceptions can be found here.
+Where you publish or otherwise share address data with any other person for any of the \
+purposes permitted under this copyright and database right notice, you must include a copy of \
+this copyright and database right notice with the data.
+Any use of address data which is not specified in this notice or covered by one of the \
+copyright exceptions requires an appropriate licence from Ordnance Survey. You can contact \
+Ordnance Survey at PricingLicensing@os.uk and/or Royal Mail Group Limited \
+(address.management@royalmail.com).
+By using address data on this website, you will be taken to agree to the terms set out in this \
+copyright and database right notice. Failure to comply with this copyright and database right \
+notice may lead to Ordnance Survey and/or Royal Mail Group Limited taking legal action against \
+you.";
+
+/// The notice's title, as the licensing page heads it.
+pub const ADDRESS_NOTICE_TITLE: &str =
+    "Ordnance Survey and Royal Mail Copyright and Database Right Notice";
+
+/// Where the register publishes its licensing terms and the notice.
+pub const ADDRESS_NOTICE_URL: &str =
+    "https://get-energy-performance-data.communities.gov.uk/guidance/licensing-restrictions";
+
 /// The EPC client. Cheap to clone, and clones share one rate limit and circuit
 /// breaker: see "Limits, and one instance" in the module docs.
 #[derive(Debug, Clone)]
@@ -137,7 +227,18 @@ pub struct Epc {
     /// `None` without a token.
     client: Option<Arc<client::EpcClient>>,
     ttl: Duration,
+    /// The address picker's share of the rate limit: see
+    /// [`picker_certificate`](Self::picker_certificate).
+    picker: undercroft_upstream::Budget,
 }
+
+/// The address picker's share of the register's rate limit, for the
+/// certificates it reads only to say where a UPRN came from: 2 a second,
+/// bursts of 10. That is at most a fifth of the client's burst of 50 and an
+/// eighth of its 5,000 per 5 minutes, however many pickers run at once, so
+/// reports' lookups always find tokens.
+pub const PICKER_BUDGET: undercroft_upstream::RateLimit =
+    undercroft_upstream::RateLimit::per_second(2).with_burst(10);
 
 /// Where a [`SourcesConfig`] keeps its one [`Epc`], so that every
 /// `Epc::new(&config)` shares a rate limit. Leave it at its default.
@@ -159,7 +260,9 @@ impl Epc {
     ///
     /// Every call with the same config (or a clone of it) returns clones of
     /// one client, which is what makes the rate limit hold. The token is read
-    /// on the first call, so set it before then.
+    /// on the first call, so set it before then. A test's
+    /// [`Overrides::epc_url`](crate::Overrides::epc_url) points it at a mock
+    /// server instead.
     pub fn new(config: &SourcesConfig) -> Result<Self, SourcesError> {
         let mut slot = config
             .epc_instance
@@ -169,7 +272,21 @@ impl Epc {
         if let Some(epc) = slot.as_ref() {
             return Ok(epc.clone());
         }
-        let epc = Self::build(config, None, DEFAULT_RATE_LIMIT)?;
+        let epc = match &config.overrides.epc_url {
+            // A mock server, called directly whatever the fixture mode, as
+            // every override is.
+            Some(url) => {
+                let mocked = SourcesConfig {
+                    upstream: undercroft_upstream::UpstreamConfig {
+                        fixtures: undercroft_upstream::FixtureMode::Off,
+                        ..config.upstream.clone()
+                    },
+                    ..config.clone()
+                };
+                Self::build(&mocked, Some(url), DEFAULT_RATE_LIMIT)?
+            }
+            None => Self::build(config, None, DEFAULT_RATE_LIMIT)?,
+        };
         *slot = Some(epc.clone());
         Ok(epc)
     }
@@ -201,7 +318,19 @@ impl Epc {
             .map(|token| client::EpcClient::new(&config.upstream, base_url, token, rate_limit))
             .transpose()?
             .map(Arc::new);
-        Ok(Self { client, ttl: TTL })
+        Ok(Self {
+            client,
+            ttl: TTL,
+            picker: undercroft_upstream::Budget::new(&PICKER_BUDGET),
+        })
+    }
+
+    /// Gives the address picker this share of the rate limit instead of
+    /// [`PICKER_BUDGET`]. For tests.
+    #[must_use]
+    pub fn with_picker_budget(mut self, limit: &undercroft_upstream::RateLimit) -> Self {
+        self.picker = undercroft_upstream::Budget::new(limit);
+        self
     }
 
     /// Keeps entries for `ttl` instead of [`TTL`], when that is shorter (the
@@ -294,6 +423,122 @@ impl Epc {
             .await?;
         Ok(raw.map(|raw| Certificate::new(number.clone(), raw)))
     }
+
+    /// Like [`certificate`](Self::certificate), for the address picker: a
+    /// read the cache cannot answer first takes a token from the picker's
+    /// share of the rate limit ([`PICKER_BUDGET`]), and without one fails as
+    /// `RATE_LIMITED` without calling the register. Cached reads are free.
+    pub async fn picker_certificate(
+        &self,
+        fx: &Fetcher,
+        number: &CertificateNumber,
+    ) -> Result<Option<Certificate>, SourceError> {
+        let client = self.client()?;
+        let key = format!("certificate/v1/{number}");
+        let fetching = number.clone();
+        let budget = self.picker.clone();
+        let raw: Option<RawCertificate> = fx
+            .cached_for(&key, self.ttl, move |deadline| async move {
+                if !budget.try_take() {
+                    return Err(UpstreamError::RateLimited { retry_after: None }.into());
+                }
+                Ok(Fetched::new(client.certificate(&fetching, deadline).await?))
+            })
+            .await?;
+        Ok(raw.map(|raw| Certificate::new(number.clone(), raw)))
+    }
+}
+
+/// The report source: the latest certificate registered for the property's
+/// UPRN, at building precision only (it declares [`Requirements::uprn`], so a
+/// postcode-only report shows `UNAVAILABLE` / `NO_PROPERTY_MATCH` without
+/// calling the register). England and Wales only: the register has no
+/// Scottish or Northern Irish certificates, and Scotland's own register is
+/// never scraped.
+#[derive(Debug, Clone)]
+pub struct EpcCertificates {
+    epc: Epc,
+}
+
+impl EpcCertificates {
+    /// The source on `epc`, which should be the deployment's one
+    /// [`Epc::new`].
+    pub fn new(epc: Epc) -> Self {
+        Self { epc }
+    }
+}
+
+impl Source for EpcCertificates {
+    type Payload = SearchResults;
+
+    fn id(&self) -> SourceId {
+        SourceId::Epc
+    }
+
+    fn jurisdictions(&self) -> &'static [Country] {
+        coverage::ENGLAND_AND_WALES
+    }
+
+    fn requires(&self) -> Requirements {
+        self.epc.requirements().uprn()
+    }
+
+    fn ttl(&self) -> Duration {
+        self.epc.ttl
+    }
+
+    fn timeout(&self) -> Duration {
+        Duration::from_secs(4)
+    }
+
+    fn breakers(&self) -> Vec<BreakerState> {
+        self.epc.breakers()
+    }
+
+    fn stand_in(&self) -> StandIn {
+        StandIn::new(
+            CERTIFICATE_CARD,
+            Category::RunningCosts,
+            CARD_TITLE,
+            source_ref(),
+        )
+    }
+
+    fn attributions(&self) -> Vec<Attribution> {
+        attributions()
+    }
+
+    async fn fetch(&self, ctx: &ReportContext, fx: &Fetcher) -> Result<SearchResults, SourceError> {
+        // The engine runs this source only with a UPRN.
+        let uprn = ctx.uprn.ok_or(SourceError::NoPropertyMatch)?;
+        let results = self.epc.search_uprn(fx, uprn).await?;
+        if results.certificates.is_empty() {
+            if results.skipped > 0 {
+                // The register has certificates here that could not be read:
+                // not "no certificate".
+                return Err(UpstreamError::decode(format!(
+                    "none of the {} certificates for the UPRN could be read",
+                    results.skipped
+                ))
+                .into());
+            }
+            // No certificate: never registered, or opted out of the public
+            // register. Not a CLEAR.
+            return Err(SourceError::NoPropertyMatch);
+        }
+        Ok(results)
+    }
+
+    fn classify(
+        &self,
+        _ctx: &ReportContext,
+        results: SearchResults,
+        retrieval: &Retrieval,
+    ) -> Vec<CatchCard> {
+        classify::certificate(&results, retrieval)
+            .into_iter()
+            .collect()
+    }
 }
 
 #[cfg(test)]
@@ -350,6 +595,22 @@ mod tests {
         assert_eq!(attributions.len(), 2);
         assert!(attributions[0].text.contains("Open Government Licence"));
         assert!(attributions[1].text.contains("Royal Mail"));
+    }
+
+    #[test]
+    fn the_full_notice_is_whole() {
+        assert!(ADDRESS_NOTICE_FULL.starts_with("This data contains address data"));
+        assert!(ADDRESS_NOTICE_FULL.contains(
+            "you must include a copy of this copyright and database right notice with the data."
+        ));
+        assert!(ADDRESS_NOTICE_FULL.ends_with("taking legal action against you."));
+        assert_eq!(
+            ADDRESS_NOTICE_FULL.matches("\n- ").count(),
+            8,
+            "eight purposes"
+        );
+        assert!(!ADDRESS_NOTICE_FULL.contains("/li>"));
+        assert!(!ADDRESS_NOTICE_FULL.contains("  "), "no doubled spaces");
     }
 
     #[test]

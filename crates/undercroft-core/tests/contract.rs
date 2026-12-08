@@ -135,6 +135,7 @@ fn example_report() -> PropertyReport {
         },
         generated_at: datetime!(2026-12-07 09:30:02 UTC),
         precision: Precision::PostcodeCentroidOnly,
+        precision_note: None,
         coordinates: Coordinates {
             wgs84: Wgs84 {
                 latitude: 51.381_1,

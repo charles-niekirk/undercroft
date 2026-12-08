@@ -9,7 +9,7 @@ use tokio::net::TcpListener;
 use undercroft_api::{AppState, Config, Reports};
 use undercroft_cache::Cache;
 use undercroft_engine::Engine;
-use undercroft_sources::{SourcesConfig, postcodes::Geocoder};
+use undercroft_sources::{SourcesConfig, epc::Epc, postcodes::Geocoder};
 
 use crate::db;
 
@@ -45,7 +45,10 @@ pub(crate) async fn serve(listen: SocketAddr, config: Config) -> anyhow::Result<
 
     let sources = SourcesConfig::from_env().context("reading source configuration")?;
     let cache = cache(pool.clone());
-    let reports = reports(cache.clone(), &sources)?;
+    let mut reports = reports(cache.clone(), &sources)?;
+    if let Some(pool) = &pool {
+        reports = reports.with_uprn_lookup(pool.clone());
+    }
     let state = AppState::new(pool.clone()).with_reports(reports);
 
     let app = undercroft_api::router(state, &config);
@@ -102,12 +105,14 @@ fn reports(cache: Cache, sources: &SourcesConfig) -> anyhow::Result<Reports> {
         .build()
         .context("building the report engine")?;
     let geocoder = Geocoder::new(cache, sources).context("setting up the geocoder")?;
+    // The same client the EPC source was registered with: one rate limit.
+    let epc = Epc::new(sources).context("setting up the EPC client")?;
     tracing::info!(
         sources = engine.sources().len(),
         fixtures = ?sources.upstream.fixtures,
         "report engine ready"
     );
-    Ok(Reports::new(engine, geocoder))
+    Ok(Reports::new(engine, geocoder).with_epc(epc))
 }
 
 #[cfg(test)]

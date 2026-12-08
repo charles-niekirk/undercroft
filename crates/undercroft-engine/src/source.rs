@@ -11,8 +11,8 @@ use serde::{Serialize, de::DeserializeOwned};
 use time::{Date, OffsetDateTime};
 use undercroft_cache::{Cache, CacheError, Fetched};
 use undercroft_core::{
-    Attribution, CardId, CatchCard, Category, Country, Freshness, MatchType, Provenance, SourceId,
-    SourceRef, UnavailableReason,
+    Attribution, CardId, CatchCard, Category, Country, Freshness, MatchType, PrecisionFallback,
+    Provenance, SourceId, SourceRef, UnavailableReason,
 };
 use undercroft_upstream::{BreakerState, ErrorChain, Instant, UpstreamError};
 
@@ -221,15 +221,35 @@ impl Requirements {
             ));
         }
         if self.uprn && ctx.uprn.is_none() {
-            return Some((
-                UnavailableReason::NoPropertyMatch,
-                "This check needs the specific property (its UPRN). Choose the \
-                 address to see it."
-                    .to_owned(),
-            ));
+            return Some((UnavailableReason::NoPropertyMatch, no_property_summary(ctx)));
         }
         None
     }
+}
+
+/// Why a check that needs the property's UPRN was not made: none was
+/// asked for, or the one asked for was not used (the report's
+/// `precision_note` says why, and so does this).
+fn no_property_summary(ctx: &ReportContext) -> String {
+    let Some(note) = &ctx.precision_note else {
+        return "This check needs the specific property (its UPRN). Choose the \
+                address to see it."
+            .to_owned();
+    };
+    let why = match note.reason {
+        PrecisionFallback::UprnNotFound => "OS Open UPRN has no location for the chosen UPRN",
+        PrecisionFallback::UprnNotInPostcode => {
+            "the chosen UPRN could not be tied to this postcode"
+        }
+        PrecisionFallback::OutsideGreatBritain => "UPRNs cannot be looked up outside Great Britain",
+        PrecisionFallback::UprnLookupUnavailable => {
+            "the chosen UPRN could not be checked against this postcode just now"
+        }
+    };
+    format!(
+        "This check needs the specific property (its UPRN), and {why}, so it was not made. \
+         See the report's precision note."
+    )
 }
 
 const NOT_CONFIGURED_SUMMARY: &str =
@@ -594,13 +614,13 @@ impl Fetcher {
     }
 
     /// Whether [`mark_incomplete`](Self::mark_incomplete) was called.
-    pub(crate) fn is_incomplete(&self) -> bool {
+    pub fn is_incomplete(&self) -> bool {
         self.incomplete.load(Ordering::Relaxed)
     }
 
     /// The account of every cached fetch and recorded retrieval so far;
     /// `None` if there were none.
-    pub(crate) fn recorded(&self) -> Option<Retrieval> {
+    pub fn recorded(&self) -> Option<Retrieval> {
         *self
             .retrieval
             .lock()

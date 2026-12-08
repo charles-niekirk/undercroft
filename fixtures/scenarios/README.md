@@ -11,9 +11,19 @@ scenario, with a directory per source inside it, in the format of
 | `constraint-dense` | BA1 1LN, SW1P 3PA | Conservation areas, listed buildings, World Heritage Sites; WKT to GeoJSON |
 | `devolved` | CF10 3RB, EH1 1RE, BT1 5GS | England-only sources out of jurisdiction; no crime in Scotland; the banner |
 | `high-flood-risk` | GL20 5SL | Flood Zone 3, NaFRA2 risk bands, live warning areas, the 15-minute TTL |
+| `epc-fallback` | DE22 1HN, and UPRN 999000000001 in it | EPC `NO_PROPERTY_MATCH` without a UPRN and for a UPRN with no certificate, every other card unchanged; building-precision wording |
 
 The police-failure scenario replays `constraint-dense` with data.police.uk on a
 mock server, so it has no directory of its own.
+
+`epc-fallback` also records a report for a made-up UPRN. The recorder has no
+database, so it reports the UPRN at building precision pinned at the
+postcode's centre: the point-based sources make the postcode's own requests,
+and only the EPC register is asked about the UPRN (it answers 404, no
+certificates). The test loads the same UPRN at that point into OS Open UPRN
+and ONSUD. Recording it needs `UNDERCROFT_EPC_TOKEN`; the token is never
+written (the header is `REDACTED`). Its EPC fixtures must pass the allow-list
+in `crates/undercroft-sources/tests/epc.rs`, like `fixtures/epc/`.
 
 ## Recording
 

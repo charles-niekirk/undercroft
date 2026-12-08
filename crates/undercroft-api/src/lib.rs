@@ -4,6 +4,7 @@
 //! [`openapi`] returns the generated OpenAPI document. Failures are RFC 9457
 //! problem+json through [`ApiError`].
 
+mod addresses;
 mod config;
 mod health;
 mod openapi;
@@ -13,7 +14,11 @@ mod router;
 mod serve;
 mod state;
 mod telemetry;
+mod uprn;
 
+pub use addresses::{
+    AddressList, AddressNotice, PickerAddress, SourceStatus, Unchecked, UprnConfidence,
+};
 pub use config::{Config, ConfigError, CorsOrigins, LogFormat};
 pub use openapi::openapi;
 pub use problem::{ApiError, PROBLEM_JSON, Problem};

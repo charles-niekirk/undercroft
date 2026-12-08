@@ -82,7 +82,10 @@ personal data under UK GDPR, and in a public repository a real postcode with a
 real date and rating would be enough to find the certificate in the register.
 `the_fixtures_hold_no_token_and_only_fictional_identifying_values` fails unless
 every address line, town, postcode, council, constituency, certificate number and
-UPRN, in the request and the response, is on its allow-list of made-up values.
+UPRN, in the request and the response, is on its allow-list of made-up values. It
+checks `fixtures/epc/` and the `epc/` directory of every scenario under
+`fixtures/scenarios/`. The `epc-fallback` scenario's only EPC fixture is the 404 for
+the made-up UPRN `999000000001`.
 
 So a fresh `cargo xtask fixtures record` does not drop in: edit what it records
 down to made-up values first, then add them to the allow-list.

@@ -54,6 +54,7 @@ pub fn register(
         &urls.flood_live_url,
         &urls.flood_risk_url,
         &urls.police_url,
+        &urls.epc_url,
     ]
     .into_iter()
     .flatten()
@@ -101,6 +102,12 @@ pub fn register(
         )?,
         None => crate::crime::PoliceUk::new(&config.upstream)?,
     });
+
+    // 3.3 EPC certificates, on the deployment's one EPC client (which the
+    // address picker shares through `Epc::new(config)`)
+    let builder = builder.source(crate::epc::EpcCertificates::new(crate::epc::Epc::new(
+        config,
+    )?));
 
     Ok(builder)
 }

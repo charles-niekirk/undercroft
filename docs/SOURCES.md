@@ -467,6 +467,9 @@ Loaded by `undercroft ingest os-open-uprn` and `undercroft ingest onsud` (PR 3.1
 - **No free source returns full address text for every UPRN.** OS Places and OS GB
   Address are premium. Addresses for the picker come from EPC, which covers only
   properties that have a certificate.
+- **Use (3.3):** `?uprn=` reports look the UPRN up in `postcode_uprns` (ONSUD) for the
+  requested postcode, then `uprn_point` (OS Open UPRN). The address picker lists
+  every ONSUD UPRN in the postcode. Both add the attributions of the loaded releases.
 
 ## EPC (Get energy performance of buildings data)
 
@@ -536,8 +539,14 @@ Loaded by `undercroft ingest os-open-uprn` and `undercroft ingest onsud` (PR 3.1
     with any address data that is shared, and lists the permitted purposes (managing
     properties with a view to promoting energy efficiency, research, promoting and
     marketing improvements, understanding energy efficiency in the sale and rental
-    markets, enforcement). Whether an address picker for a property report fits
-    those is for the maintainer to decide.
+    markets, enforcement).
+  - **Decision (maintainer, PR 3.3):** the address picker shows EPC addresses. It
+    counts as an energy-efficiency-related purpose: the addresses are offered to
+    choose the property whose energy performance the report then shows (the report
+    carries the EPC certificate card), alongside each address's band, which fits
+    "understanding energy efficiency in the sale and rental markets". PR 5.6
+    (privacy and licences) should revisit this. If it does not hold, the picker can
+    list ONSUD's UPRNs alone.
   - In the code, `undercroft_sources::epc::Address` holds the address and postcode
     and nothing else does: it cannot be serialised or displayed, and its `Debug`
     hides it. The fixtures under `fixtures/epc/` keep the API's structure with fictional
@@ -555,6 +564,24 @@ Loaded by `undercroft ingest os-open-uprn` and `undercroft ingest onsud` (PR 3.1
     when the API is down, an expired entry is not served.
   - One `Epc` for the deployment (`Epc::new(&config)` hands out clones of one), because
     it holds the rate limit.
+- **Use (3.3):**
+  - `epc.certificate` (`EpcCertificates`): with a UPRN, `search_uprn` and the latest
+    certificate's band as an `INFO` card, `UPRN_MATCH`. No certificates is
+    `NO_PROPERTY_MATCH`, never `CLEAR`. An unknown UPRN returns 404 like a UPRN with no
+    certificates.
+  - The address picker: `search_postcode`, `latest_per_address` (one entry per
+    address, so flats sharing an address-matched UPRN both appear, and an address
+    whose certificates differ in having a UPRN appears once, with the newest), and
+    the full certificate for up to 30 unshared UPRNs to read `uprn_source`, through
+    `Epc::picker_certificate`. That spends the picker's own share of the rate limit
+    (`PICKER_BUDGET`, 2 a second, bursts of 10) and skips the read when the share is
+    used up, so pickers cannot crowd out reports. All reads go through the cache with
+    the 30-day TTL.
+  - The picker returns only the address lines, UPRN, band and `uprn_confidence`.
+  - **Full notice:** `epc::ADDRESS_NOTICE_FULL` is the notice from the licensing page,
+    verbatim. The licence says those sharing the address data "must include a copy of
+    this copyright and database right notice with the data", so the picker returns it
+    whole (`address_notice`) next to the condensed attribution.
 - **Coverage:** England and Wales. **Scotland has its own register, whose terms forbid
   automated scraping. Never scrape it.** NI has its own register too and is not
   supported.

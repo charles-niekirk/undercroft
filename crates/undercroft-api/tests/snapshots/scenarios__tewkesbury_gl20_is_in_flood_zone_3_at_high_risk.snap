@@ -7250,6 +7250,23 @@ expression: stable(report)
       "severity": "INFO",
       "summary": "The centre of GL20 5SL lies inside the flood warning area \"River Severn at Tewkesbury\", but no warnings or alerts are in force for it now.",
       "title": "Live flood warnings"
+    },
+    {
+      "category": "RUNNING_COSTS",
+      "caveats": [],
+      "id": "epc.certificate",
+      "provenance": {
+        "cached": false,
+        "licence": "OGL-UK-3.0",
+        "source_dataset": "Energy Performance of Buildings Register (domestic)",
+        "source_id": "EPC",
+        "source_url": "https://get-energy-performance-data.communities.gov.uk",
+        "stale": false
+      },
+      "severity": "UNAVAILABLE",
+      "summary": "This check needs the specific property (its UPRN). Choose the address to see it.",
+      "title": "Energy Performance Certificate",
+      "unavailable_reason": "NO_PROPERTY_MATCH"
     }
   ],
   "coordinates": {
@@ -7276,6 +7293,6 @@ expression: stable(report)
     "clear": 0,
     "info": 2,
     "red": 4,
-    "unavailable": 0
+    "unavailable": 1
   }
 }
