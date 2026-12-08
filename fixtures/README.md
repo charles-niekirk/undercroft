@@ -66,10 +66,27 @@ miss, replay fails with the key and the path it looked for: record that request.
 
 ## EPC fixtures
 
-`fixtures/epc/` holds the **shapes** of the EPC API's responses, recorded live in
-December 2026 and then rewritten: every address, certificate number and UPRN is made
-up. The EPC address fields are licensed for energy-efficiency purposes only and are
-personal data under UK GDPR, so no real one goes in the repository. The postcode
-(`BA1 1LN`) is the one asked for, and the rest of each certificate is trimmed to the
-fields the client reads plus a few it ignores. Never record over them with real
-data: `the_fixtures_hold_no_token_and_only_made_up_addresses` checks.
+`fixtures/epc/` follows the **structure** of the EPC API's responses, as recorded
+live in December 2026: the keys, nesting, nulls, paging block, error bodies and
+the schema quirks (a missing `window`, a bare-number `heating_cost_current`,
+text sent as `{ "value", "language" }`). The values are **not** the register's:
+
+- The postcode is fictional (`ZZ1 1ZZ`, and `ZZ1 2ZZ` for the empty search), as
+  are the town, council, constituency, address lines, certificate numbers
+  (`1111-...` and `2222-...`) and UPRNs (`10000000001` to `10000000004`).
+- Dates, ratings, floor areas, costs and dwelling types are changed from the
+  originals, and the assessor's descriptions of the fabric are generic.
+
+The EPC address fields are licensed for energy-efficiency purposes only and are
+personal data under UK GDPR, and in a public repository a real postcode with a
+real date and rating would be enough to find the certificate in the register.
+`the_fixtures_hold_no_token_and_only_fictional_identifying_values` fails unless
+every address line, town, postcode, council, constituency, certificate number and
+UPRN, in the request and the response, is on its allow-list of made-up values.
+
+So a fresh `cargo xtask fixtures record` does not drop in: edit what it records
+down to made-up values first, then add them to the allow-list.
+
+The first version of these fixtures, in the history of the pull request that added
+them (PR 3.2), kept the real postcode and the real dates and ratings. A squash
+merge does not bring that history into `main`.

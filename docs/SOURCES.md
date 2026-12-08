@@ -469,9 +469,32 @@ Data Services Platform, under
   - The data counts as **personal data under UK GDPR**, which makes us a data
     controller. Keep retention to the cache TTL.
   - Details: https://get-energy-performance-data.communities.gov.uk/guidance/licensing-restrictions
+  - **Attribution** (`undercroft_sources::epc::attributions()`): "Contains public
+    sector information licensed under the Open Government Licence v3.0." and the
+    register's Ordnance Survey and Royal Mail notice for the address fields (its
+    text is `epc::ADDRESS_NOTICE`). The licence asks for a copy of that notice to go
+    with any address data that is shared, and lists the permitted purposes (managing
+    properties with a view to promoting energy efficiency, research, promoting and
+    marketing improvements, understanding energy efficiency in the sale and rental
+    markets, enforcement). Whether an address picker for a property report fits
+    those is for the maintainer to decide.
   - In the code, `undercroft_sources::epc::Address` holds the address and postcode
     and nothing else does: it cannot be serialised or displayed, and its `Debug`
-    hides it. The fixtures under `fixtures/epc/` use made-up addresses.
+    hides it. The fixtures under `fixtures/epc/` keep the API's structure with fictional
+    values (see `fixtures/README.md`).
+- **For sources built on the client (3.3, 3.4):**
+  - The client has no jurisdiction guard: a Scottish or Northern Irish postcode just
+    returns 404 "no certificates". The source must declare England and Wales only,
+    and must never turn an empty result into a `CLEAR` card.
+  - `latest_per_uprn` collapses certificates by UPRN, so when an address-matched UPRN
+    is shared by two flats it hides one of them. It breaks a tie on the same
+    registration date by the higher certificate number.
+  - A search can skip records it cannot read (`SearchResults::skipped`); say so rather
+    than presenting the rest as everything.
+  - The TTL equals the cache's 30-day ceiling, so there is no stale-if-error window:
+    when the API is down, an expired entry is not served.
+  - One `Epc` for the deployment (`Epc::new(&config)` hands out clones of one), because
+    it holds the rate limit.
 - **Coverage:** England and Wales. **Scotland has its own register, whose terms forbid
   automated scraping. Never scrape it.** NI has its own register too and is not
   supported.
