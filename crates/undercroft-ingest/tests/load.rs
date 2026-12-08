@@ -2,13 +2,12 @@
 
 use sqlx::PgPool;
 use undercroft_ingest::{
-    DatasetMeta, IndexSpec, IngestError, Load, RowWriter, TableSpec, loaded_dataset,
+    DatasetMeta, IndexSpec, IngestError, Load, Release, RowWriter, TableSpec, loaded_dataset,
 };
 
 const DATASET: DatasetMeta = DatasetMeta {
     name: "test-points",
     licence: "Test Licence",
-    attribution: "Contains test data",
 };
 
 const TABLE: TableSpec = TableSpec {
@@ -40,7 +39,14 @@ async fn load(
 ) -> Result<u64, IngestError> {
     let mut load = Load::begin(pool, &DATASET, &TABLE).await?;
     load.copy(rows(data)).await?;
-    load.commit(version).await
+    load.commit(&release(version)).await
+}
+
+fn release(version: &str) -> Release {
+    Release {
+        version: version.to_owned(),
+        attribution: "Contains test data".to_owned(),
+    }
 }
 
 async fn labels(pool: &PgPool) -> Vec<(i64, Option<String>)> {
@@ -228,6 +234,6 @@ async fn readers_see_the_old_table_until_commit(pool: PgPool) {
     // Copied and staged, but not yet swapped in.
     assert_eq!(labels(&pool).await.len(), 3);
 
-    load.commit("v2").await.unwrap();
+    load.commit(&release("v2")).await.unwrap();
     assert_eq!(labels(&pool).await.len(), 2);
 }

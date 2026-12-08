@@ -17,6 +17,7 @@ anyhow = "1.0.105"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
 bytes = "1.12.2"
 clap = { version = "4.6.10", features = ["derive", "env"] }
+csv = "1.4.0"
 geo = "0.34.0"
 geojson = "1.0.0"
 fastrand = "2.5.0"
@@ -53,6 +54,8 @@ utoipa-axum = "0.3.0"
 utoipa-scalar = { version = "0.4.0", features = ["axum"] }
 wkt = "0.15.0"
 wiremock = "0.6.5"
+# Pure-Rust deflate (zlib-rs); the other compression methods are not needed.
+zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

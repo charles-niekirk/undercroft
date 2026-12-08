@@ -17,15 +17,22 @@ use tokio::sync::mpsc;
 
 use crate::IngestError;
 
-/// What `datasets` says about a bulk dataset.
+/// A bulk dataset's name and licence.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DatasetMeta {
     /// The dataset's name, as given to `undercroft ingest`, e.g. `os-open-uprn`.
     pub name: &'static str,
     /// The licence it is published under.
     pub licence: &'static str,
-    /// The attribution its licence requires.
-    pub attribution: &'static str,
+}
+
+/// One release of a dataset, as read from its archive.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Release {
+    /// The release, e.g. `2026-10`.
+    pub version: String,
+    /// The attribution its licence requires, with the release's year.
+    pub attribution: String,
 }
 
 /// The shape of a dataset's table.
@@ -180,7 +187,7 @@ impl<'a> Load<'a> {
         }
         // Unblocks the writer if the send loop stopped early.
         drop(receiver);
-        let written = writer.await.unwrap_or(Err(IngestError::WriterPanicked));
+        let written = writer.await.unwrap_or(Err(IngestError::Panicked));
 
         let rows = match (sent, written) {
             (Err(error), _) => {
@@ -208,8 +215,8 @@ impl<'a> Load<'a> {
     }
 
     /// Indexes the staging table, swaps it in for the live one, records
-    /// `version` in `datasets` and commits. Returns the number of rows loaded.
-    pub async fn commit(mut self, version: &str) -> Result<u64, IngestError> {
+    /// `release` in `datasets` and commits. Returns the number of rows loaded.
+    pub async fn commit(mut self, release: &Release) -> Result<u64, IngestError> {
         let rows = self.rows.ok_or(IngestError::CopyAbandoned)?;
         let name = self.table.name;
         let staging = self.table.staging();
@@ -265,15 +272,15 @@ impl<'a> Load<'a> {
                  row_count = EXCLUDED.row_count",
         )
         .bind(self.dataset.name)
-        .bind(version)
+        .bind(&release.version)
         .bind(self.dataset.licence)
-        .bind(self.dataset.attribution)
+        .bind(&release.attribution)
         .bind(i64::try_from(rows).unwrap_or(i64::MAX))
         .execute(&mut *self.tx)
         .await?;
 
         self.tx.commit().await?;
-        tracing::info!(table = name, version, rows, "swapped in");
+        tracing::info!(table = name, version = release.version, rows, "swapped in");
         Ok(rows)
     }
 }

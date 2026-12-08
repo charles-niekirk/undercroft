@@ -12,8 +12,17 @@
 //!
 //! See [`Load`] for how the swap stays atomic.
 
+mod archive;
+mod dataset;
 mod error;
 mod load;
+mod lookup;
+mod os_open_uprn;
 
+pub use archive::{Archive, CsvFile, Row};
+pub use dataset::{Dataset, Outcome, dataset, datasets, load_archive};
 pub use error::IngestError;
-pub use load::{DatasetMeta, IndexSpec, Load, LoadedDataset, RowWriter, TableSpec, loaded_dataset};
+pub use load::{
+    DatasetMeta, IndexSpec, Load, LoadedDataset, Release, RowWriter, TableSpec, loaded_dataset,
+};
+pub use lookup::{LookupError, UprnPoint, uprn_point};
