@@ -1383,3 +1383,23 @@ fn sources_are_listed_with_their_terms_and_the_worst_breaker() {
     );
     assert_eq!(circuit(&[BreakerState::Closed]), Some(CircuitState::Closed));
 }
+
+#[tokio::test]
+async fn a_fetcher_outside_the_fan_out_shares_the_engines_cache() {
+    let engine = engine([]);
+    let calls = Arc::new(AtomicUsize::new(0));
+    let deadline = Instant::now() + Duration::from_secs(5);
+    for _ in 0..2 {
+        let fx = engine.fetcher(SourceId::Epc, Duration::from_secs(60), deadline);
+        let counted = Arc::clone(&calls);
+        let value: u32 = fx
+            .cached("picker/key", move |_| async move {
+                counted.fetch_add(1, Ordering::SeqCst);
+                Ok(Fetched::new(7))
+            })
+            .await
+            .unwrap();
+        assert_eq!(value, 7);
+    }
+    assert_eq!(calls.load(Ordering::SeqCst), 1);
+}

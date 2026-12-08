@@ -319,6 +319,21 @@ impl Engine {
             .collect()
     }
 
+    /// A [`Fetcher`] for `source`'s data outside a report's fan-out, such as
+    /// the address picker reading the EPC register. It reads through the
+    /// engine's cache, so it shares entries and in-flight fetches with the
+    /// sources, keeps entries for `ttl` (within the cache's ceiling for
+    /// `source`), and stops waiting at `deadline`.
+    pub fn fetcher(&self, source: SourceId, ttl: Duration, deadline: Instant) -> Fetcher {
+        Fetcher::new(
+            source,
+            self.inner.cache.clone(),
+            ttl,
+            self.inner.flight_timeout,
+            deadline,
+        )
+    }
+
     /// The report for `ctx`, ready within the engine's
     /// [deadline](EngineBuilder::deadline) from now.
     pub async fn report(&self, ctx: ReportContext) -> PropertyReport {
