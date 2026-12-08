@@ -281,6 +281,13 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
     - `/v1/sources` circuit state: flood risk has one breaker per collection (three
       `UpstreamClient`s), so roll them up per source.
     - Geocode staleness isn't carried into `ReportContext`.
+    - `undercroft-upstream` takes the rate-limit token before it waits for a
+      concurrency slot, so queued requests fire as a burst when slots free (and
+      tokens are spent on requests that then time out waiting). Wait for the slot
+      first. This matters most for police (3 req/s, no burst).
+    - Crime returns partial months when a cold report runs out of time; months still
+      in flight are cancelled with the flight. Detaching flights (above) lets a cold
+      cell warm up across reports.
     - `undercroft-upstream`'s `retries_never_run_past_the_deadline` failed once
       locally under full-workspace load (it passed on rerun). Check it for timing
       flakiness.
