@@ -363,6 +363,13 @@ impl UpstreamRequest {
     }
 
     /// Sends the request. No attempt, retry or wait runs past `deadline`.
+    ///
+    /// The error is the last failure that says something about the upstream.
+    /// If a retry is cut short by `deadline`, that is the failure that led to
+    /// the retry: a fast 503 followed by a retry still running at the
+    /// deadline is [`UpstreamError::Status`] (an `UPSTREAM_ERROR` card), not
+    /// [`UpstreamError::Timeout`]. Only a first attempt that runs out of
+    /// time, or a retry that times out on its own, is a `Timeout`.
     pub async fn send(self, deadline: Instant) -> Result<UpstreamResponse, UpstreamError> {
         let request = self
             .builder
