@@ -594,13 +594,13 @@ impl Fetcher {
     }
 
     /// Whether [`mark_incomplete`](Self::mark_incomplete) was called.
-    pub(crate) fn is_incomplete(&self) -> bool {
+    pub fn is_incomplete(&self) -> bool {
         self.incomplete.load(Ordering::Relaxed)
     }
 
     /// The account of every cached fetch and recorded retrieval so far;
     /// `None` if there were none.
-    pub(crate) fn recorded(&self) -> Option<Retrieval> {
+    pub fn recorded(&self) -> Option<Retrieval> {
         *self
             .retrieval
             .lock()

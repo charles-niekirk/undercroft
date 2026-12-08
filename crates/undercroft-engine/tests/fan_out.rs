@@ -1389,7 +1389,7 @@ async fn a_fetcher_outside_the_fan_out_shares_the_engines_cache() {
     let engine = engine([]);
     let calls = Arc::new(AtomicUsize::new(0));
     let deadline = Instant::now() + Duration::from_secs(5);
-    for _ in 0..2 {
+    for expected in [Freshness::Live, Freshness::Cached] {
         let fx = engine.fetcher(SourceId::Epc, Duration::from_secs(60), deadline);
         let counted = Arc::clone(&calls);
         let value: u32 = fx
@@ -1400,6 +1400,35 @@ async fn a_fetcher_outside_the_fan_out_shares_the_engines_cache() {
             .await
             .unwrap();
         assert_eq!(value, 7);
+        let recorded = fx.recorded().expect("the caller can read the retrieval");
+        assert_eq!(recorded.freshness, expected);
     }
     assert_eq!(calls.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_fetcher_outside_the_fan_out_keeps_the_grace_and_starts_nothing_late() {
+    let engine = engine([]);
+    let deadline = Instant::now() + Duration::from_secs(1);
+    let fx = engine.fetcher(SourceId::Epc, Duration::from_secs(60), deadline);
+    assert_eq!(fx.deadline(), deadline - DEFAULT_GRACE);
+
+    // Past its deadline, a read neither waits nor starts an upstream fetch.
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let calls = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&calls);
+    let late: Result<u32, _> = fx
+        .cached("picker/late", move |_| async move {
+            counted.fetch_add(1, Ordering::SeqCst);
+            Ok(Fetched::new(7))
+        })
+        .await;
+    assert_eq!(
+        late.unwrap_err().unavailable_reason(),
+        UnavailableReason::Timeout
+    );
+    tokio::time::sleep(Duration::from_secs(60)).await;
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+    assert!(fx.recorded().is_none());
+    assert!(!fx.is_incomplete());
 }

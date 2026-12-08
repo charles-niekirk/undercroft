@@ -320,17 +320,36 @@ impl Engine {
     }
 
     /// A [`Fetcher`] for `source`'s data outside a report's fan-out, such as
-    /// the address picker reading the EPC register. It reads through the
-    /// engine's cache, so it shares entries and in-flight fetches with the
-    /// sources, keeps entries for `ttl` (within the cache's ceiling for
-    /// `source`), and stops waiting at `deadline`.
+    /// the address picker reading the EPC register.
+    ///
+    /// - It reads through the engine's cache, so it shares entries and
+    ///   in-flight fetches with the sources, and keeps entries for `ttl`
+    ///   (within the cache's ceiling for `source`).
+    /// - As in the fan-out, it stops waiting on upstream work the engine's
+    ///   [grace](EngineBuilder::grace) before `deadline`
+    ///   ([`Fetcher::deadline`]), to leave time to answer.
+    /// - A fetch it starts runs as a cache flight that can outlive that
+    ///   deadline, by at most the engine's
+    ///   [flight timeout](EngineBuilder::flight_timeout), and caches its
+    ///   result. Once the deadline has passed it starts no more flights: a
+    ///   read then gets what the cache holds, or `TIMEOUT`.
+    /// - What it read is for the caller to use: nothing stamps it on cards.
+    ///   [`Fetcher::recorded`] says how fresh the reads made through
+    ///   [`cached`](Fetcher::cached) were, and
+    ///   [`Fetcher::is_incomplete`] whether the caller marked its data
+    ///   incomplete; or read each retrieval with
+    ///   [`cached_with_retrieval`](Fetcher::cached_with_retrieval).
     pub fn fetcher(&self, source: SourceId, ttl: Duration, deadline: Instant) -> Fetcher {
+        let now = Instant::now();
+        let fetch_by = deadline
+            .checked_sub(self.inner.grace)
+            .map_or(now, |by| by.max(now));
         Fetcher::new(
             source,
             self.inner.cache.clone(),
             ttl,
             self.inner.flight_timeout,
-            deadline,
+            fetch_by,
         )
     }
 
