@@ -18,6 +18,7 @@ use serde_json::{Value, json};
 use time::macros::datetime;
 use undercroft_api::Reports;
 use undercroft_cache::{Cache, Clock};
+use undercroft_engine::DEFAULT_DEADLINE;
 use undercroft_geo::{convert::from_geojson, measure::contains_point};
 use undercroft_sources::{Overrides, SourcesConfig};
 use undercroft_upstream::{FixtureMode, RateLimit, UpstreamConfig, Url};
@@ -320,8 +321,12 @@ async fn tewkesbury_gl20_live_floods_are_kept_for_15_minutes() {
 
 // --- 5. the police failing ------------------------------------------------------------
 
-/// The report deadline `serve` uses.
-const DEADLINE: Duration = Duration::from_secs(6);
+/// What the report may take past the engine's deadline. The deadline is
+/// set when the request arrives and bounds geocoding and every source
+/// (cancelled sources included); after it the handler only assembles and
+/// serialises the report, which takes milliseconds. The rest is room for a
+/// loaded CI runner.
+const AFTER_DEADLINE: Duration = Duration::from_millis(250);
 
 /// The newest month the Bath fixtures have, and an older one.
 const LATEST: &str = "2026-09";
@@ -373,13 +378,13 @@ async fn police_fail(server: &MockServer, month: Option<&str>, response: Respons
         .await;
 }
 
-/// Asks for Bath, and checks the report came within the deadline with every
+/// Asks for Bath, and checks the report came by the deadline with every
 /// card but crime rated as recorded. Returns the crime card.
 async fn bath_crime(reports: &Reports) -> Value {
     let started = Instant::now();
     let report = report(reports, "BA1 1LN").await;
     let took = started.elapsed();
-    assert!(took < DEADLINE + Duration::from_millis(500), "{took:?}");
+    assert!(took < DEFAULT_DEADLINE + AFTER_DEADLINE, "{took:?}");
 
     let replayed = self::report(&self::reports("constraint-dense"), "BA1 1LN").await;
     for card in report["cards"].as_array().unwrap() {
