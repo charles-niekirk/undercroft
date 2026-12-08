@@ -235,14 +235,15 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
     property will flood" caveat.
   - 30-day TTL. Tolerate schema drift: unknown fields are ignored, and a missing key
     field becomes `UPSTREAM_ERROR`, not a panic.
-- [ ] **2.5 Crime** ∥ — `feat/2.5-crime`
+- [x] **2.5 Crime** ∥ — `feat/2.5-crime`
   - Depends on: 2.1, 1.6, 1.4
   - Model: **Sonnet 5.5** (monthly fan-out on existing rate limit and cache)
   - data.police.uk, covering England, Wales and NI (Scotland is `OUT_OF_JURISDICTION`):
     - `crimes-street-dates` (24 h TTL) gives the latest month.
     - Then up to 12 monthly `crimes-street/all-crime` calls.
   - Cached per (250 m grid cell, month) for 30 days, with a global token bucket of
-    10 requests/s (the limit is 15/s, burst 30).
+    3 requests/s and no burst (documented as 15/s, burst 30, but 429s from about
+    5/s in practice; see SOURCES.md).
   - The card shows the 12-month total, counts by category, a month-by-month trend,
     and the share of outcomes that were "no further action".
   - Severity is `INFO` until the LSOA baselines in 4.3 exist. `data_as_of` is the

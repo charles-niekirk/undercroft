@@ -38,6 +38,7 @@ pub fn register(
     let builder = builder.source(crate::flood_risk::FloodRisk::new(&config.upstream)?);
 
     // 2.5 crime
+    let builder = builder.source(crate::crime::PoliceUk::new(&config.upstream)?);
 
     Ok(builder)
 }

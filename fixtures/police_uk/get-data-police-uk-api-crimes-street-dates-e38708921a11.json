@@ -1,0 +1,74 @@
+{
+ "key": "GET https://data.police.uk/api/crimes-street-dates",
+ "recorded_at": "2026-12-08T10:13:04.860855Z",
+ "request": {
+  "method": "GET",
+  "url": "https://data.police.uk/api/crimes-street-dates"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json"
+  },
+  "body": {
+   "json": [
+    {
+     "date": "2026-09",
+     "stop-and-search": []
+    },
+    {
+     "date": "2026-08",
+     "stop-and-search": []
+    },
+    {
+     "date": "2026-07",
+     "stop-and-search": []
+    },
+    {
+     "date": "2026-06",
+     "stop-and-search": []
+    },
+    {
+     "date": "2026-05",
+     "stop-and-search": []
+    },
+    {
+     "date": "2026-04",
+     "stop-and-search": []
+    },
+    {
+     "date": "2026-03",
+     "stop-and-search": []
+    },
+    {
+     "date": "2026-02",
+     "stop-and-search": []
+    },
+    {
+     "date": "2026-01",
+     "stop-and-search": []
+    },
+    {
+     "date": "2025-12",
+     "stop-and-search": []
+    },
+    {
+     "date": "2025-11",
+     "stop-and-search": []
+    },
+    {
+     "date": "2025-10",
+     "stop-and-search": []
+    },
+    {
+     "date": "2025-09",
+     "stop-and-search": []
+    },
+    {
+     "date": "2025-08",
+     "stop-and-search": []
+    }
+   ]
+  }
+ }
+}

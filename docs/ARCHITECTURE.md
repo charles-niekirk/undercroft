@@ -154,8 +154,8 @@ Wales, Scotland and NI.
 - A circuit breaker per source (closed → open → half-open) stops the service from
   pounding a failing upstream. While it is open, the source serves stale cache if it
   has any, and otherwise returns `UNAVAILABLE` / `UPSTREAM_ERROR` straight away.
-- Token buckets per source stay below published limits, e.g. police at 10/s against a
-  limit of 15/s, and Ofcom at 100/min.
+- Token buckets per source stay below published limits, e.g. police at 3/s (its documented
+  limit is 15/s, but it answers 429 from about 5/s in practice), and Ofcom at 100/min.
 - Request coalescing means concurrent reports for the same postcode share one upstream
   fetch.
 

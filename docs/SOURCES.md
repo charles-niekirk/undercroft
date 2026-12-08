@@ -18,7 +18,7 @@ under "Upstream notes" in the PR body.
 | EA flood-monitoring | Live warnings and alerts | None | England | None published | 15 min (floods), 7 d (areas) | 2.3 |
 | EA Flood Map for Planning (OGC API) | Flood Zones 2/3 | None | England | None published | 30 d | 2.4 |
 | EA NaFRA2 RoFRS / RoFSW (OGC API) | Long-term flood risk | None | England | None published | 30 d | 2.4 |
-| data.police.uk API | Street-level crime | None | E, W, NI (not Scotland) | 15 req/s, burst 30 | 30 d per month | 2.5 |
+| data.police.uk API | Street-level crime | None | E, W, NI (not Scotland) | Documented 15 req/s, burst 30; **in practice about 5 req/s** | 24 h (month list), 30 d (per cell and month) | 2.5 |
 | OS Open UPRN (bulk) | UPRN → coordinates | None | GB | n/a | Every 6 weeks | 3.1 |
 | ONSUD (bulk) | UPRN → postcode, LSOA | None | GB | n/a | Every 6 weeks | 3.1 |
 | EPC API | Address list, energy and fabric | Bearer token (GOV.UK One Login) | E & W | 6,000 / 5 min | 30 d | 3.2 |
@@ -319,8 +319,50 @@ Data Services Platform, under
 - **History:** 36 months; currently **2023-10 to 2026-09**, about a 2–3 month lag.
   Leaving out `date` returns only the **latest** month, so 12 months means 12 calls.
 - **Polygon queries:** `poly=` via POST is possible, but returns 503 if the area holds
-  more than 10,000 crimes, and GET URLs fail beyond 4,094 characters.
-- **Rate limit:** 15 req/s with a burst of 30, enforced with HTTP 429. We use 10/s.
+  more than 10,000 crimes, and GET URLs fail beyond 4,094 characters. The 503 is an
+  empty body (`content-length: 0`), the same as for an outage, so the two cannot be told
+  apart.
+- **Response shape (checked December 2026):**
+  - `crimes-street-dates` is a list of `{"date": "2026-09", "stop-and-search": [forces…]}`,
+    newest first. The forces are about stop and search, not crimes, so they are ignored.
+  - `all-crime` is a list of crimes with `category` (slug, e.g. `violent-crime`),
+    `month`, `location` (latitude and longitude as **strings**), `outcome_status`
+    (`null` or `{"category", "date"}`) and `id`. The list is **sorted by category**, so
+    a prefix of it is not a sample.
+  - A date the API does not have (`2026-13`, `2020-01`, a future month) is **404**; a
+    malformed query is **400**. Neither has a JSON body worth reading.
+  - Anti-social behaviour never has an outcome (`outcome_status: null`). Outcome
+    categories seen: `Under investigation`, `Awaiting court outcome`, `Investigation
+    complete; no suspect identified`, `Unable to prosecute suspect`, `Local resolution`,
+    `Further investigation is not in the public interest`, `Action to be taken by
+    another organisation`, `Offender given a caution`, `Suspect charged as part of
+    another case`, and two that are **not outcomes at all**: `Status update
+    unavailable` and `Court result unavailable` (107 of 240 trimmed Belfast crimes, where
+    PSNI sends no updates, and 20 and 15 of 480 Bath ones). There is
+    no category called "no further action"; Undercroft counts the five "no suspect /
+    unable to prosecute / not in the public interest" outcomes as NFA, and divides by
+    cases with a known result: not those still in progress (`Under investigation`,
+    `Awaiting court outcome`) and not the unknown ones (those two, or any outcome
+    reading "… unavailable"). The unknown count is on the card (`outcomes.unknown`) so
+    a share of known results is never read as a share of all.
+- **Size and speed:** a town cell is 500–1,500 crimes a month (Bath 576, Belfast 1,528) and
+  answers in 0.2–0.8 s. Central London answers in **4–7 s** with 4,000+ crimes a month.
+  No point query near 10,000 crimes has been seen, so only the polygon limit is confirmed.
+- **Rate limit, measured:** the documented 15 req/s (burst 30) is not what a single client
+  gets. From one address in December 2026, steady spacing of 4 requests a second was clean
+  for 12 requests, but 5 a second, a burst of 5 or more, or 3 at a time repeated every
+  0.3 s, drew **429** with `Retry-After: 30` and a JSON body
+  `{"error": "too_many_requests", "retry_after": 30}`. A bucket of 4 a second with no
+  burst drew one 429 in 13; 3 a second with no burst was clean in three runs, so
+  Undercroft uses **3 requests a second, burst 1**, shared by every report. A cold
+  report is 13 requests, so about 4 s of pacing, and two cold reports at once want more
+  tokens than one report's deadline allows, so a report shows the months it counted
+  (named, and never as a 12-month figure) instead of failing. After a 429, every report
+  stays away until its `Retry-After` (30 s).
+- **Month data is cached per 250 m grid cell**, with the API asked at the cell's centre.
+  The 1-mile circle is therefore centred up to about 180 m from the property.
+- **Attribution:** none is stated beyond the OGL; Undercroft shows "Contains public sector
+  information from data.police.uk licensed under the Open Government Licence v3.0."
 - **Coverage:** England, Wales and Northern Ireland (PSNI). **Police Scotland is
   absent**; an Edinburgh query returns `[]`. Treat Scotland as `OUT_OF_JURISDICTION`,
   never as zero crime.

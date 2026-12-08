@@ -1,0 +1,420 @@
+{
+ "key": "GET https://data.police.uk/api/crimes-street/all-crime?date=2026-01&lat=54.597375&lng=-5.930045",
+ "recorded_at": "2026-12-08T10:13:06.07516Z",
+ "request": {
+  "method": "GET",
+  "url": "https://data.police.uk/api/crimes-street/all-crime?date=2026-01&lat=54.597375&lng=-5.930045"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json"
+  },
+  "body": {
+   "json": [
+    {
+     "category": "anti-social-behaviour",
+     "context": "",
+     "id": 133448822,
+     "location": {
+      "latitude": "54.598233",
+      "longitude": "-5.925910",
+      "street": {
+       "id": 2339412,
+       "name": "On or near Victoria Square"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-01",
+     "outcome_status": null,
+     "persistent_id": ""
+    },
+    {
+     "category": "anti-social-behaviour",
+     "context": "",
+     "id": 133449318,
+     "location": {
+      "latitude": "54.601597",
+      "longitude": "-5.930320",
+      "street": {
+       "id": 2328525,
+       "name": "On or near North Street"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-01",
+     "outcome_status": null,
+     "persistent_id": ""
+    },
+    {
+     "category": "anti-social-behaviour",
+     "context": "",
+     "id": 133450213,
+     "location": {
+      "latitude": "54.607549",
+      "longitude": "-5.926350",
+      "street": {
+       "id": 2326611,
+       "name": "On or near Molyneaux Street"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-01",
+     "outcome_status": null,
+     "persistent_id": ""
+    },
+    {
+     "category": "anti-social-behaviour",
+     "context": "",
+     "id": 133448636,
+     "location": {
+      "latitude": "54.591645",
+      "longitude": "-5.932635",
+      "street": {
+       "id": 2339255,
+       "name": "On or near Ventry Street"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-01",
+     "outcome_status": null,
+     "persistent_id": ""
+    },
+    {
+     "category": "anti-social-behaviour",
+     "context": "",
+     "id": 133450686,
+     "location": {
+      "latitude": "54.598350",
+      "longitude": "-5.936427",
+      "street": {
+       "id": 2307167,
+       "name": "On or near College Place North"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-01",
+     "outcome_status": null,
+     "persistent_id": ""
+    },
+    {
+     "category": "anti-social-behaviour",
+     "context": "",
+     "id": 133440817,
+     "location": {
+      "latitude": "54.586208",
+      "longitude": "-5.925779",
+      "street": {
+       "id": 2311069,
+       "name": "On or near Dudley Street"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-01",
+     "outcome_status": null,
+     "persistent_id": ""
+    },
+    {
+     "category": "burglary",
+     "context": "",
+     "id": 133444792,
+     "location": {
+      "latitude": "54.597383",
+      "longitude": "-5.927733",
+      "street": {
+       "id": 2305716,
+       "name": "On or near Chichester Street"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-01",
+     "outcome_status": {
+      "category": "Status update unavailable",
+      "date": "2026-05"
+     },
+     "persistent_id": "a99ca61806dbcfe1f100e7b5af51776ca63c713cff6b7c3bc212f9800fbebc4b"
+    },
+    {
+     "category": "criminal-damage-arson",
+     "context": "",
+     "id": 133441396,
+     "location": {
+      "latitude": "54.598389",
+      "longitude": "-5.923999",
+      "street": {
+       "id": 2339411,
+       "name": "On or near Victoria Square"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-01",
+     "outcome_status": {
+      "category": "Status update unavailable",
+      "date": "2026-05"
+     },
+     "persistent_id": "aaa8969b6dc8a481fa8639a957469d3d2610c12d68ace82045ea11b26f7fa6bf"
+    },
+    {
+     "category": "drugs",
+     "context": "",
+     "id": 133445745,
+     "location": {
+      "latitude": "54.601179",
+      "longitude": "-5.926410",
+      "street": {
+       "id": 2318204,
+       "name": "On or near Hill Street"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-01",
+     "outcome_status": {
+      "category": "Status update unavailable",
+      "date": "2026-05"
+     },
+     "persistent_id": "ecff5185ff6c8fc9976ad590b5142cc21ce062f647e78d51b8ffc878bbc0097f"
+    },
+    {
+     "category": "drugs",
+     "context": "",
+     "id": 133441824,
+     "location": {
+      "latitude": "54.584598",
+      "longitude": "-5.925134",
+      "street": {
+       "id": 2333234,
+       "name": "On or near Rugby Avenue"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-01",
+     "outcome_status": {
+      "category": "Status update unavailable",
+      "date": "2026-05"
+     },
+     "persistent_id": "07f5b223352972219b41fc3048eef587912489766a00b3e5867b8b234c9cdfab"
+    },
+    {
+     "category": "other-theft",
+     "context": "",
+     "id": 133447377,
+     "location": {
+      "latitude": "54.585151",
+      "longitude": "-5.925399",
+      "street": {
+       "id": 2338942,
+       "name": "On or near University Avenue"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-01",
+     "outcome_status": {
+      "category": "Status update unavailable",
+      "date": "2026-05"
+     },
+     "persistent_id": "f8082473727b0a1b2be3808f5e8b543fc48cb6369edb6a72e4988249324603a4"
+    },
+    {
+     "category": "possession-of-weapons",
+     "context": "",
+     "id": 133447474,
+     "location": {
+      "latitude": "54.598753",
+      "longitude": "-5.948539",
+      "street": {
+       "id": 2292396,
+       "name": "On or near "
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-01",
+     "outcome_status": {
+      "category": "Status update unavailable",
+      "date": "2026-05"
+     },
+     "persistent_id": "08579f971b949b1fe3dae143d191f261e8f1615aa4cd4968173d0c4dd1765d8a"
+    },
+    {
+     "category": "shoplifting",
+     "context": "",
+     "id": 133444310,
+     "location": {
+      "latitude": "54.597155",
+      "longitude": "-5.933300",
+      "street": {
+       "id": 2339921,
+       "name": "On or near Wellington Place"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-01",
+     "outcome_status": {
+      "category": "Status update unavailable",
+      "date": "2026-05"
+     },
+     "persistent_id": "3628e746a2f08c75ae08f225148d6417abab49faf15aa70f6de5fc5376723694"
+    },
+    {
+     "category": "shoplifting",
+     "context": "",
+     "id": 133441105,
+     "location": {
+      "latitude": "54.598579",
+      "longitude": "-5.929328",
+      "street": {
+       "id": 2304760,
+       "name": "On or near Castle Lane"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-01",
+     "outcome_status": {
+      "category": "Status update unavailable",
+      "date": "2026-05"
+     },
+     "persistent_id": "0a64c79c66306a526bb4facc607dc7d285b74b7259f351dccb1b4a72379a79ae"
+    },
+    {
+     "category": "shoplifting",
+     "context": "",
+     "id": 133444506,
+     "location": {
+      "latitude": "54.598181",
+      "longitude": "-5.930261",
+      "street": {
+       "id": 2309944,
+       "name": "On or near Donegall Place"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-01",
+     "outcome_status": {
+      "category": "Status update unavailable",
+      "date": "2026-05"
+     },
+     "persistent_id": "0919a85f4d130d691066b4253d23452737deb231392d08247603014d559d22f8"
+    },
+    {
+     "category": "violent-crime",
+     "context": "",
+     "id": 133447261,
+     "location": {
+      "latitude": "54.599877",
+      "longitude": "-5.954425",
+      "street": {
+       "id": 2306617,
+       "name": "On or near Clonard Rise"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-01",
+     "outcome_status": {
+      "category": "Status update unavailable",
+      "date": "2026-05"
+     },
+     "persistent_id": "4e1993edf3796531568095a65ef4ea476afb8aa22f8ff73f105cacdd6490ec59"
+    },
+    {
+     "category": "violent-crime",
+     "context": "",
+     "id": 133446190,
+     "location": {
+      "latitude": "54.602591",
+      "longitude": "-5.931724",
+      "street": {
+       "id": 2294958,
+       "name": "On or near "
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-01",
+     "outcome_status": {
+      "category": "Status update unavailable",
+      "date": "2026-05"
+     },
+     "persistent_id": "0e580eaf297ca934f34d590b89865d4ffb13fc1d6d8628f9b7bf25ebc96f4fb8"
+    },
+    {
+     "category": "violent-crime",
+     "context": "",
+     "id": 133445194,
+     "location": {
+      "latitude": "54.606142",
+      "longitude": "-5.942379",
+      "street": {
+       "id": 2318522,
+       "name": "On or near Hopewell Crescent"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-01",
+     "outcome_status": {
+      "category": "Status update unavailable",
+      "date": "2026-05"
+     },
+     "persistent_id": "b3a4696193e24ffee75d11cef1e4593ddd666f5a89b214c99547417a9c2f978c"
+    },
+    {
+     "category": "violent-crime",
+     "context": "",
+     "id": 133445349,
+     "location": {
+      "latitude": "54.587985",
+      "longitude": "-5.933006",
+      "street": {
+       "id": 2301838,
+       "name": "On or near Botanic Avenue"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-01",
+     "outcome_status": {
+      "category": "Status update unavailable",
+      "date": "2026-05"
+     },
+     "persistent_id": "8bf0e80d273cd81139e750ceaf2ef13d0d997d03ecc8270abab1f427b0b4c9d3"
+    },
+    {
+     "category": "violent-crime",
+     "context": "",
+     "id": 133445248,
+     "location": {
+      "latitude": "54.602102",
+      "longitude": "-5.925203",
+      "street": {
+       "id": 2339423,
+       "name": "On or near Victoria Street"
+      }
+     },
+     "location_subtype": "",
+     "location_type": "Force",
+     "month": "2026-01",
+     "outcome_status": {
+      "category": "Status update unavailable",
+      "date": "2026-05"
+     },
+     "persistent_id": "a13de3e0ada2b495bbb36ccf6554fede9ad288784bc030305ebe34d42af1a36b"
+    }
+   ]
+  }
+ }
+}
