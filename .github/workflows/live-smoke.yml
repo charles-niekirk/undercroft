@@ -2,8 +2,10 @@ name: Live smoke
 
 # Nightly: three postcodes through the real pipeline against the live
 # upstreams, checking only that every response still decodes (see
-# xtask/src/smoke.rs). A slow or failing upstream passes; drift fails, and
-# opens or updates one issue labelled `live-smoke`. Never runs on PRs.
+# xtask/src/smoke.rs). A slow or failing upstream passes; drift fails the
+# smoke step, and opens or updates one issue labelled `live-smoke`. Any other
+# failed step (checkout, toolchain, build) fails the run like CI, with no
+# issue. Never runs on PRs.
 
 on:
   schedule:
@@ -48,7 +50,8 @@ jobs:
           exit "$status"
 
       - name: Open or update the live-smoke issue
-        if: failure()
+        # Only for the smoke step itself, not for a broken checkout or build.
+        if: failure() && steps.smoke.outcome == 'failure'
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -56,7 +59,7 @@ jobs:
           {
             echo "The nightly live smoke check failed: [run $GITHUB_RUN_ID]($RUN_URL)."
             echo
-            if [ -s smoke.md ]; then cat smoke.md; else echo "It failed before checking the upstreams; see the run log."; fi
+            if [ -s smoke.md ]; then cat smoke.md; else echo "The smoke check stopped before printing a summary; see the run log."; fi
           } > body.md
           gh label create live-smoke --color B60205 \
             --description "The nightly live smoke check found upstream drift" --force
