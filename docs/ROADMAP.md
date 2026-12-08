@@ -248,7 +248,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
     and the share of outcomes that were "no further action".
   - Severity is `INFO` until the LSOA baselines in 4.3 exist. `data_as_of` is the
     latest month.
-- [ ] **2.6 Report endpoint** — `feat/2.6-report-endpoint`
+- [x] **2.6 Report endpoint** — `feat/2.6-report-endpoint`
   - Depends on: 1.5, 2.1, 2.2, 2.3, 2.4, 2.5
   - Model: **Opus 5.5** (integrates every source and the cache)
   - `GET /v1/report?postcode=` wires geocoding into the engine and the registered
