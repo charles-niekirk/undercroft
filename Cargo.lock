@@ -3138,7 +3138,9 @@ dependencies = [
  "undercroft-api",
  "undercroft-cache",
  "undercroft-engine",
+ "undercroft-ingest",
  "undercroft-sources",
+ "undercroft-upstream",
 ]
 
 [[package]]

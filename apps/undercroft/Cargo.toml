@@ -17,7 +17,9 @@ tracing.workspace = true
 undercroft-api = { path = "../../crates/undercroft-api" }
 undercroft-cache = { path = "../../crates/undercroft-cache" }
 undercroft-engine = { path = "../../crates/undercroft-engine" }
+undercroft-ingest = { path = "../../crates/undercroft-ingest" }
 undercroft-sources = { path = "../../crates/undercroft-sources" }
+undercroft-upstream = { path = "../../crates/undercroft-upstream" }
 
 [lints]
 workspace = true
