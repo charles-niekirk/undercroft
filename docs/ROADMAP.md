@@ -348,7 +348,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
   - Keys on `certificateNumber`; `LMK_KEY` is retired.
   - Records `uprn_source` and treats address-matched UPRNs as lower confidence.
   - Wiremock tests built from documented payloads.
-- [ ] **3.3 Address picker and UPRN precision** — `feat/3.3-address-resolution`
+- [x] **3.3 Address picker and UPRN precision** — `feat/3.3-address-resolution`
   - Depends on: 3.1, 3.2
   - Model: **Opus 5.5** (merges sources and handles precision fallback)
   - `GET /v1/postcodes/{pc}/addresses` merges:
