@@ -108,6 +108,7 @@ The JSON contract follows the handoff's `PropertyReport`, with these additions:
 | `provenance.data_as_of` | The data's own date (crime month, dataset release), as distinct from `retrieved_at`. |
 | `provenance.licence`, `provenance.source_url` | Every card can be checked and cited. |
 | `match_type: AREA_STATISTIC` | For LSOA-level statistics such as IMD and crime baselines. |
+| `match_type: ADDRESS_MATCH` | A record matched on its address (house number or name, and flat), as Price Paid Data is: weaker than a UPRN match, so used only when unambiguous. |
 | Top-level `attributions[]` | Required attribution strings (OGL, Ofcom, OS, Royal Mail), de-duplicated across cards. |
 | `Category`: `GROUND`, `ENVIRONMENT`, `PRICE_HISTORY` | Coal mining, radon, landfill and noise, plus price history. |
 

@@ -29,6 +29,11 @@ pub enum MatchType {
     UprnMatch,
     /// A statistic for the small area (LSOA) the property lies in.
     AreaStatistic,
+    /// The record's address (its house number or name, and its flat) matches
+    /// the property's address. Weaker than a UPRN match: two sources can
+    /// write one address differently, so a source should match only when the
+    /// match is unambiguous, and say what it matched against.
+    AddressMatch,
 }
 
 /// The upstream a card comes from, and the terms its data is used under.
