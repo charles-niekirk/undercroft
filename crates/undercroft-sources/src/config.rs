@@ -1,6 +1,6 @@
 //! What source constructors need from the deployment.
 
-use undercroft_upstream::{InvalidFixtureMode, UpstreamConfig, Url};
+use undercroft_upstream::{InvalidFixtureMode, RateLimit, UpstreamConfig, Url};
 
 /// Environment variable naming a self-hosted postcodes.io.
 pub const POSTCODES_URL_ENV: &str = "UNDERCROFT_POSTCODES_URL";
@@ -14,6 +14,28 @@ pub struct SourcesConfig {
     /// Base URL of a self-hosted postcodes.io. `None` uses
     /// `https://api.postcodes.io`.
     pub postcodes_url: Option<Url>,
+    /// Where each source's upstream is, in place of the real one. Not read
+    /// from the environment: for tests that run every registered source
+    /// against a mock server.
+    pub overrides: Overrides,
+}
+
+/// Replacements for the sources' upstreams, so that
+/// [`register`](crate::register) can be tested end to end against a mock
+/// server. Every field defaults to the real upstream.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Overrides {
+    /// planning.data.gov.uk.
+    pub planning_url: Option<Url>,
+    /// The EA real-time flood monitoring API.
+    pub flood_live_url: Option<Url>,
+    /// The EA geoservices (flood risk) API.
+    pub flood_risk_url: Option<Url>,
+    /// data.police.uk.
+    pub police_url: Option<Url>,
+    /// The pace of requests to `police_url`, in place of
+    /// [`DEFAULT_RATE_LIMIT`](crate::crime::DEFAULT_RATE_LIMIT).
+    pub police_rate_limit: Option<RateLimit>,
 }
 
 /// A setting could not be read.
@@ -32,6 +54,7 @@ impl SourcesConfig {
         Ok(Self {
             upstream: UpstreamConfig::from_env()?,
             postcodes_url: postcodes_url(std::env::var(POSTCODES_URL_ENV).ok().as_deref())?,
+            overrides: Overrides::default(),
         })
     }
 }

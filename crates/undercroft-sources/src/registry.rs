@@ -28,17 +28,36 @@ pub fn register(
 ) -> Result<EngineBuilder, SourcesError> {
     tracing::debug!(fixtures = ?config.upstream.fixtures, "registering sources");
 
+    let urls = &config.overrides;
+
     // 2.2 planning constraints
-    let builder = builder.source(crate::planning::PlanningData::new(&config.upstream)?);
+    let builder = builder.source(match &urls.planning_url {
+        Some(url) => crate::planning::PlanningData::with_base_url(&config.upstream, url.as_str())?,
+        None => crate::planning::PlanningData::new(&config.upstream)?,
+    });
 
     // 2.3 live flood warnings
-    let builder = builder.source(crate::flood_live::FloodLive::new(config)?);
+    let builder = builder.source(match &urls.flood_live_url {
+        Some(url) => crate::flood_live::FloodLive::with_base_url(config, url)?,
+        None => crate::flood_live::FloodLive::new(config)?,
+    });
 
     // 2.4 flood risk
-    let builder = builder.source(crate::flood_risk::FloodRisk::new(&config.upstream)?);
+    let builder = builder.source(match &urls.flood_risk_url {
+        Some(url) => crate::flood_risk::FloodRisk::with_base_url(&config.upstream, url)?,
+        None => crate::flood_risk::FloodRisk::new(&config.upstream)?,
+    });
 
     // 2.5 crime
-    let builder = builder.source(crate::crime::PoliceUk::new(&config.upstream)?);
+    let builder = builder.source(match &urls.police_url {
+        Some(url) => crate::crime::PoliceUk::with_base_url_and_rate_limit(
+            &config.upstream,
+            url,
+            urls.police_rate_limit
+                .unwrap_or(crate::crime::DEFAULT_RATE_LIMIT),
+        )?,
+        None => crate::crime::PoliceUk::new(&config.upstream)?,
+    });
 
     Ok(builder)
 }
