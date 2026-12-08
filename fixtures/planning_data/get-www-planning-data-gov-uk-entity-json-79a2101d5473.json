@@ -1,0 +1,47 @@
+{
+  "key": "GET https://www.planning.data.gov.uk/entity.json?dataset=brownfield-land&field=dataset&field=documentation-url&field=end_date&field=entity&field=entry_date&field=geometry&field=listed-building-grade&field=name&field=point&field=reference&field=site-address&field=start_date&geometry=POLYGON%28%28-1.2577+51.754259%2C-1.25841+51.754215%2C-1.259093+51.754087%2C-1.259722+51.753878%2C-1.260273+51.753597%2C-1.260726+51.753255%2C-1.261062+51.752864%2C-1.261269+51.752441%2C-1.261339+51.752%2C-1.261269+51.751559%2C-1.261062+51.751136%2C-1.260726+51.750745%2C-1.260273+51.750403%2C-1.259722+51.750122%2C-1.259093+51.749913%2C-1.25841+51.749785%2C-1.2577+51.749741%2C-1.25699+51.749785%2C-1.256307+51.749913%2C-1.255678+51.750122%2C-1.255127+51.750403%2C-1.254674+51.750745%2C-1.254338+51.751136%2C-1.254131+51.751559%2C-1.254061+51.752%2C-1.254131+51.752441%2C-1.254338+51.752864%2C-1.254674+51.753255%2C-1.255127+51.753597%2C-1.255678+51.753878%2C-1.256307+51.754087%2C-1.25699+51.754215%2C-1.2577+51.754259%29%29&geometry_relation=intersects&limit=500",
+  "recorded_at": "2026-12-07T21:20:37.74158Z",
+  "request": {
+    "method": "GET",
+    "url": "https://www.planning.data.gov.uk/entity.json?dataset=brownfield-land&field=dataset&field=documentation-url&field=end_date&field=entity&field=entry_date&field=geometry&field=listed-building-grade&field=name&field=point&field=reference&field=site-address&field=start_date&geometry=POLYGON%28%28-1.2577+51.754259%2C-1.25841+51.754215%2C-1.259093+51.754087%2C-1.259722+51.753878%2C-1.260273+51.753597%2C-1.260726+51.753255%2C-1.261062+51.752864%2C-1.261269+51.752441%2C-1.261339+51.752%2C-1.261269+51.751559%2C-1.261062+51.751136%2C-1.260726+51.750745%2C-1.260273+51.750403%2C-1.259722+51.750122%2C-1.259093+51.749913%2C-1.25841+51.749785%2C-1.2577+51.749741%2C-1.25699+51.749785%2C-1.256307+51.749913%2C-1.255678+51.750122%2C-1.255127+51.750403%2C-1.254674+51.750745%2C-1.254338+51.751136%2C-1.254131+51.751559%2C-1.254061+51.752%2C-1.254131+51.752441%2C-1.254338+51.752864%2C-1.254674+51.753255%2C-1.255127+51.753597%2C-1.255678+51.753878%2C-1.256307+51.754087%2C-1.25699+51.754215%2C-1.2577+51.754259%29%29&geometry_relation=intersects&limit=500"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "json": {
+        "count": 2,
+        "count_is_capped": false,
+        "entities": [
+          {
+            "dataset": "brownfield-land",
+            "end-date": "2021-02-26",
+            "entity": 1701748,
+            "entry-date": "2021-02-26",
+            "geometry": "",
+            "name": "348",
+            "point": "POINT (-1.259511 51.750107)",
+            "reference": "348",
+            "site-address": "16-17 St Ebbe's Street, Oxford, OX1 1PT, (Littlegate House)",
+            "start-date": "2017-10-27"
+          },
+          {
+            "dataset": "brownfield-land",
+            "end-date": "",
+            "entity": 1741970,
+            "entry-date": "2025-05-21",
+            "geometry": "",
+            "name": "657",
+            "point": "POINT (-1.25866 51.75241)",
+            "reference": "657",
+            "site-address": "Clarendon Centre",
+            "start-date": "2025-05-21"
+          }
+        ],
+        "links": {}
+      }
+    }
+  }
+}

@@ -97,8 +97,8 @@ The default licence is the
     unfiltered results.
   - `offset` is not allowed together with location filters, and results are capped
     at 10,000.
-  - `listed-building` (and probably `tree`) entities are **points**, so a point query
-    never matches them. Use a buffer polygon instead.
+  - `listed-building`, `brownfield-land` (and probably `tree`) entities are
+    **points**, so a point query never matches them. Use a buffer polygon instead.
 - **Response fields:** `entity`, `name`, `dataset`, `reference`,
   `organisation-entity`, `geometry` (WKT), `point` (WKT), `entry-date`, `start-date`,
   `end-date`, `documentation-url`, `quality`.
@@ -132,7 +132,52 @@ The default licence is the
 - **Coverage caveat:** England only. Datasets supplied by local planning authorities
   (conservation areas, Article 4, TPOs) are incomplete and depend on the council. An
   empty result must say "none recorded in national open data; verify with <LPA>".
-- **Rate limit:** none published; the docs ask for polite use.
+- **Verified 2026-12-07 (live calls, PR 2.2):**
+  - `listed-building` **and `brownfield-land`** entities have an empty `geometry`
+    (`""`); their location is only in `point`. Every empty field is `""`, not
+    `null`.
+  - `world-heritage-site-buffer-zone` exists (9 entities), alongside
+    `world-heritage-site`.
+  - `limit` is at most **500**; `limit=1000` is a 422. `count` is the total number
+    of matches whatever the `limit`.
+  - An unknown dataset or an unparseable `geometry` is a **422** with a pydantic
+    `detail` body, never an empty result.
+  - Without `dataset=`, a point query returns unrelated datasets too (`border`,
+    `local-resilience-forum-boundary`, `agricultural-land-classification`, …).
+  - `field=` works for dataset-specific fields too (`listed-building-grade`,
+    `site-address`), and trims the response to just those.
+  - **⚠ Date fields must be asked for with underscores.** `field=end-date`,
+    `field=start-date` and `field=entry-date` answer `""` for every entity, while
+    `field=end_date` (and so on) gives the date, still under the hyphenated key.
+    Other fields accept either spelling.
+  - Ended designations are returned: 186 of the first 500 `brownfield-land`
+    entities have an `end-date`, and one of the two brownfield sites near
+    Carfax, Oxford ended on 2021-02-26.
+  - An unfiltered query reports `"count": 10000, "count_is_capped": true`.
+    Undercroft treats a capped count, a count above what was returned, a dataset
+    it did not ask for, or an entity more than 50 m beyond the query's reach as a
+    failed request, never as "nothing here".
+  - The same designation can appear once per publisher: at one New Forest point
+    the same Article 4 directions come from both the district and the national
+    park authority, with different entity numbers.
+  - Responses can be large. One New Forest point returns 1.5 MB (four Article 4
+    boundaries of 370 KB of WKT each); a point in Epping Forest's green belt
+    returns 317 KB. Undercroft measures distances on the full geometry, then keeps
+    only an 8 KB simplified outline per entity in the cache.
+  - Entities carry `end-date`; Undercroft ignores those whose end date has passed.
+    Each card's `data_as_of` is the newest `entry-date` among its entities.
+  - Each dataset's required attribution is in `/dataset.json` (`attribution-text`):
+    Historic England (conservation areas, listed buildings, scheduled monuments,
+    World Heritage Sites, parks and gardens, Heritage at Risk), Natural England
+    (AONB, SSSI, ancient woodland), OS OpenData (green belt) and Crown copyright
+    (Article 4, TPO zones, brownfield land, listed building outlines). Historic
+    England's asks for the date the data was obtained; each card's `retrieved_at`
+    gives it.
+  - Listed building points sit on the building, so a postcode centroid can land a
+    few metres from one: BA1 1LN's centre is 3 m from the grade II 4 and 5, Terrace
+    Walk, Bath.
+- **Rate limit:** none published; the docs ask for polite use. Undercroft keeps to
+  10 requests a second (burst 30); a report makes three.
 - **Licence:** OGL. Some datasets contain OS data, so attribute OS.
 
 ## Environment Agency — real-time flood monitoring (live warnings)
@@ -202,31 +247,67 @@ The default licence is the
 
 This is **not** the same thing as live warnings. NaFRA2 (the national flood risk
 assessment) was published 28 Jan 2025, and Flood Map for Planning was rebuilt from it
-on 25 Mar 2025. All of these are OGC API Features collections. Query them with a tiny
-`bbox` around the point:
+on 25 Mar 2025. All of these are OGC API Features collections (GeoServer) on the Defra
+Data Services Platform, under
+`https://environment.data.gov.uk/geoservices/datasets/<dataset id>/ogc/features/v1/collections/<collection>/items`.
 
-- **Flood Zones 2/3:**
-  `https://environment.data.gov.uk/spatialdata/flood-map-for-planning-flood-zones/ogc/features/v1/collections/Flood_Zones_2_3_Rivers_and_Sea/items?bbox=…`
-  - Fields: `flood_zone`, `flood_source`, `origin`. Being in no polygon means Flood
-    Zone 1.
-- **Risk of flooding from rivers and sea (RoFRS):**
-  `https://environment.data.gov.uk/geoservices/datasets/96ab4342-82c1-4095-87f1-0082e8d84ef1/ogc/features/v1/collections/rofrs_4band/items`
-  - `risk_band`: High, Medium, Low or Very low.
-- **Risk of flooding from surface water (RoFSW):**
-  `https://environment.data.gov.uk/geoservices/datasets/b5aaa28d-6eb9-460e-8d6f-43caa71fbe0e/ogc/features/v1/collections/rofsw/items`
-  - Fields: `risk_band` and `confidence`.
+- **Flood Zones 2/3** (dataset `04532375-a198-476e-985e-0579a0a11b47`, collection
+  `Flood_Zones_2_3_Rivers_and_Sea`):
+  - Fields: `flood_zone` (`FZ2` or `FZ3`), `flood_source` (`river`, `sea`, `river and
+    sea`) and `origin` (e.g. `modelled`, `modelled and recorded`, `direct rainfall
+    model`). Being in no polygon means Flood Zone 1.
+  - Flood zones ignore defences. The FZ2 and FZ3 polygons do not nest: a point in
+    Flood Zone 3 need not be inside an FZ2 polygon.
+  - The old alias `https://environment.data.gov.uk/spatialdata/flood-map-for-planning-flood-zones/ogc/features/v1/…`
+    still answers, but its links point at the `geoservices/datasets/…` form above.
+- **Risk of flooding from rivers and sea (RoFRS)** (dataset
+  `96ab4342-82c1-4095-87f1-0082e8d84ef1`, collection `rofrs_4band`):
+  - `risk_band`: `High` (≥ 3.3% a year), `Medium` (1–3.3%), `Low` (0.1–1%) or
+    `Very low` (< 0.1%). `Very low` areas are real polygons (e.g. behind Hull's
+    defences). Bands account for defences.
+- **Risk of flooding from surface water (RoFSW)** (dataset
+  `b5aaa28d-6eb9-460e-8d6f-43caa71fbe0e`, collection `rofsw`):
+  - `risk_band`: only `High`, `Medium` and `Low`. Outside every polygon is what the
+    EA calls very low risk.
+  - `confidence` (and `shape_length`, `shape_area`) are null throughout (checked
+    December 2026).
+- **Querying:**
+  - `bbox=minLon,minLat,maxLon,maxLat` in CRS84; responses are GeoJSON in CRS84
+    (`Content-Crs` says so), stored in EPSG:27700.
+  - The `crs` and `bbox-crs` parameters are honoured, so we set both to
+    `http://www.opengis.net/def/crs/OGC/1.3/CRS84` explicitly and refuse
+    any other `Content-Crs`. Asking for `EPSG:4326` still returns longitude first
+    (checked December 2026), so axis order cannot be trusted from the CRS name alone.
+  - Every feature carries a GeoJSON `bbox` member (its envelope, in the response
+    CRS). We check that it covers the query point, which catches swapped axes.
+  - Paging must add up: features are deduplicated by `id`, and the distinct count
+    must equal `numberMatched`, which must not change between pages.
+  - **The `bbox` filter matches feature envelopes, not shapes.** Features are large
+    national tiles (MultiPolygons of up to hundreds of parts and ~400 KB each), so a
+    2 m box in Tewkesbury returns Flood Zone 2 and 3 polygons and High, Medium and Low
+    bands at once. Test point-in-polygon on every returned feature.
+  - Paging is `limit` and `startIndex`, with `numberMatched` and a `next` link.
+    A point box matched 0–15 features in every place tried.
+  - Property filters such as `?risk_band=High` are silently ignored, and `/queryables`
+    is not served.
+  - Point queries answer in 0.2–0.5 s with bodies up to about 1 MB.
 - **Also available:**
-  - climate-change variants and depth bands
+  - depth-band variants of both NaFRA2 layers (`rofrs_4band_0_2m_depth` …
+    `_1_2m_depth`, `rofsw_0_2m_depth` …)
+  - Flood Zones plus climate change
   - reservoir flood extents
   - National Coastal Erosion Risk Mapping (NCERM)
   - historic landfill
 - **Caveats:**
-  - The EA says this data is "not suitable for identifying whether an individual
-    property will flood". Show this on every card.
+  - The datasets' descriptions say they are "not suitable for identifying whether an
+    individual property will flood" (RoFSW: "not to be used at property level"; Flood
+    Zones: "not suitable for showing whether an individual property is at risk").
+    Show this on every card.
   - Formats and schemas changed during the NaFRA rollout, so parse defensively.
 - **Rate limit:** none published.
-- **Licence:** OGL. Address-linked layers carry OS terms; we only use the polygon
-  layers.
+- **Licence:** OGL. Each dataset's attribution statement is "© Environment Agency
+  copyright and/or database right 2025. All rights reserved." Address-linked layers
+  carry OS terms; we only use the polygon layers.
 - **Guidance:** https://www.gov.uk/guidance/updates-to-national-flood-and-coastal-erosion-risk-information
 
 ## data.police.uk

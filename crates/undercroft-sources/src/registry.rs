@@ -29,11 +29,13 @@ pub fn register(
     tracing::debug!(fixtures = ?config.upstream.fixtures, "registering sources");
 
     // 2.2 planning constraints
+    let builder = builder.source(crate::planning::PlanningData::new(&config.upstream)?);
 
     // 2.3 live flood warnings
     let builder = builder.source(crate::flood_live::FloodLive::new(config)?);
 
     // 2.4 flood risk
+    let builder = builder.source(crate::flood_risk::FloodRisk::new(&config.upstream)?);
 
     // 2.5 crime
 
