@@ -3096,6 +3096,7 @@ name = "undercroft-api"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "geo",
  "insta",
  "moka",
  "serde",
@@ -3111,6 +3112,7 @@ dependencies = [
  "undercroft-cache",
  "undercroft-core",
  "undercroft-engine",
+ "undercroft-geo",
  "undercroft-sources",
  "undercroft-upstream",
  "utoipa",

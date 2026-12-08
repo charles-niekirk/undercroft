@@ -1,0 +1,3139 @@
+---
+source: crates/undercroft-api/tests/scenarios.rs
+expression: stable(report)
+---
+{
+  "attributions": [
+    {
+      "text": "Contains OS data © Crown copyright and database right [year]. Contains Royal Mail data © Royal Mail copyright and database right [year]. Source: Office for National Statistics licensed under the Open Government Licence v3.0.",
+      "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
+    },
+    {
+      "text": "Contains public sector information from planning.data.gov.uk licensed under the Open Government Licence v3.0.",
+      "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
+    },
+    {
+      "text": "© Historic England [year]. Contains Ordnance Survey data © Crown copyright and database right [year]. The most publicly available up to date Historic England GIS Data can be obtained from https://historicengland.org.uk.",
+      "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
+    },
+    {
+      "text": "© Natural England copyright. Contains Ordnance Survey data © Crown copyright and database right [year].",
+      "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
+    },
+    {
+      "text": "Contains Ordnance Survey data © Crown copyright and database right [year].",
+      "url": "http://os.uk/opendata/licence"
+    },
+    {
+      "text": "This uses Environment Agency flood and river level data from the real-time data API (Beta)",
+      "url": "https://environment.data.gov.uk/flood-monitoring/doc/reference"
+    },
+    {
+      "text": "© Environment Agency copyright and/or database right 2025. All rights reserved.",
+      "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
+    },
+    {
+      "text": "Contains public sector information from data.police.uk licensed under the Open Government Licence v3.0.",
+      "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
+    }
+  ],
+  "cards": [
+    {
+      "category": "RENOVATION_RESTRICTIONS",
+      "caveats": [
+        "Matched at this postcode's centre, not at the property itself. A postcode can straddle a boundary, so check the property's own address."
+      ],
+      "details": {
+        "entities": [
+          {
+            "dataset": "listed-building",
+            "distance_metres": 3.0,
+            "documentation_url": "https://historicengland.org.uk/listing/the-list/list-entry/1395325",
+            "entity": 31850879,
+            "grade": "II",
+            "name": "4 AND 5, TERRACE WALK",
+            "reference": "1395325",
+            "start_date": "1972-08-11",
+            "url": "https://www.planning.data.gov.uk/entity/31850879"
+          },
+          {
+            "dataset": "listed-building",
+            "distance_metres": 10.5,
+            "documentation_url": "https://historicengland.org.uk/listing/the-list/list-entry/1395331",
+            "entity": 31850885,
+            "grade": "II",
+            "name": "6, TERRACE WALK",
+            "reference": "1395331",
+            "start_date": "1950-06-12",
+            "url": "https://www.planning.data.gov.uk/entity/31850885"
+          },
+          {
+            "dataset": "listed-building",
+            "distance_metres": 13.0,
+            "documentation_url": "https://historicengland.org.uk/listing/the-list/list-entry/1395816",
+            "entity": 31851366,
+            "grade": "II",
+            "name": "16, 17 AND 18, YORK STREET (See details for further address information)",
+            "reference": "1395816",
+            "start_date": "1972-08-11",
+            "url": "https://www.planning.data.gov.uk/entity/31851366"
+          },
+          {
+            "dataset": "listed-building",
+            "distance_metres": 20.3,
+            "documentation_url": "https://historicengland.org.uk/listing/the-list/list-entry/1395333",
+            "entity": 31850887,
+            "grade": "II",
+            "name": "7 AND 8, TERRACE WALK",
+            "reference": "1395333",
+            "start_date": "1950-06-12",
+            "url": "https://www.planning.data.gov.uk/entity/31850887"
+          },
+          {
+            "dataset": "listed-building",
+            "distance_metres": 21.4,
+            "documentation_url": "https://historicengland.org.uk/listing/the-list/list-entry/1394058",
+            "entity": 31849616,
+            "grade": "II",
+            "name": "ADVENT CHURCH (ORANGE GROVE HALL)",
+            "reference": "1394058",
+            "start_date": "1975-08-05",
+            "url": "https://www.planning.data.gov.uk/entity/31849616"
+          },
+          {
+            "dataset": "listed-building",
+            "distance_metres": 23.2,
+            "documentation_url": "https://historicengland.org.uk/listing/the-list/list-entry/1395810",
+            "entity": 31851360,
+            "grade": "II",
+            "name": "THE ALE HOUSE",
+            "reference": "1395810",
+            "start_date": "1972-08-11",
+            "url": "https://www.planning.data.gov.uk/entity/31851360"
+          },
+          {
+            "dataset": "listed-building",
+            "distance_metres": 23.9,
+            "documentation_url": "https://historicengland.org.uk/listing/the-list/list-entry/1395351",
+            "entity": 31850904,
+            "grade": "II",
+            "name": "FOUNTAIN",
+            "reference": "1395351",
+            "start_date": "1972-08-11",
+            "url": "https://www.planning.data.gov.uk/entity/31850904"
+          },
+          {
+            "dataset": "listed-building",
+            "distance_metres": 28.2,
+            "documentation_url": "https://historicengland.org.uk/listing/the-list/list-entry/1395334",
+            "entity": 31850888,
+            "grade": "II",
+            "name": "9, TERRACE WALK",
+            "reference": "1395334",
+            "start_date": "1950-06-12",
+            "url": "https://www.planning.data.gov.uk/entity/31850888"
+          },
+          {
+            "dataset": "listed-building",
+            "distance_metres": 29.0,
+            "documentation_url": "https://historicengland.org.uk/listing/the-list/list-entry/1396243",
+            "entity": 31851791,
+            "grade": "II",
+            "name": "1-7, ORANGE GROVE",
+            "reference": "1396243",
+            "start_date": "1972-08-11",
+            "url": "https://www.planning.data.gov.uk/entity/31851791"
+          }
+        ],
+        "matched": 9
+      },
+      "geometry": {
+        "geometries": [
+          {
+            "coordinates": [
+              -2.357863,
+              51.381177
+            ],
+            "type": "Point"
+          },
+          {
+            "coordinates": [
+              -2.35782,
+              51.38124
+            ],
+            "type": "Point"
+          },
+          {
+            "coordinates": [
+              -2.358035,
+              51.381104
+            ],
+            "type": "Point"
+          },
+          {
+            "coordinates": [
+              -2.357763,
+              51.381321
+            ],
+            "type": "Point"
+          },
+          {
+            "coordinates": [
+              -2.358108,
+              51.381266
+            ],
+            "type": "Point"
+          }
+        ],
+        "type": "GeometryCollection"
+      },
+      "id": "planning.listed-building",
+      "provenance": {
+        "cached": false,
+        "data_as_of": "2010-10-15",
+        "distance_metres": 3.0,
+        "licence": "OGL-UK-3.0",
+        "match_type": "PROXIMITY_METRES",
+        "retrieved_at": "[timestamp]",
+        "source_dataset": "listed-building",
+        "source_id": "PLANNING_DATA",
+        "source_url": "https://www.planning.data.gov.uk/dataset/listed-building",
+        "stale": false
+      },
+      "severity": "RED",
+      "summary": "A listed building is recorded 3 m from this postcode's centre: 4 AND 5, TERRACE WALK (grade II). A property at this postcode may itself be listed: check its address against the listing. Listed building consent is needed for any work that affects its character, inside or out, and doing such work without it is a criminal offence.",
+      "title": "Listed building"
+    },
+    {
+      "category": "RENOVATION_RESTRICTIONS",
+      "caveats": [
+        "Matched at this postcode's centre, not at the property itself. A postcode can straddle a boundary, so check the property's own address."
+      ],
+      "details": {
+        "entities": [
+          {
+            "dataset": "conservation-area",
+            "distance_metres": 0.0,
+            "documentation_url": "https://beta.bathnes.gov.uk/view-conservation-area-character-appraisals",
+            "entity": 44006636,
+            "name": "Bath",
+            "reference": "5113",
+            "start_date": "1968-01-01",
+            "url": "https://www.planning.data.gov.uk/entity/44006636"
+          }
+        ],
+        "matched": 1
+      },
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              [
+                -2.378937,
+                51.407151
+              ],
+              [
+                -2.381447,
+                51.408538
+              ],
+              [
+                -2.382777,
+                51.40705
+              ],
+              [
+                -2.385123,
+                51.407576
+              ],
+              [
+                -2.386058,
+                51.408068
+              ],
+              [
+                -2.387274,
+                51.406668
+              ],
+              [
+                -2.388474,
+                51.406943
+              ],
+              [
+                -2.389905,
+                51.406806
+              ],
+              [
+                -2.39044,
+                51.406201
+              ],
+              [
+                -2.390871,
+                51.404944
+              ],
+              [
+                -2.391901,
+                51.404726
+              ],
+              [
+                -2.392451,
+                51.403696
+              ],
+              [
+                -2.393111,
+                51.403659
+              ],
+              [
+                -2.393731,
+                51.402214
+              ],
+              [
+                -2.392865,
+                51.401698
+              ],
+              [
+                -2.390806,
+                51.401
+              ],
+              [
+                -2.389802,
+                51.399911
+              ],
+              [
+                -2.389175,
+                51.399761
+              ],
+              [
+                -2.388327,
+                51.398343
+              ],
+              [
+                -2.389277,
+                51.398065
+              ],
+              [
+                -2.387671,
+                51.39717
+              ],
+              [
+                -2.386903,
+                51.397061
+              ],
+              [
+                -2.386093,
+                51.397512
+              ],
+              [
+                -2.384484,
+                51.396243
+              ],
+              [
+                -2.384291,
+                51.395847
+              ],
+              [
+                -2.38226,
+                51.395042
+              ],
+              [
+                -2.382933,
+                51.394046
+              ],
+              [
+                -2.384098,
+                51.393604
+              ],
+              [
+                -2.385537,
+                51.393876
+              ],
+              [
+                -2.385301,
+                51.394179
+              ],
+              [
+                -2.386563,
+                51.39474
+              ],
+              [
+                -2.386751,
+                51.395134
+              ],
+              [
+                -2.385629,
+                51.395719
+              ],
+              [
+                -2.386321,
+                51.396344
+              ],
+              [
+                -2.38754,
+                51.395901
+              ],
+              [
+                -2.390211,
+                51.397093
+              ],
+              [
+                -2.390081,
+                51.397326
+              ],
+              [
+                -2.391383,
+                51.397725
+              ],
+              [
+                -2.391496,
+                51.39727
+              ],
+              [
+                -2.390772,
+                51.39709
+              ],
+              [
+                -2.391239,
+                51.396547
+              ],
+              [
+                -2.393461,
+                51.397126
+              ],
+              [
+                -2.393313,
+                51.397419
+              ],
+              [
+                -2.395328,
+                51.39826
+              ],
+              [
+                -2.395806,
+                51.39868
+              ],
+              [
+                -2.396213,
+                51.397747
+              ],
+              [
+                -2.392212,
+                51.395704
+              ],
+              [
+                -2.391326,
+                51.395959
+              ],
+              [
+                -2.390168,
+                51.395319
+              ],
+              [
+                -2.388673,
+                51.393242
+              ],
+              [
+                -2.388482,
+                51.392743
+              ],
+              [
+                -2.38876,
+                51.391682
+              ],
+              [
+                -2.389418,
+                51.391671
+              ],
+              [
+                -2.38983,
+                51.390284
+              ],
+              [
+                -2.389197,
+                51.390105
+              ],
+              [
+                -2.389481,
+                51.388262
+              ],
+              [
+                -2.389906,
+                51.388258
+              ],
+              [
+                -2.389935,
+                51.387043
+              ],
+              [
+                -2.391477,
+                51.387804
+              ],
+              [
+                -2.394627,
+                51.388135
+              ],
+              [
+                -2.394549,
+                51.390705
+              ],
+              [
+                -2.396512,
+                51.391146
+              ],
+              [
+                -2.396354,
+                51.390228
+              ],
+              [
+                -2.395645,
+                51.389782
+              ],
+              [
+                -2.396101,
+                51.388922
+              ],
+              [
+                -2.397847,
+                51.389298
+              ],
+              [
+                -2.397762,
+                51.389915
+              ],
+              [
+                -2.39881,
+                51.390179
+              ],
+              [
+                -2.398625,
+                51.390479
+              ],
+              [
+                -2.399769,
+                51.390639
+              ],
+              [
+                -2.400644,
+                51.390206
+              ],
+              [
+                -2.39918,
+                51.389428
+              ],
+              [
+                -2.399406,
+                51.38879
+              ],
+              [
+                -2.395902,
+                51.387425
+              ],
+              [
+                -2.393553,
+                51.386894
+              ],
+              [
+                -2.393486,
+                51.387201
+              ],
+              [
+                -2.391176,
+                51.386507
+              ],
+              [
+                -2.391104,
+                51.385329
+              ],
+              [
+                -2.390698,
+                51.384857
+              ],
+              [
+                -2.392493,
+                51.384612
+              ],
+              [
+                -2.393937,
+                51.384762
+              ],
+              [
+                -2.394692,
+                51.383841
+              ],
+              [
+                -2.395355,
+                51.383481
+              ],
+              [
+                -2.395592,
+                51.382603
+              ],
+              [
+                -2.397452,
+                51.383145
+              ],
+              [
+                -2.398679,
+                51.38372
+              ],
+              [
+                -2.399552,
+                51.383203
+              ],
+              [
+                -2.402136,
+                51.38477
+              ],
+              [
+                -2.403787,
+                51.386087
+              ],
+              [
+                -2.405336,
+                51.387622
+              ],
+              [
+                -2.407398,
+                51.387562
+              ],
+              [
+                -2.405503,
+                51.386554
+              ],
+              [
+                -2.40568,
+                51.38547
+              ],
+              [
+                -2.404823,
+                51.384096
+              ],
+              [
+                -2.398486,
+                51.381663
+              ],
+              [
+                -2.39927,
+                51.381504
+              ],
+              [
+                -2.399104,
+                51.380768
+              ],
+              [
+                -2.399581,
+                51.379816
+              ],
+              [
+                -2.400322,
+                51.379071
+              ],
+              [
+                -2.401455,
+                51.378469
+              ],
+              [
+                -2.401453,
+                51.37757
+              ],
+              [
+                -2.401964,
+                51.377235
+              ],
+              [
+                -2.401564,
+                51.376466
+              ],
+              [
+                -2.398902,
+                51.376295
+              ],
+              [
+                -2.396973,
+                51.375878
+              ],
+              [
+                -2.394734,
+                51.374495
+              ],
+              [
+                -2.394379,
+                51.375116
+              ],
+              [
+                -2.391598,
+                51.37873
+              ],
+              [
+                -2.391082,
+                51.378719
+              ],
+              [
+                -2.390667,
+                51.379592
+              ],
+              [
+                -2.390543,
+                51.381225
+              ],
+              [
+                -2.38638,
+                51.381863
+              ],
+              [
+                -2.382776,
+                51.38293
+              ],
+              [
+                -2.3814,
+                51.383869
+              ],
+              [
+                -2.378991,
+                51.384493
+              ],
+              [
+                -2.375067,
+                51.384068
+              ],
+              [
+                -2.371855,
+                51.382851
+              ],
+              [
+                -2.369913,
+                51.381433
+              ],
+              [
+                -2.369242,
+                51.380046
+              ],
+              [
+                -2.368214,
+                51.379496
+              ],
+              [
+                -2.366009,
+                51.379251
+              ],
+              [
+                -2.36451,
+                51.378467
+              ],
+              [
+                -2.360763,
+                51.3775
+              ],
+              [
+                -2.361557,
+                51.377287
+              ],
+              [
+                -2.365309,
+                51.377668
+              ],
+              [
+                -2.365452,
+                51.37757
+              ],
+              [
+                -2.368881,
+                51.377955
+              ],
+              [
+                -2.370127,
+                51.377489
+              ],
+              [
+                -2.372032,
+                51.377423
+              ],
+              [
+                -2.371781,
+                51.377648
+              ],
+              [
+                -2.373982,
+                51.378365
+              ],
+              [
+                -2.376539,
+                51.378683
+              ],
+              [
+                -2.376944,
+                51.378266
+              ],
+              [
+                -2.376186,
+                51.377647
+              ],
+              [
+                -2.374497,
+                51.377451
+              ],
+              [
+                -2.37432,
+                51.376078
+              ],
+              [
+                -2.375026,
+                51.375064
+              ],
+              [
+                -2.373886,
+                51.37502
+              ],
+              [
+                -2.374151,
+                51.374157
+              ],
+              [
+                -2.371465,
+                51.373802
+              ],
+              [
+                -2.371217,
+                51.374272
+              ],
+              [
+                -2.370285,
+                51.374123
+              ],
+              [
+                -2.371876,
+                51.372803
+              ],
+              [
+                -2.371833,
+                51.372302
+              ],
+              [
+                -2.373977,
+                51.372115
+              ],
+              [
+                -2.368925,
+                51.370222
+              ],
+              [
+                -2.368475,
+                51.36975
+              ],
+              [
+                -2.371326,
+                51.36894
+              ],
+              [
+                -2.372525,
+                51.36844
+              ],
+              [
+                -2.372778,
+                51.367676
+              ],
+              [
+                -2.374348,
+                51.367584
+              ],
+              [
+                -2.374643,
+                51.368588
+              ],
+              [
+                -2.375354,
+                51.368972
+              ],
+              [
+                -2.377401,
+                51.368839
+              ],
+              [
+                -2.37813,
+                51.369161
+              ],
+              [
+                -2.380145,
+                51.369195
+              ],
+              [
+                -2.380238,
+                51.368785
+              ],
+              [
+                -2.379501,
+                51.368461
+              ],
+              [
+                -2.380672,
+                51.367629
+              ],
+              [
+                -2.382473,
+                51.368088
+              ],
+              [
+                -2.383073,
+                51.36639
+              ],
+              [
+                -2.38423,
+                51.366661
+              ],
+              [
+                -2.38516,
+                51.36637
+              ],
+              [
+                -2.384325,
+                51.365665
+              ],
+              [
+                -2.384399,
+                51.364397
+              ],
+              [
+                -2.382418,
+                51.364111
+              ],
+              [
+                -2.380067,
+                51.364374
+              ],
+              [
+                -2.380027,
+                51.364742
+              ],
+              [
+                -2.377401,
+                51.364608
+              ],
+              [
+                -2.377748,
+                51.363574
+              ],
+              [
+                -2.377489,
+                51.362701
+              ],
+              [
+                -2.378306,
+                51.361198
+              ],
+              [
+                -2.377484,
+                51.362171
+              ],
+              [
+                -2.376965,
+                51.362113
+              ],
+              [
+                -2.376837,
+                51.363395
+              ],
+              [
+                -2.376463,
+                51.363523
+              ],
+              [
+                -2.371247,
+                51.363341
+              ],
+              [
+                -2.37207,
+                51.362297
+              ],
+              [
+                -2.37274,
+                51.36097
+              ],
+              [
+                -2.371389,
+                51.359851
+              ],
+              [
+                -2.369289,
+                51.360485
+              ],
+              [
+                -2.366884,
+                51.36091
+              ],
+              [
+                -2.367022,
+                51.361175
+              ],
+              [
+                -2.365421,
+                51.361604
+              ],
+              [
+                -2.364723,
+                51.362366
+              ],
+              [
+                -2.36456,
+                51.365151
+              ],
+              [
+                -2.362519,
+                51.364777
+              ],
+              [
+                -2.361752,
+                51.364156
+              ],
+              [
+                -2.360158,
+                51.365596
+              ],
+              [
+                -2.358634,
+                51.365769
+              ],
+              [
+                -2.357679,
+                51.365332
+              ],
+              [
+                -2.355905,
+                51.364118
+              ],
+              [
+                -2.353444,
+                51.364734
+              ],
+              [
+                -2.352098,
+                51.365636
+              ],
+              [
+                -2.350184,
+                51.366397
+              ],
+              [
+                -2.348819,
+                51.366657
+              ],
+              [
+                -2.347433,
+                51.366059
+              ],
+              [
+                -2.346748,
+                51.366165
+              ],
+              [
+                -2.345276,
+                51.363686
+              ],
+              [
+                -2.345235,
+                51.362386
+              ],
+              [
+                -2.349211,
+                51.361043
+              ],
+              [
+                -2.348705,
+                51.360527
+              ],
+              [
+                -2.346588,
+                51.360103
+              ],
+              [
+                -2.3492,
+                51.359162
+              ],
+              [
+                -2.349996,
+                51.359165
+              ],
+              [
+                -2.350771,
+                51.359683
+              ],
+              [
+                -2.351594,
+                51.360711
+              ],
+              [
+                -2.353374,
+                51.360395
+              ],
+              [
+                -2.354525,
+                51.360422
+              ],
+              [
+                -2.35407,
+                51.358553
+              ],
+              [
+                -2.353203,
+                51.357949
+              ],
+              [
+                -2.351381,
+                51.357592
+              ],
+              [
+                -2.349548,
+                51.357733
+              ],
+              [
+                -2.34816,
+                51.358648
+              ],
+              [
+                -2.346969,
+                51.358396
+              ],
+              [
+                -2.345056,
+                51.35767
+              ],
+              [
+                -2.346676,
+                51.35641
+              ],
+              [
+                -2.34594,
+                51.355345
+              ],
+              [
+                -2.344275,
+                51.355753
+              ],
+              [
+                -2.34377,
+                51.355508
+              ],
+              [
+                -2.342112,
+                51.356418
+              ],
+              [
+                -2.341484,
+                51.35614
+              ],
+              [
+                -2.340524,
+                51.356264
+              ],
+              [
+                -2.339886,
+                51.355913
+              ],
+              [
+                -2.339014,
+                51.355949
+              ],
+              [
+                -2.337984,
+                51.356508
+              ],
+              [
+                -2.33884,
+                51.356759
+              ],
+              [
+                -2.34004,
+                51.357766
+              ],
+              [
+                -2.34128,
+                51.359237
+              ],
+              [
+                -2.339351,
+                51.359978
+              ],
+              [
+                -2.339592,
+                51.360557
+              ],
+              [
+                -2.341404,
+                51.361428
+              ],
+              [
+                -2.34028,
+                51.361863
+              ],
+              [
+                -2.340366,
+                51.362765
+              ],
+              [
+                -2.337786,
+                51.363043
+              ],
+              [
+                -2.335762,
+                51.368292
+              ],
+              [
+                -2.335777,
+                51.369121
+              ],
+              [
+                -2.336639,
+                51.370492
+              ],
+              [
+                -2.336193,
+                51.3709
+              ],
+              [
+                -2.336836,
+                51.371537
+              ],
+              [
+                -2.336695,
+                51.372826
+              ],
+              [
+                -2.334873,
+                51.372634
+              ],
+              [
+                -2.333212,
+                51.373421
+              ],
+              [
+                -2.333532,
+                51.374296
+              ],
+              [
+                -2.332887,
+                51.374939
+              ],
+              [
+                -2.330469,
+                51.374793
+              ],
+              [
+                -2.329354,
+                51.37451
+              ],
+              [
+                -2.330866,
+                51.375988
+              ],
+              [
+                -2.330322,
+                51.376497
+              ],
+              [
+                -2.33109,
+                51.376799
+              ],
+              [
+                -2.331223,
+                51.377327
+              ],
+              [
+                -2.332877,
+                51.378509
+              ],
+              [
+                -2.335164,
+                51.379642
+              ],
+              [
+                -2.335436,
+                51.379526
+              ],
+              [
+                -2.337092,
+                51.380341
+              ],
+              [
+                -2.338137,
+                51.38059
+              ],
+              [
+                -2.338006,
+                51.381929
+              ],
+              [
+                -2.337544,
+                51.383168
+              ],
+              [
+                -2.336272,
+                51.38473
+              ],
+              [
+                -2.334606,
+                51.387475
+              ],
+              [
+                -2.337172,
+                51.387546
+              ],
+              [
+                -2.336252,
+                51.388266
+              ],
+              [
+                -2.337547,
+                51.389728
+              ],
+              [
+                -2.338701,
+                51.390656
+              ],
+              [
+                -2.340161,
+                51.390289
+              ],
+              [
+                -2.341686,
+                51.392399
+              ],
+              [
+                -2.343032,
+                51.39231
+              ],
+              [
+                -2.342607,
+                51.393381
+              ],
+              [
+                -2.341843,
+                51.393741
+              ],
+              [
+                -2.340692,
+                51.393627
+              ],
+              [
+                -2.339227,
+                51.394152
+              ],
+              [
+                -2.338673,
+                51.39517
+              ],
+              [
+                -2.337752,
+                51.396227
+              ],
+              [
+                -2.336912,
+                51.396718
+              ],
+              [
+                -2.334969,
+                51.397009
+              ],
+              [
+                -2.332425,
+                51.398143
+              ],
+              [
+                -2.33089,
+                51.398628
+              ],
+              [
+                -2.327958,
+                51.399247
+              ],
+              [
+                -2.32732,
+                51.399527
+              ],
+              [
+                -2.325626,
+                51.40138
+              ],
+              [
+                -2.324837,
+                51.401814
+              ],
+              [
+                -2.325147,
+                51.402163
+              ],
+              [
+                -2.324642,
+                51.403392
+              ],
+              [
+                -2.325104,
+                51.403893
+              ],
+              [
+                -2.326348,
+                51.403289
+              ],
+              [
+                -2.326764,
+                51.403678
+              ],
+              [
+                -2.329689,
+                51.403492
+              ],
+              [
+                -2.329798,
+                51.403661
+              ],
+              [
+                -2.333477,
+                51.402915
+              ],
+              [
+                -2.336069,
+                51.403104
+              ],
+              [
+                -2.33807,
+                51.403659
+              ],
+              [
+                -2.338776,
+                51.403054
+              ],
+              [
+                -2.340417,
+                51.404176
+              ],
+              [
+                -2.34244,
+                51.403403
+              ],
+              [
+                -2.34232,
+                51.402801
+              ],
+              [
+                -2.342855,
+                51.401971
+              ],
+              [
+                -2.343523,
+                51.40199
+              ],
+              [
+                -2.343994,
+                51.401371
+              ],
+              [
+                -2.344876,
+                51.401578
+              ],
+              [
+                -2.345856,
+                51.400033
+              ],
+              [
+                -2.347843,
+                51.398838
+              ],
+              [
+                -2.347589,
+                51.398566
+              ],
+              [
+                -2.348329,
+                51.397998
+              ],
+              [
+                -2.3506,
+                51.397359
+              ],
+              [
+                -2.350287,
+                51.396802
+              ],
+              [
+                -2.350741,
+                51.396402
+              ],
+              [
+                -2.352899,
+                51.395699
+              ],
+              [
+                -2.353277,
+                51.395044
+              ],
+              [
+                -2.355288,
+                51.394746
+              ],
+              [
+                -2.355728,
+                51.395268
+              ],
+              [
+                -2.356954,
+                51.394833
+              ],
+              [
+                -2.358315,
+                51.394619
+              ],
+              [
+                -2.358779,
+                51.395359
+              ],
+              [
+                -2.359618,
+                51.395429
+              ],
+              [
+                -2.363405,
+                51.396416
+              ],
+              [
+                -2.363633,
+                51.397987
+              ],
+              [
+                -2.364454,
+                51.399666
+              ],
+              [
+                -2.365077,
+                51.399433
+              ],
+              [
+                -2.367591,
+                51.39766
+              ],
+              [
+                -2.369227,
+                51.399512
+              ],
+              [
+                -2.370872,
+                51.401931
+              ],
+              [
+                -2.370767,
+                51.403135
+              ],
+              [
+                -2.371521,
+                51.403642
+              ],
+              [
+                -2.372325,
+                51.403494
+              ],
+              [
+                -2.37406,
+                51.404519
+              ],
+              [
+                -2.378937,
+                51.407151
+              ]
+            ]
+          ]
+        ],
+        "type": "MultiPolygon"
+      },
+      "id": "planning.conservation-area",
+      "provenance": {
+        "cached": false,
+        "data_as_of": "2026-10-10",
+        "licence": "OGL-UK-3.0",
+        "match_type": "CONTAINED_IN_POLYGON",
+        "retrieved_at": "[timestamp]",
+        "source_dataset": "conservation-area",
+        "source_id": "PLANNING_DATA",
+        "source_url": "https://www.planning.data.gov.uk/dataset/conservation-area",
+        "stale": false
+      },
+      "severity": "AMBER",
+      "summary": "This postcode's centre is inside a conservation area: Bath. Demolition, some extensions, cladding and work to trees need extra permission, and changes are expected to preserve the area's character.",
+      "title": "Conservation area"
+    },
+    {
+      "category": "RENOVATION_RESTRICTIONS",
+      "caveats": [
+        "Matched at this postcode's centre, not at the property itself. A postcode can straddle a boundary, so check the property's own address."
+      ],
+      "details": {
+        "entities": [
+          {
+            "dataset": "world-heritage-site",
+            "distance_metres": 0.0,
+            "documentation_url": "https://historicengland.org.uk/listing/the-list/list-entry/1000103",
+            "entity": 16100014,
+            "name": "City of Bath",
+            "reference": "1000103",
+            "start_date": "1987-01-01",
+            "url": "https://www.planning.data.gov.uk/entity/16100014"
+          }
+        ],
+        "matched": 1
+      },
+      "geometry": {
+        "coordinates": [
+          [
+            [
+              [
+                -2.374366,
+                51.409857
+              ],
+              [
+                -2.374801,
+                51.410561
+              ],
+              [
+                -2.374906,
+                51.411193
+              ],
+              [
+                -2.378528,
+                51.411131
+              ],
+              [
+                -2.38212,
+                51.408884
+              ],
+              [
+                -2.3815,
+                51.408516
+              ],
+              [
+                -2.382723,
+                51.407022
+              ],
+              [
+                -2.383886,
+                51.407217
+              ],
+              [
+                -2.38515,
+                51.407586
+              ],
+              [
+                -2.386065,
+                51.40805
+              ],
+              [
+                -2.387228,
+                51.406633
+              ],
+              [
+                -2.388481,
+                51.406932
+              ],
+              [
+                -2.389879,
+                51.406769
+              ],
+              [
+                -2.390497,
+                51.406115
+              ],
+              [
+                -2.390853,
+                51.404993
+              ],
+              [
+                -2.391574,
+                51.404975
+              ],
+              [
+                -2.391765,
+                51.404712
+              ],
+              [
+                -2.39283,
+                51.405242
+              ],
+              [
+                -2.393322,
+                51.405237
+              ],
+              [
+                -2.394464,
+                51.405747
+              ],
+              [
+                -2.3947,
+                51.405665
+              ],
+              [
+                -2.396421,
+                51.405816
+              ],
+              [
+                -2.396464,
+                51.405511
+              ],
+              [
+                -2.39748,
+                51.405605
+              ],
+              [
+                -2.396963,
+                51.406511
+              ],
+              [
+                -2.397725,
+                51.406788
+              ],
+              [
+                -2.401048,
+                51.407565
+              ],
+              [
+                -2.401598,
+                51.407595
+              ],
+              [
+                -2.402011,
+                51.40672
+              ],
+              [
+                -2.402515,
+                51.406947
+              ],
+              [
+                -2.402974,
+                51.406691
+              ],
+              [
+                -2.403863,
+                51.405772
+              ],
+              [
+                -2.402733,
+                51.405586
+              ],
+              [
+                -2.40329,
+                51.404682
+              ],
+              [
+                -2.403608,
+                51.40449
+              ],
+              [
+                -2.402491,
+                51.403406
+              ],
+              [
+                -2.400291,
+                51.401727
+              ],
+              [
+                -2.398982,
+                51.399598
+              ],
+              [
+                -2.398689,
+                51.398856
+              ],
+              [
+                -2.397786,
+                51.397847
+              ],
+              [
+                -2.398686,
+                51.397161
+              ],
+              [
+                -2.397896,
+                51.396189
+              ],
+              [
+                -2.399937,
+                51.394893
+              ],
+              [
+                -2.399175,
+                51.394741
+              ],
+              [
+                -2.399838,
+                51.394412
+              ],
+              [
+                -2.39945,
+                51.393942
+              ],
+              [
+                -2.400196,
+                51.393761
+              ],
+              [
+                -2.401224,
+                51.393796
+              ],
+              [
+                -2.405065,
+                51.39452
+              ],
+              [
+                -2.40497,
+                51.394826
+              ],
+              [
+                -2.40586,
+                51.395027
+              ],
+              [
+                -2.40789,
+                51.395724
+              ],
+              [
+                -2.408494,
+                51.395001
+              ],
+              [
+                -2.409171,
+                51.395193
+              ],
+              [
+                -2.409382,
+                51.394942
+              ],
+              [
+                -2.410936,
+                51.39487
+              ],
+              [
+                -2.411408,
+                51.393785
+              ],
+              [
+                -2.41182,
+                51.393716
+              ],
+              [
+                -2.41163,
+                51.392737
+              ],
+              [
+                -2.410695,
+                51.392603
+              ],
+              [
+                -2.409406,
+                51.392125
+              ],
+              [
+                -2.408833,
+                51.391709
+              ],
+              [
+                -2.408611,
+                51.39071
+              ],
+              [
+                -2.407841,
+                51.38964
+              ],
+              [
+                -2.406737,
+                51.388938
+              ],
+              [
+                -2.405765,
+                51.388045
+              ],
+              [
+                -2.405537,
+                51.387576
+              ],
+              [
+                -2.406493,
+                51.387683
+              ],
+              [
+                -2.407931,
+                51.38726
+              ],
+              [
+                -2.407855,
+                51.386952
+              ],
+              [
+                -2.409016,
+                51.386162
+              ],
+              [
+                -2.409347,
+                51.385493
+              ],
+              [
+                -2.409893,
+                51.385036
+              ],
+              [
+                -2.410525,
+                51.384815
+              ],
+              [
+                -2.41038,
+                51.384097
+              ],
+              [
+                -2.409954,
+                51.383659
+              ],
+              [
+                -2.410254,
+                51.383454
+              ],
+              [
+                -2.409585,
+                51.382713
+              ],
+              [
+                -2.408965,
+                51.382401
+              ],
+              [
+                -2.408758,
+                51.381686
+              ],
+              [
+                -2.410623,
+                51.380723
+              ],
+              [
+                -2.411249,
+                51.380687
+              ],
+              [
+                -2.411935,
+                51.380058
+              ],
+              [
+                -2.412155,
+                51.378629
+              ],
+              [
+                -2.412851,
+                51.378352
+              ],
+              [
+                -2.413915,
+                51.377309
+              ],
+              [
+                -2.414152,
+                51.376404
+              ],
+              [
+                -2.413034,
+                51.375876
+              ],
+              [
+                -2.412778,
+                51.37544
+              ],
+              [
+                -2.41159,
+                51.374662
+              ],
+              [
+                -2.410075,
+                51.374341
+              ],
+              [
+                -2.408893,
+                51.374287
+              ],
+              [
+                -2.407407,
+                51.374064
+              ],
+              [
+                -2.40727,
+                51.373335
+              ],
+              [
+                -2.408472,
+                51.371146
+              ],
+              [
+                -2.408239,
+                51.370526
+              ],
+              [
+                -2.408466,
+                51.370075
+              ],
+              [
+                -2.408726,
+                51.368751
+              ],
+              [
+                -2.406987,
+                51.368437
+              ],
+              [
+                -2.404764,
+                51.368413
+              ],
+              [
+                -2.40174,
+                51.368001
+              ],
+              [
+                -2.399422,
+                51.367945
+              ],
+              [
+                -2.39919,
+                51.368369
+              ],
+              [
+                -2.398848,
+                51.367815
+              ],
+              [
+                -2.399465,
+                51.367282
+              ],
+              [
+                -2.399925,
+                51.366308
+              ],
+              [
+                -2.400692,
+                51.366443
+              ],
+              [
+                -2.401116,
+                51.365982
+              ],
+              [
+                -2.402178,
+                51.365893
+              ],
+              [
+                -2.400746,
+                51.365296
+              ],
+              [
+                -2.400112,
+                51.364585
+              ],
+              [
+                -2.39908,
+                51.363945
+              ],
+              [
+                -2.398107,
+                51.364114
+              ],
+              [
+                -2.397218,
+                51.364029
+              ],
+              [
+                -2.395246,
+                51.36339
+              ],
+              [
+                -2.394377,
+                51.362802
+              ],
+              [
+                -2.393561,
+                51.361885
+              ],
+              [
+                -2.391711,
+                51.363228
+              ],
+              [
+                -2.39025,
+                51.363062
+              ],
+              [
+                -2.390095,
+                51.363443
+              ],
+              [
+                -2.390825,
+                51.364069
+              ],
+              [
+                -2.389262,
+                51.363926
+              ],
+              [
+                -2.389565,
+                51.363014
+              ],
+              [
+                -2.388917,
+                51.362546
+              ],
+              [
+                -2.38835,
+                51.361712
+              ],
+              [
+                -2.38657,
+                51.360457
+              ],
+              [
+                -2.385695,
+                51.359617
+              ],
+              [
+                -2.384934,
+                51.358261
+              ],
+              [
+                -2.384756,
+                51.357138
+              ],
+              [
+                -2.383649,
+                51.357438
+              ],
+              [
+                -2.383025,
+                51.354438
+              ],
+              [
+                -2.382357,
+                51.354397
+              ],
+              [
+                -2.382285,
+                51.354006
+              ],
+              [
+                -2.382992,
+                51.352365
+              ],
+              [
+                -2.382477,
+                51.351598
+              ],
+              [
+                -2.378025,
+                51.352046
+              ],
+              [
+                -2.377679,
+                51.351915
+              ],
+              [
+                -2.377214,
+                51.351217
+              ],
+              [
+                -2.376449,
+                51.350546
+              ],
+              [
+                -2.374105,
+                51.350793
+              ],
+              [
+                -2.375294,
+                51.352395
+              ],
+              [
+                -2.373243,
+                51.352937
+              ],
+              [
+                -2.373859,
+                51.354791
+              ],
+              [
+                -2.371816,
+                51.354978
+              ],
+              [
+                -2.370266,
+                51.355008
+              ],
+              [
+                -2.362169,
+                51.355397
+              ],
+              [
+                -2.360595,
+                51.356213
+              ],
+              [
+                -2.358733,
+                51.356182
+              ],
+              [
+                -2.356518,
+                51.355559
+              ],
+              [
+                -2.354736,
+                51.355237
+              ],
+              [
+                -2.353867,
+                51.355291
+              ],
+              [
+                -2.352455,
+                51.355172
+              ],
+              [
+                -2.349802,
+                51.354622
+              ],
+              [
+                -2.348275,
+                51.354221
+              ],
+              [
+                -2.346924,
+                51.353369
+              ],
+              [
+                -2.347095,
+                51.354863
+              ],
+              [
+                -2.345623,
+                51.354904
+              ],
+              [
+                -2.344083,
+                51.355202
+              ],
+              [
+                -2.343772,
+                51.355499
+              ],
+              [
+                -2.342112,
+                51.356379
+              ],
+              [
+                -2.341499,
+                51.356119
+              ],
+              [
+                -2.340483,
+                51.35622
+              ],
+              [
+                -2.340023,
+                51.355944
+              ],
+              [
+                -2.339171,
+                51.35583
+              ],
+              [
+                -2.337961,
+                51.356498
+              ],
+              [
+                -2.3388,
+                51.356625
+              ],
+              [
+                -2.339712,
+                51.357492
+              ],
+              [
+                -2.339672,
+                51.357835
+              ],
+              [
+                -2.336788,
+                51.358739
+              ],
+              [
+                -2.337473,
+                51.359258
+              ],
+              [
+                -2.334747,
+                51.360635
+              ],
+              [
+                -2.334019,
+                51.360548
+              ],
+              [
+                -2.334372,
+                51.361029
+              ],
+              [
+                -2.333745,
+                51.361143
+              ],
+              [
+                -2.33326,
+                51.360937
+              ],
+              [
+                -2.332027,
+                51.361363
+              ],
+              [
+                -2.331053,
+                51.361471
+              ],
+              [
+                -2.331335,
+                51.362277
+              ],
+              [
+                -2.332176,
+                51.362207
+              ],
+              [
+                -2.332561,
+                51.362499
+              ],
+              [
+                -2.331541,
+                51.362582
+              ],
+              [
+                -2.33183,
+                51.363609
+              ],
+              [
+                -2.3284,
+                51.364076
+              ],
+              [
+                -2.327305,
+                51.361938
+              ],
+              [
+                -2.324832,
+                51.362573
+              ],
+              [
+                -2.322034,
+                51.363026
+              ],
+              [
+                -2.320606,
+                51.363042
+              ],
+              [
+                -2.319089,
+                51.362914
+              ],
+              [
+                -2.318169,
+                51.363473
+              ],
+              [
+                -2.31841,
+                51.364055
+              ],
+              [
+                -2.318108,
+                51.364136
+              ],
+              [
+                -2.317787,
+                51.365131
+              ],
+              [
+                -2.317058,
+                51.365886
+              ],
+              [
+                -2.316859,
+                51.366709
+              ],
+              [
+                -2.316018,
+                51.367576
+              ],
+              [
+                -2.316831,
+                51.367458
+              ],
+              [
+                -2.316436,
+                51.368102
+              ],
+              [
+                -2.316301,
+                51.368783
+              ],
+              [
+                -2.315764,
+                51.36958
+              ],
+              [
+                -2.316301,
+                51.370179
+              ],
+              [
+                -2.317073,
+                51.370243
+              ],
+              [
+                -2.317511,
+                51.371272
+              ],
+              [
+                -2.318331,
+                51.371546
+              ],
+              [
+                -2.318178,
+                51.372279
+              ],
+              [
+                -2.318305,
+                51.373587
+              ],
+              [
+                -2.317739,
+                51.374529
+              ],
+              [
+                -2.316783,
+                51.374936
+              ],
+              [
+                -2.318152,
+                51.375244
+              ],
+              [
+                -2.317893,
+                51.376627
+              ],
+              [
+                -2.323368,
+                51.382308
+              ],
+              [
+                -2.324278,
+                51.382024
+              ],
+              [
+                -2.326877,
+                51.381714
+              ],
+              [
+                -2.328529,
+                51.381877
+              ],
+              [
+                -2.33048,
+                51.381761
+              ],
+              [
+                -2.331029,
+                51.381889
+              ],
+              [
+                -2.332425,
+                51.381553
+              ],
+              [
+                -2.33548,
+                51.379589
+              ],
+              [
+                -2.33632,
+                51.380102
+              ],
+              [
+                -2.33819,
+                51.380642
+              ],
+              [
+                -2.338064,
+                51.38196
+              ],
+              [
+                -2.336871,
+                51.384347
+              ],
+              [
+                -2.336273,
+                51.384842
+              ],
+              [
+                -2.335578,
+                51.386118
+              ],
+              [
+                -2.334582,
+                51.387341
+              ],
+              [
+                -2.334762,
+                51.387486
+              ],
+              [
+                -2.337126,
+                51.387551
+              ],
+              [
+                -2.336247,
+                51.388236
+              ],
+              [
+                -2.337174,
+                51.389153
+              ],
+              [
+                -2.337542,
+                51.389782
+              ],
+              [
+                -2.338855,
+                51.39069
+              ],
+              [
+                -2.340176,
+                51.390341
+              ],
+              [
+                -2.341553,
+                51.3923
+              ],
+              [
+                -2.342369,
+                51.392139
+              ],
+              [
+                -2.343024,
+                51.392293
+              ],
+              [
+                -2.342668,
+                51.393325
+              ],
+              [
+                -2.342031,
+                51.393754
+              ],
+              [
+                -2.340356,
+                51.393675
+              ],
+              [
+                -2.339538,
+                51.393961
+              ],
+              [
+                -2.339061,
+                51.394349
+              ],
+              [
+                -2.338605,
+                51.395312
+              ],
+              [
+                -2.337627,
+                51.396355
+              ],
+              [
+                -2.33642,
+                51.396813
+              ],
+              [
+                -2.335046,
+                51.39702
+              ],
+              [
+                -2.333684,
+                51.397509
+              ],
+              [
+                -2.332006,
+                51.398315
+              ],
+              [
+                -2.330899,
+                51.398635
+              ],
+              [
+                -2.327848,
+                51.399294
+              ],
+              [
+                -2.327065,
+                51.399839
+              ],
+              [
+                -2.325693,
+                51.401381
+              ],
+              [
+                -2.324848,
+                51.401821
+              ],
+              [
+                -2.325168,
+                51.402161
+              ],
+              [
+                -2.324675,
+                51.403339
+              ],
+              [
+                -2.324993,
+                51.403932
+              ],
+              [
+                -2.326379,
+                51.403268
+              ],
+              [
+                -2.327025,
+                51.403656
+              ],
+              [
+                -2.330587,
+                51.403429
+              ],
+              [
+                -2.333509,
+                51.402894
+              ],
+              [
+                -2.336377,
+                51.403193
+              ],
+              [
+                -2.338113,
+                51.403675
+              ],
+              [
+                -2.338753,
+                51.403088
+              ],
+              [
+                -2.340371,
+                51.404206
+              ],
+              [
+                -2.342276,
+                51.403393
+              ],
+              [
+                -2.342082,
+                51.403934
+              ],
+              [
+                -2.343088,
+                51.403421
+              ],
+              [
+                -2.343464,
+                51.402848
+              ],
+              [
+                -2.343443,
+                51.402247
+              ],
+              [
+                -2.343817,
+                51.401848
+              ],
+              [
+                -2.345415,
+                51.402028
+              ],
+              [
+                -2.346775,
+                51.401798
+              ],
+              [
+                -2.349314,
+                51.402188
+              ],
+              [
+                -2.3504,
+                51.401354
+              ],
+              [
+                -2.350116,
+                51.401082
+              ],
+              [
+                -2.350677,
+                51.400704
+              ],
+              [
+                -2.351792,
+                51.401078
+              ],
+              [
+                -2.351948,
+                51.401505
+              ],
+              [
+                -2.355066,
+                51.402205
+              ],
+              [
+                -2.355113,
+                51.402039
+              ],
+              [
+                -2.35736,
+                51.402579
+              ],
+              [
+                -2.357124,
+                51.402902
+              ],
+              [
+                -2.359838,
+                51.403468
+              ],
+              [
+                -2.359925,
+                51.402677
+              ],
+              [
+                -2.361582,
+                51.402768
+              ],
+              [
+                -2.363862,
+                51.401987
+              ],
+              [
+                -2.363726,
+                51.401441
+              ],
+              [
+                -2.364974,
+                51.401053
+              ],
+              [
+                -2.365674,
+                51.40126
+              ],
+              [
+                -2.3661,
+                51.402063
+              ],
+              [
+                -2.367084,
+                51.401952
+              ],
+              [
+                -2.36901,
+                51.40191
+              ],
+              [
+                -2.369018,
+                51.402192
+              ],
+              [
+                -2.370503,
+                51.402208
+              ],
+              [
+                -2.370728,
+                51.403123
+              ],
+              [
+                -2.371205,
+                51.403062
+              ],
+              [
+                -2.371653,
+                51.404106
+              ],
+              [
+                -2.37222,
+                51.404108
+              ],
+              [
+                -2.372927,
+                51.404526
+              ],
+              [
+                -2.372679,
+                51.404944
+              ],
+              [
+                -2.372168,
+                51.404834
+              ],
+              [
+                -2.372128,
+                51.405259
+              ],
+              [
+                -2.371573,
+                51.405099
+              ],
+              [
+                -2.370889,
+                51.405915
+              ],
+              [
+                -2.371469,
+                51.406105
+              ],
+              [
+                -2.370448,
+                51.40692
+              ],
+              [
+                -2.369543,
+                51.407361
+              ],
+              [
+                -2.368351,
+                51.408209
+              ],
+              [
+                -2.367486,
+                51.408249
+              ],
+              [
+                -2.370537,
+                51.410251
+              ],
+              [
+                -2.370928,
+                51.410618
+              ],
+              [
+                -2.371955,
+                51.40978
+              ],
+              [
+                -2.373818,
+                51.409159
+              ],
+              [
+                -2.374366,
+                51.409857
+              ]
+            ]
+          ]
+        ],
+        "type": "MultiPolygon"
+      },
+      "id": "planning.world-heritage-site",
+      "provenance": {
+        "cached": false,
+        "data_as_of": "2024-12-12",
+        "licence": "OGL-UK-3.0",
+        "match_type": "CONTAINED_IN_POLYGON",
+        "retrieved_at": "[timestamp]",
+        "source_dataset": "world-heritage-site",
+        "source_id": "PLANNING_DATA",
+        "source_url": "https://www.planning.data.gov.uk/dataset/world-heritage-site",
+        "stale": false
+      },
+      "severity": "AMBER",
+      "summary": "This postcode's centre is inside a World Heritage Site: City of Bath. Planning decisions must protect the site's outstanding universal value, which can constrain alterations and new building.",
+      "title": "World Heritage Site"
+    },
+    {
+      "category": "NEIGHBOURHOOD",
+      "caveats": [
+        "This counts crimes the police recorded within about a mile of the middle of the 250 m grid square the property is in, not at the property itself, and busy town centres, shops and stations raise it. Locations are rounded to the nearest street, and not every crime is reported or recorded.",
+        "Shown for context, not rated: Undercroft does not yet compare this count with other neighbourhoods, so it cannot say whether it is high or low.",
+        "This uses the centre of the postcode, not the property. A property elsewhere in the postcode will see a different area."
+      ],
+      "details": {
+        "area": {
+          "centre": {
+            "latitude": 51.382125,
+            "longitude": -2.357828
+          },
+          "centre_offset_metres": 109.0,
+          "grid_cell": "g250v1:22836:-654",
+          "radius_metres": 1609
+        },
+        "by_category": [
+          {
+            "category": "violent-crime",
+            "count": 80,
+            "label": "Violence and sexual offences"
+          },
+          {
+            "category": "anti-social-behaviour",
+            "count": 66,
+            "label": "Anti-social behaviour"
+          },
+          {
+            "category": "shoplifting",
+            "count": 58,
+            "label": "Shoplifting"
+          },
+          {
+            "category": "public-order",
+            "count": 25,
+            "label": "Public order"
+          },
+          {
+            "category": "other-theft",
+            "count": 20,
+            "label": "Other theft"
+          },
+          {
+            "category": "criminal-damage-arson",
+            "count": 15,
+            "label": "Criminal damage and arson"
+          },
+          {
+            "category": "burglary",
+            "count": 10,
+            "label": "Burglary"
+          },
+          {
+            "category": "vehicle-crime",
+            "count": 10,
+            "label": "Vehicle crime"
+          },
+          {
+            "category": "drugs",
+            "count": 7,
+            "label": "Drugs"
+          },
+          {
+            "category": "robbery",
+            "count": 7,
+            "label": "Robbery"
+          },
+          {
+            "category": "bicycle-theft",
+            "count": 1,
+            "label": "Bicycle theft"
+          },
+          {
+            "category": "theft-from-the-person",
+            "count": 1,
+            "label": "Theft from the person"
+          }
+        ],
+        "by_month": [
+          {
+            "count": 25,
+            "month": "2025-10"
+          },
+          {
+            "count": 25,
+            "month": "2025-11"
+          },
+          {
+            "count": 25,
+            "month": "2025-12"
+          },
+          {
+            "count": 25,
+            "month": "2026-01"
+          },
+          {
+            "count": 25,
+            "month": "2026-02"
+          },
+          {
+            "count": 25,
+            "month": "2026-03"
+          },
+          {
+            "count": 25,
+            "month": "2026-04"
+          },
+          {
+            "count": 25,
+            "month": "2026-05"
+          },
+          {
+            "count": 25,
+            "month": "2026-06"
+          },
+          {
+            "count": 25,
+            "month": "2026-07"
+          },
+          {
+            "count": 25,
+            "month": "2026-08"
+          },
+          {
+            "count": 25,
+            "month": "2026-09"
+          }
+        ],
+        "outcomes": {
+          "concluded": 189,
+          "no_further_action": 181,
+          "no_further_action_share": 0.9576719576719576,
+          "recorded": 234,
+          "unknown": 22
+        },
+        "period": {
+          "from": "2025-10",
+          "months_covered": 12,
+          "months_expected": 12,
+          "months_missing": [],
+          "months_unpublished": [],
+          "to": "2026-09"
+        },
+        "total": 300
+      },
+      "id": "crime.street",
+      "provenance": {
+        "cached": false,
+        "data_as_of": "2026-09-01",
+        "licence": "OGL-UK-3.0",
+        "match_type": "AREA_STATISTIC",
+        "retrieved_at": "[timestamp]",
+        "source_dataset": "Street-level crime (data.police.uk)",
+        "source_id": "POLICE_UK",
+        "source_url": "https://data.police.uk/docs/method/crime-street/",
+        "stale": false
+      },
+      "severity": "INFO",
+      "summary": "300 crimes recorded by the police in the area around the centre of BA1 1LN (within about a mile, 1.6 km, of the middle of its 250 m grid square) in the 12 months to Sep 2026. Most common: violence and sexual offences (80).",
+      "title": "Crime nearby"
+    },
+    {
+      "category": "FLOOD_RISK",
+      "caveats": [
+        "None recorded in national open data; verify with the local council.",
+        "These are live warnings and alerts only. They say nothing about long-term flood risk: a property can be at high risk of flooding with no warning in force today.",
+        "The Environment Agency's real-time flood data is a beta service with no guaranteed level of service. It is not for safety-critical use and does not replace the EA's own warnings: check gov.uk/check-for-flooding.",
+        "This uses the centre of the postcode, not the property. A property elsewhere in the postcode may fall in a different warning area."
+      ],
+      "details": {
+        "warnings_as_of": "[timestamp]",
+        "warnings_in_force_within_km": {
+          "count": 0,
+          "radius_km": 5
+        }
+      },
+      "id": "flood.live",
+      "provenance": {
+        "cached": false,
+        "licence": "OGL-UK-3.0",
+        "match_type": "PROXIMITY_METRES",
+        "retrieved_at": "[timestamp]",
+        "source_dataset": "Environment Agency real-time flood warnings and alerts",
+        "source_id": "EA_FLOOD_WARNINGS",
+        "source_url": "https://environment.data.gov.uk/flood-monitoring/doc/reference",
+        "stale": false
+      },
+      "severity": "CLEAR",
+      "summary": "No flood warnings or alerts are in force for the centre of BA1 1LN.",
+      "title": "Live flood warnings"
+    },
+    {
+      "category": "FLOOD_RISK",
+      "caveats": [
+        "None recorded in national open data; verify with the local council.",
+        "The Environment Agency says this data shows the flood risk to areas of land and is not suitable for identifying whether an individual property will flood."
+      ],
+      "details": {
+        "risk_band": null
+      },
+      "id": "flood.rivers-sea",
+      "provenance": {
+        "cached": false,
+        "licence": "OGL-UK-3.0",
+        "match_type": "CONTAINED_IN_POLYGON",
+        "retrieved_at": "[timestamp]",
+        "source_dataset": "Risk of Flooding from Rivers and Sea (NaFRA2, rofrs_4band)",
+        "source_id": "EA_FLOOD_RISK",
+        "source_url": "https://environment.data.gov.uk/dataset/96ab4342-82c1-4095-87f1-0082e8d84ef1",
+        "stale": false
+      },
+      "severity": "CLEAR",
+      "summary": "This postcode's centre is outside the areas the Environment Agency's national flood risk assessment shows at risk of flooding from rivers and the sea, which it describes as very low risk: less than a 0.1% (1 in 1,000) chance each year.",
+      "title": "Very low risk of flooding from rivers and the sea"
+    },
+    {
+      "category": "FLOOD_RISK",
+      "caveats": [
+        "None recorded in national open data; verify with the local council.",
+        "The Environment Agency says this data shows the flood risk to areas of land and is not suitable for identifying whether an individual property will flood."
+      ],
+      "details": {
+        "risk_band": null
+      },
+      "id": "flood.surface-water",
+      "provenance": {
+        "cached": false,
+        "licence": "OGL-UK-3.0",
+        "match_type": "CONTAINED_IN_POLYGON",
+        "retrieved_at": "[timestamp]",
+        "source_dataset": "Risk of Flooding from Surface Water (NaFRA2, rofsw)",
+        "source_id": "EA_FLOOD_RISK",
+        "source_url": "https://environment.data.gov.uk/dataset/b5aaa28d-6eb9-460e-8d6f-43caa71fbe0e",
+        "stale": false
+      },
+      "severity": "CLEAR",
+      "summary": "This postcode's centre is outside the areas the Environment Agency's national flood risk assessment shows at risk of flooding from surface water, which it describes as very low risk: less than a 0.1% (1 in 1,000) chance each year.",
+      "title": "Very low risk of flooding from surface water"
+    },
+    {
+      "category": "FLOOD_RISK",
+      "caveats": [
+        "None recorded in national open data; verify with the local council.",
+        "The Environment Agency says this data shows the flood risk to areas of land and is not suitable for identifying whether an individual property will flood.",
+        "Flood zones ignore flood defences and are used for planning decisions. The rivers and sea risk band takes defences into account."
+      ],
+      "details": {
+        "flood_sources": [],
+        "flood_zone": "FZ1",
+        "origins": []
+      },
+      "id": "flood.zone",
+      "provenance": {
+        "cached": false,
+        "licence": "OGL-UK-3.0",
+        "match_type": "CONTAINED_IN_POLYGON",
+        "retrieved_at": "[timestamp]",
+        "source_dataset": "Flood Map for Planning: Flood Zones 2 and 3 (rivers and sea)",
+        "source_id": "EA_FLOOD_RISK",
+        "source_url": "https://environment.data.gov.uk/dataset/04532375-a198-476e-985e-0579a0a11b47",
+        "stale": false
+      },
+      "severity": "CLEAR",
+      "summary": "This postcode's centre is in Flood Zone 1: outside Flood Zones 2 and 3, with less than a 0.1% (1 in 1,000) chance of flooding from rivers or the sea each year.",
+      "title": "Flood Zone 1 (rivers and the sea)"
+    }
+  ],
+  "coordinates": {
+    "bng": {
+      "easting": 375191.0,
+      "northing": 164739.0
+    },
+    "wgs84": {
+      "latitude": 51.38115,
+      "longitude": -2.357863
+    }
+  },
+  "generated_at": "[timestamp]",
+  "jurisdiction": {
+    "country": "ENGLAND",
+    "unsupported_sources": []
+  },
+  "precision": "POSTCODE_CENTROID_ONLY",
+  "query": {
+    "postcode": "BA1 1LN"
+  },
+  "summary": {
+    "amber": 2,
+    "clear": 4,
+    "info": 1,
+    "red": 1,
+    "unavailable": 0
+  }
+}
