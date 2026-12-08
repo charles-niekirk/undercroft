@@ -108,6 +108,7 @@ The JSON contract follows the handoff's `PropertyReport`, with these additions:
 | `provenance.data_as_of` | The data's own date (crime month, dataset release), as distinct from `retrieved_at`. |
 | `provenance.licence`, `provenance.source_url` | Every card can be checked and cited. |
 | `match_type: AREA_STATISTIC` | For LSOA-level statistics such as IMD and crime baselines. |
+| `match_type: ADDRESS_MATCH` | A record matched on its address (house number or name, and flat), as Price Paid Data is: weaker than a UPRN match, so used only when unambiguous. |
 | Top-level `attributions[]` | Required attribution strings (OGL, Ofcom, OS, Royal Mail), de-duplicated across cards. |
 | `Category`: `GROUND`, `ENVIRONMENT`, `PRICE_HISTORY` | Coal mining, radon, landfill and noise, plus price history. |
 
@@ -171,6 +172,30 @@ missing and why. When an EPC address is listed, the response carries the EPC
 attributions and the full Ordnance Survey / Royal Mail notice (`address_notice`),
 which the EPC licence asks to accompany shared address data. The response is
 `Cache-Control: no-store`.
+
+### Price paid matching
+
+Price Paid Data has no UPRN, so at building precision the price paid source
+(PR 3.6, `undercroft-sources/src/price_paid/`) reads the address on the EPC
+registered for the UPRN (through EPC's own cache entry, never shown) and matches
+the postcode's sales on SAON, PAON and street. Using the EPC address this way is
+outside the EPC licence's energy-efficiency purposes, by the owner's decision of
+2026-12-08 (see `docs/SOURCES.md`). The rule is strict:
+
+1. Every word of the sale's flat and house number or name is in the address, in
+   order and whole (`2` is not `2A` or `12`).
+2. When the sale has a street, its words are in the rest of the address whole,
+   in order and together (`HIGH STREET` is not in "High Wycombe", and "Park
+   Road" is not `PARK ROAD EAST`).
+3. Nothing else in the address (another number, a flat, a building name) is
+   missing from the sale's locality, town, district or county.
+
+`FLAT` and `APARTMENT` are dropped from the SAON and PAON but still mark a flat,
+so "The Flat, 2 Mill Street" never matches the house at 2 Mill Street. When no
+sale matches, sales at two addresses match, or the address is unknown, the card
+shows the postcode's sales and says why. Only the property's own sales raise its
+catches, and their caveat says sales under another form of the address may be
+missing.
 
 ### Coordinates
 

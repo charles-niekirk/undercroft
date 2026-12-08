@@ -480,6 +480,28 @@ impl Fetcher {
         }
     }
 
+    /// A fetcher for reading `source`'s data on this one's behalf, through the
+    /// same cache and by the same [`deadline`](Self::deadline): e.g. a source
+    /// that needs the property's address from the EPC register.
+    ///
+    /// Its reads are keyed, and kept, as `source`'s own (within the cache's
+    /// ceiling for `source`), so they share entries and flights with `source`
+    /// itself and its retention terms hold. `ttl` is how long
+    /// [`cached`](Self::cached) keeps an entry; a read through
+    /// [`cached_for`](Self::cached_for) keeps it for the TTL given there
+    /// instead, as `source`'s own client may do. Nothing read through it is
+    /// recorded on this fetcher: the caller's cards are not dated by it.
+    #[must_use]
+    pub fn for_source(&self, source: SourceId, ttl: Duration) -> Self {
+        Self::new(
+            source,
+            self.cache.clone(),
+            ttl,
+            self.flight_timeout,
+            self.deadline,
+        )
+    }
+
     /// When the source must stop waiting on upstream work: its own timeout or
     /// the report's deadline less the grace period, whichever is sooner. Pass
     /// it to any upstream request made outside [`cached`](Self::cached), and
@@ -684,6 +706,37 @@ mod tests {
     use time::macros::{date, datetime};
 
     use super::*;
+
+    #[tokio::test]
+    async fn a_fetcher_for_another_source_shares_its_entries_but_records_nothing_here() {
+        let cache = Cache::builder().build();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let day = Duration::from_hours(24);
+        let ours = Fetcher::new(
+            SourceId::HmlrPricePaid,
+            cache.clone(),
+            day,
+            Duration::from_secs(5),
+            deadline,
+        );
+        let theirs = Fetcher::new(SourceId::Epc, cache, day, Duration::from_secs(5), deadline);
+        let fetched: u32 = theirs
+            .cached("k", |_| async { Ok(Fetched::new(1_u32)) })
+            .await
+            .unwrap();
+        assert_eq!(fetched, 1);
+
+        let borrowed = ours.for_source(SourceId::Epc, day);
+        assert_eq!(borrowed.deadline(), ours.deadline());
+        // The EPC entry answers: no fetch.
+        let read: u32 = borrowed
+            .cached("k", |_| async { Ok(Fetched::new(2_u32)) })
+            .await
+            .unwrap();
+        assert_eq!(read, 1);
+        assert!(borrowed.recorded().is_some());
+        assert!(ours.recorded().is_none());
+    }
 
     #[test]
     fn retrievals_merge_conservatively() {

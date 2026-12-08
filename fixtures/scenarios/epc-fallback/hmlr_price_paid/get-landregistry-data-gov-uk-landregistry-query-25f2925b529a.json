@@ -1,0 +1,1881 @@
+{
+  "key": "GET https://landregistry.data.gov.uk/landregistry/query?query=PREFIX+lrppi%3A+%3Chttp%3A%2F%2Flandregistry.data.gov.uk%2Fdef%2Fppi%2F%3E+PREFIX+lrcommon%3A+%3Chttp%3A%2F%2Flandregistry.data.gov.uk%2Fdef%2Fcommon%2F%3E+SELECT+%3Fid+%3Fprice+%3Fdate+%3Ftype+%3Festate+%3Fnew+%3Fcategory+%3Fpaon+%3Fsaon+%3Fstreet+%3Flocality+%3Ftown+%3Fdistrict+%3Fcounty+WHERE+%7B+%3Faddress+lrcommon%3Apostcode+%22DE22+1HN%22+.+%3Fsale+lrppi%3ApropertyAddress+%3Faddress+%3B+lrppi%3AtransactionId+%3Fid+%3B+lrppi%3ApricePaid+%3Fprice+%3B+lrppi%3AtransactionDate+%3Fdate+.+OPTIONAL+%7B+%3Fsale+lrppi%3ApropertyType+%3Ftype+%7D+OPTIONAL+%7B+%3Fsale+lrppi%3AestateType+%3Festate+%7D+OPTIONAL+%7B+%3Fsale+lrppi%3AnewBuild+%3Fnew+%7D+OPTIONAL+%7B+%3Fsale+lrppi%3AtransactionCategory+%3Fcategory+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Apaon+%3Fpaon+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Asaon+%3Fsaon+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Astreet+%3Fstreet+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Alocality+%3Flocality+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Atown+%3Ftown+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Adistrict+%3Fdistrict+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Acounty+%3Fcounty+%7D+%7D+ORDER+BY+DESC%28%3Fdate%29+%3Fid+LIMIT+1001",
+  "recorded_at": "2026-12-08T19:22:50.190598Z",
+  "request": {
+    "method": "GET",
+    "url": "https://landregistry.data.gov.uk/landregistry/query?query=PREFIX+lrppi%3A+%3Chttp%3A%2F%2Flandregistry.data.gov.uk%2Fdef%2Fppi%2F%3E+PREFIX+lrcommon%3A+%3Chttp%3A%2F%2Flandregistry.data.gov.uk%2Fdef%2Fcommon%2F%3E+SELECT+%3Fid+%3Fprice+%3Fdate+%3Ftype+%3Festate+%3Fnew+%3Fcategory+%3Fpaon+%3Fsaon+%3Fstreet+%3Flocality+%3Ftown+%3Fdistrict+%3Fcounty+WHERE+%7B+%3Faddress+lrcommon%3Apostcode+%22DE22+1HN%22+.+%3Fsale+lrppi%3ApropertyAddress+%3Faddress+%3B+lrppi%3AtransactionId+%3Fid+%3B+lrppi%3ApricePaid+%3Fprice+%3B+lrppi%3AtransactionDate+%3Fdate+.+OPTIONAL+%7B+%3Fsale+lrppi%3ApropertyType+%3Ftype+%7D+OPTIONAL+%7B+%3Fsale+lrppi%3AestateType+%3Festate+%7D+OPTIONAL+%7B+%3Fsale+lrppi%3AnewBuild+%3Fnew+%7D+OPTIONAL+%7B+%3Fsale+lrppi%3AtransactionCategory+%3Fcategory+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Apaon+%3Fpaon+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Asaon+%3Fsaon+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Astreet+%3Fstreet+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Alocality+%3Flocality+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Atown+%3Ftown+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Adistrict+%3Fdistrict+%7D+OPTIONAL+%7B+%3Faddress+lrcommon%3Acounty+%3Fcounty+%7D+%7D+ORDER+BY+DESC%28%3Fdate%29+%3Fid+LIMIT+1001",
+    "headers": {
+      "accept": "application/sparql-results+json"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/sparql-results+json; charset=utf-8"
+    },
+    "body": {
+      "json": {
+        "head": {
+          "vars": [
+            "id",
+            "price",
+            "date",
+            "type",
+            "estate",
+            "new",
+            "category",
+            "paon",
+            "saon",
+            "street",
+            "locality",
+            "town",
+            "district",
+            "county"
+          ]
+        },
+        "results": {
+          "bindings": [
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2026-05-29"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "00000000-0000-4000-8000-00000000000A"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "1"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "465123"
+              },
+              "street": {
+                "type": "literal",
+                "value": "SAMPLE AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/semi-detached"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2025-03-13"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "00000000-0000-4000-8000-00000000000B"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "3"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "102123"
+              },
+              "street": {
+                "type": "literal",
+                "value": "SAMPLE AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/terraced"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/additionalPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2023-10-20"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "00000000-0000-4000-8000-00000000000C"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "5"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "139123"
+              },
+              "street": {
+                "type": "literal",
+                "value": "SAMPLE AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/terraced"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/additionalPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2023-07-21"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "00000000-0000-4000-8000-00000000000D"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "7"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "176123"
+              },
+              "street": {
+                "type": "literal",
+                "value": "SAMPLE AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/terraced"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2022-06-23"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "00000000-0000-4000-8000-00000000000E"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "9"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "213123"
+              },
+              "street": {
+                "type": "literal",
+                "value": "SAMPLE AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/terraced"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2021-10-04"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "00000000-0000-4000-8000-00000000000F"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "1"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "250123"
+              },
+              "street": {
+                "type": "literal",
+                "value": "SAMPLE AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/semi-detached"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2021-06-20"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "00000000-0000-4000-8000-000000000010"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "11"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "287123"
+              },
+              "street": {
+                "type": "literal",
+                "value": "SAMPLE AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/detached"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2019-09-06"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "00000000-0000-4000-8000-000000000011"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "9"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "324123"
+              },
+              "street": {
+                "type": "literal",
+                "value": "SAMPLE AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/semi-detached"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2019-06-21"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "00000000-0000-4000-8000-000000000012"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "11"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "361123"
+              },
+              "street": {
+                "type": "literal",
+                "value": "SAMPLE AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/detached"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2018-06-29"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "00000000-0000-4000-8000-000000000013"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "13"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "398123"
+              },
+              "street": {
+                "type": "literal",
+                "value": "SAMPLE AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/semi-detached"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2017-11-10"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "00000000-0000-4000-8000-000000000014"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "3"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "435123"
+              },
+              "street": {
+                "type": "literal",
+                "value": "SAMPLE AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/terraced"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2017-04-10"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "00000000-0000-4000-8000-000000000015"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "13"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "472123"
+              },
+              "street": {
+                "type": "literal",
+                "value": "SAMPLE AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/semi-detached"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2015-11-06"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "00000000-0000-4000-8000-000000000016"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "15"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "109123"
+              },
+              "street": {
+                "type": "literal",
+                "value": "SAMPLE AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/terraced"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2011-12-22"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "00000000-0000-4000-8000-000000000017"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "15"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "146123"
+              },
+              "street": {
+                "type": "literal",
+                "value": "SAMPLE AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/terraced"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2010-06-21"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "00000000-0000-4000-8000-000000000018"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "7"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "183123"
+              },
+              "street": {
+                "type": "literal",
+                "value": "SAMPLE AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/terraced"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2009-03-20"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "00000000-0000-4000-8000-000000000019"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "13"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "220123"
+              },
+              "street": {
+                "type": "literal",
+                "value": "SAMPLE AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/semi-detached"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2007-06-01"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "00000000-0000-4000-8000-00000000001A"
+              },
+              "locality": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "3"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "257123"
+              },
+              "street": {
+                "type": "literal",
+                "value": "SAMPLE AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/terraced"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2006-11-15"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "00000000-0000-4000-8000-00000000001B"
+              },
+              "locality": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "17"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "294123"
+              },
+              "street": {
+                "type": "literal",
+                "value": "SAMPLE AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/semi-detached"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2005-12-20"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "00000000-0000-4000-8000-00000000001C"
+              },
+              "locality": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "17"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "331123"
+              },
+              "street": {
+                "type": "literal",
+                "value": "SAMPLE AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/semi-detached"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2005-12-15"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "00000000-0000-4000-8000-00000000001D"
+              },
+              "locality": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "11"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "368123"
+              },
+              "street": {
+                "type": "literal",
+                "value": "SAMPLE AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/detached"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2004-09-07"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "00000000-0000-4000-8000-00000000001E"
+              },
+              "locality": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "19"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "405123"
+              },
+              "street": {
+                "type": "literal",
+                "value": "SAMPLE AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/terraced"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2003-07-07"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "00000000-0000-4000-8000-00000000001F"
+              },
+              "locality": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "21"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "442123"
+              },
+              "street": {
+                "type": "literal",
+                "value": "SAMPLE AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/terraced"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2002-06-11"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "00000000-0000-4000-8000-000000000020"
+              },
+              "locality": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "23"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "479123"
+              },
+              "street": {
+                "type": "literal",
+                "value": "SAMPLE AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/terraced"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2001-05-31"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "00000000-0000-4000-8000-000000000021"
+              },
+              "locality": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "11"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "116123"
+              },
+              "street": {
+                "type": "literal",
+                "value": "SAMPLE AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/detached"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2001-05-25"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "00000000-0000-4000-8000-000000000022"
+              },
+              "locality": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "3"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "153123"
+              },
+              "street": {
+                "type": "literal",
+                "value": "SAMPLE AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/terraced"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2000-12-20"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "00000000-0000-4000-8000-000000000023"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "11"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "190123"
+              },
+              "street": {
+                "type": "literal",
+                "value": "SAMPLE AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/detached"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2000-09-18"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "00000000-0000-4000-8000-000000000024"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "3"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "227123"
+              },
+              "street": {
+                "type": "literal",
+                "value": "SAMPLE AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/terraced"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "2000-04-11"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "00000000-0000-4000-8000-000000000025"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "11"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "264123"
+              },
+              "street": {
+                "type": "literal",
+                "value": "SAMPLE AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/detached"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "1998-07-16"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "00000000-0000-4000-8000-000000000026"
+              },
+              "locality": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "25"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "301123"
+              },
+              "street": {
+                "type": "literal",
+                "value": "SAMPLE AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/terraced"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "1997-10-03"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "00000000-0000-4000-8000-000000000027"
+              },
+              "locality": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "25"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "338123"
+              },
+              "street": {
+                "type": "literal",
+                "value": "SAMPLE AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/terraced"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "1997-03-26"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "00000000-0000-4000-8000-000000000028"
+              },
+              "locality": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "27"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "375123"
+              },
+              "street": {
+                "type": "literal",
+                "value": "SAMPLE AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/semi-detached"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "1997-02-28"
+              },
+              "district": {
+                "type": "literal",
+                "value": "CITY OF DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "00000000-0000-4000-8000-000000000029"
+              },
+              "locality": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "29"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "412123"
+              },
+              "street": {
+                "type": "literal",
+                "value": "SAMPLE AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/terraced"
+              }
+            },
+            {
+              "category": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/ppi/standardPricePaidTransaction"
+              },
+              "county": {
+                "type": "literal",
+                "value": "DERBYSHIRE"
+              },
+              "date": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#date",
+                "type": "literal",
+                "value": "1996-11-22"
+              },
+              "district": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "estate": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/freehold"
+              },
+              "id": {
+                "datatype": "http://landregistry.data.gov.uk/def/ppi/TransactionIdDatatype",
+                "type": "literal",
+                "value": "00000000-0000-4000-8000-00000000002A"
+              },
+              "locality": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "new": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#boolean",
+                "type": "literal",
+                "value": "false"
+              },
+              "paon": {
+                "type": "literal",
+                "value": "9"
+              },
+              "price": {
+                "datatype": "http://www.w3.org/2001/XMLSchema#integer",
+                "type": "literal",
+                "value": "449123"
+              },
+              "street": {
+                "type": "literal",
+                "value": "SAMPLE AVENUE"
+              },
+              "town": {
+                "type": "literal",
+                "value": "DERBY"
+              },
+              "type": {
+                "type": "uri",
+                "value": "http://landregistry.data.gov.uk/def/common/semi-detached"
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

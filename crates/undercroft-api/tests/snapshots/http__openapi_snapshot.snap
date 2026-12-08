@@ -573,7 +573,8 @@ expression: "undercroft_api::openapi()"
           "PROXIMITY_METRES",
           "POSTCODE_MATCH",
           "UPRN_MATCH",
-          "AREA_STATISTIC"
+          "AREA_STATISTIC",
+          "ADDRESS_MATCH"
         ]
       },
       "PickerAddress": {

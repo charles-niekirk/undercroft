@@ -35,6 +35,14 @@ expression: stable(report)
     {
       "text": "Contains public sector information from data.police.uk licensed under the Open Government Licence v3.0.",
       "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
+    },
+    {
+      "text": "Contains HM Land Registry data © Crown copyright and database right 2021. This data is licensed under the Open Government Licence v3.0.",
+      "url": "https://www.gov.uk/government/statistical-data-sets/price-paid-data-downloads"
+    },
+    {
+      "text": "Price Paid Data contains address data processed against Ordnance Survey's AddressBase Premium product, which incorporates Royal Mail's PAF® database (Address Data). Royal Mail and Ordnance Survey permit the use of the Address Data for personal and/or non-commercial use, and to display it for the purpose of providing residential property price information services. Any other use of the Address Data needs Royal Mail's permission (address.management@royalmail.com).",
+      "url": "https://www.gov.uk/government/statistical-data-sets/price-paid-data-downloads"
     }
   ],
   "cards": [
@@ -204,6 +212,243 @@ expression: stable(report)
       "severity": "INFO",
       "summary": "300 crimes recorded by the police in the area around the centre of DE22 1HN (within about a mile, 1.6 km, of the middle of its 250 m grid square) in the 12 months to Sep 2026. Most common: violence and sexual offences (110).",
       "title": "Crime nearby"
+    },
+    {
+      "category": "PRICE_HISTORY",
+      "caveats": [
+        "These are the postcode's sales, not only this property's: no particular property was chosen. Choose the address to see its own sales.",
+        "Addresses are HM Land Registry's, processed against Ordnance Survey AddressBase, which incorporates Royal Mail's PAF database. Royal Mail and Ordnance Survey permit their use for personal and non-commercial purposes and for displaying residential property price information; any other use needs Royal Mail's permission.",
+        "Price Paid Data records residential sales for value lodged with HM Land Registry since 1995. It leaves out, among others, Right to Buy sales at a discount, transfers that were not sales, and recent sales not yet registered (it is published monthly, some weeks to months behind)."
+      ],
+      "details": {
+        "category_b_sales": 2,
+        "leasehold_sales": 0,
+        "new_build_sales": 0,
+        "postcode_sales_read": 33,
+        "property_match": {
+          "status": "NOT_CHOSEN"
+        },
+        "sales": [
+          {
+            "address": "1 SAMPLE AVENUE",
+            "category": "A",
+            "date": "2026-05-29",
+            "new_build": false,
+            "price": 465123,
+            "property_type": "SEMI_DETACHED",
+            "tenure": "FREEHOLD",
+            "transaction_id": "00000000-0000-4000-8000-00000000000A"
+          },
+          {
+            "address": "3 SAMPLE AVENUE",
+            "category": "A",
+            "date": "2025-03-13",
+            "new_build": false,
+            "price": 102123,
+            "property_type": "TERRACED",
+            "tenure": "FREEHOLD",
+            "transaction_id": "00000000-0000-4000-8000-00000000000B"
+          },
+          {
+            "address": "5 SAMPLE AVENUE",
+            "category": "B",
+            "date": "2023-10-20",
+            "new_build": false,
+            "price": 139123,
+            "property_type": "TERRACED",
+            "tenure": "FREEHOLD",
+            "transaction_id": "00000000-0000-4000-8000-00000000000C"
+          },
+          {
+            "address": "7 SAMPLE AVENUE",
+            "category": "B",
+            "date": "2023-07-21",
+            "new_build": false,
+            "price": 176123,
+            "property_type": "TERRACED",
+            "tenure": "FREEHOLD",
+            "transaction_id": "00000000-0000-4000-8000-00000000000D"
+          },
+          {
+            "address": "9 SAMPLE AVENUE",
+            "category": "A",
+            "date": "2022-06-23",
+            "new_build": false,
+            "price": 213123,
+            "property_type": "TERRACED",
+            "tenure": "FREEHOLD",
+            "transaction_id": "00000000-0000-4000-8000-00000000000E"
+          },
+          {
+            "address": "1 SAMPLE AVENUE",
+            "category": "A",
+            "date": "2021-10-04",
+            "new_build": false,
+            "price": 250123,
+            "property_type": "SEMI_DETACHED",
+            "tenure": "FREEHOLD",
+            "transaction_id": "00000000-0000-4000-8000-00000000000F"
+          },
+          {
+            "address": "11 SAMPLE AVENUE",
+            "category": "A",
+            "date": "2021-06-20",
+            "new_build": false,
+            "price": 287123,
+            "property_type": "DETACHED",
+            "tenure": "FREEHOLD",
+            "transaction_id": "00000000-0000-4000-8000-000000000010"
+          },
+          {
+            "address": "9 SAMPLE AVENUE",
+            "category": "A",
+            "date": "2019-09-06",
+            "new_build": false,
+            "price": 324123,
+            "property_type": "SEMI_DETACHED",
+            "tenure": "FREEHOLD",
+            "transaction_id": "00000000-0000-4000-8000-000000000011"
+          },
+          {
+            "address": "11 SAMPLE AVENUE",
+            "category": "A",
+            "date": "2019-06-21",
+            "new_build": false,
+            "price": 361123,
+            "property_type": "DETACHED",
+            "tenure": "FREEHOLD",
+            "transaction_id": "00000000-0000-4000-8000-000000000012"
+          },
+          {
+            "address": "13 SAMPLE AVENUE",
+            "category": "A",
+            "date": "2018-06-29",
+            "new_build": false,
+            "price": 398123,
+            "property_type": "SEMI_DETACHED",
+            "tenure": "FREEHOLD",
+            "transaction_id": "00000000-0000-4000-8000-000000000013"
+          },
+          {
+            "address": "3 SAMPLE AVENUE",
+            "category": "A",
+            "date": "2017-11-10",
+            "new_build": false,
+            "price": 435123,
+            "property_type": "TERRACED",
+            "tenure": "FREEHOLD",
+            "transaction_id": "00000000-0000-4000-8000-000000000014"
+          },
+          {
+            "address": "13 SAMPLE AVENUE",
+            "category": "A",
+            "date": "2017-04-10",
+            "new_build": false,
+            "price": 472123,
+            "property_type": "SEMI_DETACHED",
+            "tenure": "FREEHOLD",
+            "transaction_id": "00000000-0000-4000-8000-000000000015"
+          },
+          {
+            "address": "15 SAMPLE AVENUE",
+            "category": "A",
+            "date": "2015-11-06",
+            "new_build": false,
+            "price": 109123,
+            "property_type": "TERRACED",
+            "tenure": "FREEHOLD",
+            "transaction_id": "00000000-0000-4000-8000-000000000016"
+          },
+          {
+            "address": "15 SAMPLE AVENUE",
+            "category": "A",
+            "date": "2011-12-22",
+            "new_build": false,
+            "price": 146123,
+            "property_type": "TERRACED",
+            "tenure": "FREEHOLD",
+            "transaction_id": "00000000-0000-4000-8000-000000000017"
+          },
+          {
+            "address": "7 SAMPLE AVENUE",
+            "category": "A",
+            "date": "2010-06-21",
+            "new_build": false,
+            "price": 183123,
+            "property_type": "TERRACED",
+            "tenure": "FREEHOLD",
+            "transaction_id": "00000000-0000-4000-8000-000000000018"
+          },
+          {
+            "address": "13 SAMPLE AVENUE",
+            "category": "A",
+            "date": "2009-03-20",
+            "new_build": false,
+            "price": 220123,
+            "property_type": "SEMI_DETACHED",
+            "tenure": "FREEHOLD",
+            "transaction_id": "00000000-0000-4000-8000-000000000019"
+          },
+          {
+            "address": "3 SAMPLE AVENUE",
+            "category": "A",
+            "date": "2007-06-01",
+            "new_build": false,
+            "price": 257123,
+            "property_type": "TERRACED",
+            "tenure": "FREEHOLD",
+            "transaction_id": "00000000-0000-4000-8000-00000000001A"
+          },
+          {
+            "address": "17 SAMPLE AVENUE",
+            "category": "A",
+            "date": "2006-11-15",
+            "new_build": false,
+            "price": 294123,
+            "property_type": "SEMI_DETACHED",
+            "tenure": "FREEHOLD",
+            "transaction_id": "00000000-0000-4000-8000-00000000001B"
+          },
+          {
+            "address": "17 SAMPLE AVENUE",
+            "category": "A",
+            "date": "2005-12-20",
+            "new_build": false,
+            "price": 331123,
+            "property_type": "SEMI_DETACHED",
+            "tenure": "FREEHOLD",
+            "transaction_id": "00000000-0000-4000-8000-00000000001C"
+          },
+          {
+            "address": "11 SAMPLE AVENUE",
+            "category": "A",
+            "date": "2005-12-15",
+            "new_build": false,
+            "price": 368123,
+            "property_type": "DETACHED",
+            "tenure": "FREEHOLD",
+            "transaction_id": "00000000-0000-4000-8000-00000000001D"
+          }
+        ],
+        "sales_listed": 20,
+        "scope": "POSTCODE",
+        "truncated": false
+      },
+      "id": "price-paid.sales",
+      "provenance": {
+        "cached": false,
+        "data_as_of": "2026-05-29",
+        "licence": "OGL-UK-3.0",
+        "match_type": "POSTCODE_MATCH",
+        "retrieved_at": "[timestamp]",
+        "source_dataset": "Price Paid Data",
+        "source_id": "HMLR_PRICE_PAID",
+        "source_url": "https://landregistry.data.gov.uk/app/ppd",
+        "stale": false
+      },
+      "severity": "INFO",
+      "summary": "Price Paid Data records 33 sales in this postcode since 1996. The latest was £465,123 on 29 May 2026.",
+      "title": "Sales history"
     },
     {
       "category": "FLOOD_RISK",
@@ -395,7 +640,7 @@ expression: stable(report)
   "summary": {
     "amber": 0,
     "clear": 5,
-    "info": 1,
+    "info": 2,
     "red": 0,
     "unavailable": 1
   }

@@ -42,6 +42,9 @@ const WINDOW: [&str; 12] = [
     "2026-06", "2026-07", "2026-08", "2026-09",
 ];
 
+/// HM Land Registry's SPARQL endpoint.
+const PRICE_PAID_PATH: &str = "/landregistry/query";
+
 /// The flood warning area around Bath.
 const AVON: &str = "112WAFTUBA";
 
@@ -138,6 +141,17 @@ async fn serve_sources(server: &MockServer) {
     for month in WINDOW {
         serve_month(server, month, json_body(&burglaries(month, 3))).await;
     }
+
+    // No recorded sale.
+    serve(
+        server,
+        PRICE_PAID_PATH,
+        ResponseTemplate::new(200).set_body_raw(
+            json!({ "head": { "vars": [] }, "results": { "bindings": [] } }).to_string(),
+            "application/sparql-results+json",
+        ),
+    )
+    .await;
 }
 
 async fn serve_month(server: &MockServer, month: &str, response: ResponseTemplate) {
@@ -181,10 +195,11 @@ fn reports_with(server: &MockServer, setup: Setup) -> Reports {
             police_url: Some(base.clone()),
             // A cold report in milliseconds, not the 4 s the real pace takes.
             police_rate_limit: Some(RateLimit::per_second(1_000)),
-            epc_url: Some(base),
+            epc_url: Some(base.clone()),
             // Certificates are judged against this day, so the fixtures'
             // ages (and the snapshots) do not change as time passes.
             epc_today: Some(time::macros::date!(2026 - 12 - 08)),
+            price_paid_url: Some(base.join(PRICE_PAID_PATH).unwrap()),
         },
         epc_token: Some(EpcToken::new("test-token").unwrap()),
         ..SourcesConfig::default()
@@ -579,7 +594,8 @@ async fn sources_lists_postcodes_io_then_every_source_with_its_circuit() {
             "EA_FLOOD_WARNINGS",
             "EA_FLOOD_RISK",
             "POLICE_UK",
-            "EPC"
+            "EPC",
+            "HMLR_PRICE_PAID",
         ]
     );
     for source in &sources {
@@ -593,6 +609,7 @@ async fn sources_lists_postcodes_io_then_every_source_with_its_circuit() {
     };
     assert_eq!(ttl("EA_FLOOD_WARNINGS"), 15 * 60);
     assert_eq!(ttl("POSTCODES_IO"), 30 * 24 * 60 * 60);
+    assert_eq!(ttl("HMLR_PRICE_PAID"), 7 * 24 * 60 * 60);
 }
 
 // --- building precision (?uprn=) --------------------------------------------------

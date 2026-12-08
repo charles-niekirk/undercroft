@@ -188,8 +188,12 @@ fn assert_out_of_jurisdiction(report: &Value, ids: &[&str]) {
 }
 
 #[tokio::test]
-async fn devolved_nations_asked_only_postcodes_io_and_the_police() {
-    assert_only_recorded("devolved", &["police_uk", "postcodes_io"]);
+async fn devolved_nations_asked_only_postcodes_io_the_police_and_land_registry() {
+    // HM Land Registry for Cardiff only: Price Paid covers England and Wales.
+    assert_only_recorded(
+        "devolved",
+        &["hmlr_price_paid", "police_uk", "postcodes_io"],
+    );
 }
 
 #[tokio::test]
@@ -218,6 +222,8 @@ async fn cardiff_cf10_has_crime_and_the_welsh_banner() {
         card(&report, "epc.certificate")["unavailable_reason"],
         "NO_PROPERTY_MATCH"
     );
+    // Price Paid covers Wales; this postcode has no recorded sale.
+    assert_eq!(severity(&report, "price-paid.sales"), "CLEAR");
 
     insta::assert_json_snapshot!(stable(report));
 }
@@ -232,7 +238,8 @@ async fn edinburgh_eh1_has_no_crime_and_the_scottish_banner() {
         json!({
             "country": "SCOTLAND",
             "unsupported_sources":
-                ["PLANNING_DATA", "EA_FLOOD_WARNINGS", "EA_FLOOD_RISK", "POLICE_UK", "EPC"],
+                ["PLANNING_DATA", "EA_FLOOD_WARNINGS", "EA_FLOOD_RISK", "POLICE_UK", "EPC",
+                 "HMLR_PRICE_PAID"],
             "banner_message": "Coverage in Scotland is limited. Many national datasets used \
                 here cover England, or England and Wales, only, so their checks are marked \
                 out of jurisdiction. Check planning constraints with the local council, \
@@ -249,6 +256,7 @@ async fn edinburgh_eh1_has_no_crime_and_the_scottish_banner() {
             "flood.zone",
             "crime.street",
             "epc.certificate",
+            "price-paid.sales",
         ],
     );
     // No source ran, so only the geocode is attributed.
@@ -266,7 +274,8 @@ async fn belfast_bt1_has_crime_and_the_northern_irish_banner() {
         report["jurisdiction"],
         json!({
             "country": "NORTHERN_IRELAND",
-            "unsupported_sources": ["PLANNING_DATA", "EA_FLOOD_WARNINGS", "EA_FLOOD_RISK", "EPC"],
+            "unsupported_sources":
+                ["PLANNING_DATA", "EA_FLOOD_WARNINGS", "EA_FLOOD_RISK", "EPC", "HMLR_PRICE_PAID"],
             "banner_message": "Coverage in Northern Ireland is limited. Most national \
                 datasets used here cover Great Britain only, so their checks are marked out \
                 of jurisdiction. Check planning constraints with the local council and flood \
@@ -280,6 +289,7 @@ async fn belfast_bt1_has_crime_and_the_northern_irish_banner() {
             "flood.live",
             "flood.zone",
             "epc.certificate",
+            "price-paid.sales",
         ],
     );
     assert_eq!(severity(&report, "crime.street"), "INFO");

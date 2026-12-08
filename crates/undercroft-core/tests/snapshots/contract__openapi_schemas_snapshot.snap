@@ -197,7 +197,8 @@ expression: schemas()
       "PROXIMITY_METRES",
       "POSTCODE_MATCH",
       "UPRN_MATCH",
-      "AREA_STATISTIC"
+      "AREA_STATISTIC",
+      "ADDRESS_MATCH"
     ],
     "type": "string"
   },

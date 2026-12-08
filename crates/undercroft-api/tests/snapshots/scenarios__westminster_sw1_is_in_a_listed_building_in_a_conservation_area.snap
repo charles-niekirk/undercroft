@@ -35,6 +35,14 @@ expression: stable(report)
     {
       "text": "Contains public sector information from data.police.uk licensed under the Open Government Licence v3.0.",
       "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
+    },
+    {
+      "text": "Contains HM Land Registry data © Crown copyright and database right 2021. This data is licensed under the Open Government Licence v3.0.",
+      "url": "https://www.gov.uk/government/statistical-data-sets/price-paid-data-downloads"
+    },
+    {
+      "text": "Price Paid Data contains address data processed against Ordnance Survey's AddressBase Premium product, which incorporates Royal Mail's PAF® database (Address Data). Royal Mail and Ordnance Survey permit the use of the Address Data for personal and/or non-commercial use, and to display it for the purpose of providing residential property price information services. Any other use of the Address Data needs Royal Mail's permission (address.management@royalmail.com).",
+      "url": "https://www.gov.uk/government/statistical-data-sets/price-paid-data-downloads"
     }
   ],
   "cards": [
@@ -4626,6 +4634,40 @@ expression: stable(report)
       "title": "Very low risk of flooding from surface water"
     },
     {
+      "category": "PRICE_HISTORY",
+      "caveats": [
+        "None recorded in national open data; verify with the local council.",
+        "Price Paid Data records residential sales for value lodged with HM Land Registry since 1995. It leaves out, among others, Right to Buy sales at a discount, transfers that were not sales, and recent sales not yet registered (it is published monthly, some weeks to months behind)."
+      ],
+      "details": {
+        "category_b_sales": 0,
+        "leasehold_sales": 0,
+        "new_build_sales": 0,
+        "postcode_sales_read": 0,
+        "property_match": {
+          "status": "NOT_CHOSEN"
+        },
+        "sales": [],
+        "sales_listed": 0,
+        "scope": "POSTCODE",
+        "truncated": false
+      },
+      "id": "price-paid.sales",
+      "provenance": {
+        "cached": false,
+        "licence": "OGL-UK-3.0",
+        "match_type": "POSTCODE_MATCH",
+        "retrieved_at": "[timestamp]",
+        "source_dataset": "Price Paid Data",
+        "source_id": "HMLR_PRICE_PAID",
+        "source_url": "https://landregistry.data.gov.uk/app/ppd",
+        "stale": false
+      },
+      "severity": "CLEAR",
+      "summary": "Price Paid Data records no sales in this postcode since 1995.",
+      "title": "Sales history"
+    },
+    {
       "category": "RUNNING_COSTS",
       "caveats": [],
       "id": "epc.certificate",
@@ -4664,7 +4706,7 @@ expression: stable(report)
   },
   "summary": {
     "amber": 3,
-    "clear": 2,
+    "clear": 3,
     "info": 2,
     "red": 3,
     "unavailable": 1

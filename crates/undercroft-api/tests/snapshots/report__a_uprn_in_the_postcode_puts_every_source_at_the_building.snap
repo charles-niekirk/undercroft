@@ -51,6 +51,14 @@ expression: stable(report)
     {
       "text": "Address data (address lines and postcode) is processed against Ordnance Survey's AddressBase Premium product, which incorporates Royal Mail's PAF database. MHCLG has published it with the consent of Ordnance Survey and Royal Mail Group Limited, who reserve all their respective copyright, database rights, trademarks and other intellectual property rights. Its use is permitted solely for purposes related to the energy performance of buildings.",
       "url": "https://get-energy-performance-data.communities.gov.uk/guidance/licensing-restrictions"
+    },
+    {
+      "text": "Contains HM Land Registry data © Crown copyright and database right 2021. This data is licensed under the Open Government Licence v3.0.",
+      "url": "https://www.gov.uk/government/statistical-data-sets/price-paid-data-downloads"
+    },
+    {
+      "text": "Price Paid Data contains address data processed against Ordnance Survey's AddressBase Premium product, which incorporates Royal Mail's PAF® database (Address Data). Royal Mail and Ordnance Survey permit the use of the Address Data for personal and/or non-commercial use, and to display it for the purpose of providing residential property price information services. Any other use of the Address Data needs Royal Mail's permission (address.management@royalmail.com).",
+      "url": "https://www.gov.uk/government/statistical-data-sets/price-paid-data-downloads"
     }
   ],
   "cards": [
@@ -492,6 +500,40 @@ expression: stable(report)
       "severity": "CLEAR",
       "summary": "No Article 4 direction, conservation area, green belt, World Heritage Site or tree preservation order is recorded at the property's location, and no listed building within 30 m or brownfield land within 250 m.",
       "title": "Planning constraints"
+    },
+    {
+      "category": "PRICE_HISTORY",
+      "caveats": [
+        "None recorded in national open data; verify with the local council.",
+        "Price Paid Data records residential sales for value lodged with HM Land Registry since 1995. It leaves out, among others, Right to Buy sales at a discount, transfers that were not sales, and recent sales not yet registered (it is published monthly, some weeks to months behind)."
+      ],
+      "details": {
+        "category_b_sales": 0,
+        "leasehold_sales": 0,
+        "new_build_sales": 0,
+        "postcode_sales_read": 0,
+        "property_match": {
+          "status": "NO_MATCH"
+        },
+        "sales": [],
+        "sales_listed": 0,
+        "scope": "POSTCODE",
+        "truncated": false
+      },
+      "id": "price-paid.sales",
+      "provenance": {
+        "cached": false,
+        "licence": "OGL-UK-3.0",
+        "match_type": "POSTCODE_MATCH",
+        "retrieved_at": "[timestamp]",
+        "source_dataset": "Price Paid Data",
+        "source_id": "HMLR_PRICE_PAID",
+        "source_url": "https://landregistry.data.gov.uk/app/ppd",
+        "stale": false
+      },
+      "severity": "CLEAR",
+      "summary": "Price Paid Data records no sales in this postcode since 1995.",
+      "title": "Sales history"
     }
   ],
   "coordinates": {
@@ -516,7 +558,7 @@ expression: stable(report)
   },
   "summary": {
     "amber": 1,
-    "clear": 4,
+    "clear": 5,
     "info": 3,
     "red": 2,
     "unavailable": 0

@@ -389,7 +389,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
   - TTL capped at 30 days, as the Ofcom terms require; no dataset building. The
     attribution and disclaimer text Ofcom requires go in `attributions[]`.
   - Rate limit: 100 calls/min (basic tier).
-- [ ] **3.6 Price paid** ∥ — `feat/3.6-price-paid`
+- [x] **3.6 Price paid** ∥ — `feat/3.6-price-paid`
   - Depends on: 3.3
   - Model: **Opus 5.5** (SPARQL and fuzzy PAON/SAON address matching)
   - HM Land Registry SPARQL query by postcode, cached 7 days.

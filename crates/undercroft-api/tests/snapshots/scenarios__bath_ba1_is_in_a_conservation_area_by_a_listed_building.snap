@@ -35,6 +35,14 @@ expression: stable(report)
     {
       "text": "Contains public sector information from data.police.uk licensed under the Open Government Licence v3.0.",
       "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
+    },
+    {
+      "text": "Contains HM Land Registry data © Crown copyright and database right 2021. This data is licensed under the Open Government Licence v3.0.",
+      "url": "https://www.gov.uk/government/statistical-data-sets/price-paid-data-downloads"
+    },
+    {
+      "text": "Price Paid Data contains address data processed against Ordnance Survey's AddressBase Premium product, which incorporates Royal Mail's PAF® database (Address Data). Royal Mail and Ordnance Survey permit the use of the Address Data for personal and/or non-commercial use, and to display it for the purpose of providing residential property price information services. Any other use of the Address Data needs Royal Mail's permission (address.management@royalmail.com).",
+      "url": "https://www.gov.uk/government/statistical-data-sets/price-paid-data-downloads"
     }
   ],
   "cards": [
@@ -3005,6 +3013,133 @@ expression: stable(report)
       "title": "Crime nearby"
     },
     {
+      "category": "PRICE_HISTORY",
+      "caveats": [
+        "These are the postcode's sales, not only this property's: no particular property was chosen. Choose the address to see its own sales.",
+        "Addresses are HM Land Registry's, processed against Ordnance Survey AddressBase, which incorporates Royal Mail's PAF database. Royal Mail and Ordnance Survey permit their use for personal and non-commercial purposes and for displaying residential property price information; any other use needs Royal Mail's permission.",
+        "Price Paid Data records residential sales for value lodged with HM Land Registry since 1995. It leaves out, among others, Right to Buy sales at a discount, transfers that were not sales, and recent sales not yet registered (it is published monthly, some weeks to months behind)."
+      ],
+      "details": {
+        "category_b_sales": 2,
+        "leasehold_sales": 7,
+        "new_build_sales": 1,
+        "postcode_sales_read": 9,
+        "property_match": {
+          "status": "NOT_CHOSEN"
+        },
+        "sales": [
+          {
+            "address": "FLAT 1, EXAMPLE HOUSE EXAMPLE TERRACE",
+            "category": "A",
+            "date": "2026-08-26",
+            "new_build": false,
+            "price": 132123,
+            "property_type": "FLAT_MAISONETTE",
+            "tenure": "LEASEHOLD",
+            "transaction_id": "00000000-0000-4000-8000-000000000001"
+          },
+          {
+            "address": "1 EXAMPLE TERRACE",
+            "category": "B",
+            "date": "2024-10-18",
+            "new_build": false,
+            "price": 169123,
+            "property_type": "TERRACED",
+            "tenure": "FREEHOLD",
+            "transaction_id": "00000000-0000-4000-8000-000000000002"
+          },
+          {
+            "address": "FLAT 2, EXAMPLE HOUSE EXAMPLE TERRACE",
+            "category": "A",
+            "date": "2024-04-26",
+            "new_build": false,
+            "price": 206123,
+            "property_type": "FLAT_MAISONETTE",
+            "tenure": "LEASEHOLD",
+            "transaction_id": "00000000-0000-4000-8000-000000000003"
+          },
+          {
+            "address": "3 EXAMPLE TERRACE",
+            "category": "B",
+            "date": "2018-10-12",
+            "new_build": false,
+            "price": 243123,
+            "property_type": "OTHER",
+            "tenure": "LEASEHOLD",
+            "transaction_id": "00000000-0000-4000-8000-000000000004"
+          },
+          {
+            "address": "FLAT 3, EXAMPLE HOUSE EXAMPLE TERRACE",
+            "category": "A",
+            "date": "2008-01-14",
+            "new_build": false,
+            "price": 280123,
+            "property_type": "FLAT_MAISONETTE",
+            "tenure": "LEASEHOLD",
+            "transaction_id": "00000000-0000-4000-8000-000000000005"
+          },
+          {
+            "address": "FLAT 1, EXAMPLE HOUSE EXAMPLE TERRACE",
+            "category": "A",
+            "date": "2007-02-09",
+            "new_build": false,
+            "price": 317123,
+            "property_type": "FLAT_MAISONETTE",
+            "tenure": "LEASEHOLD",
+            "transaction_id": "00000000-0000-4000-8000-000000000006"
+          },
+          {
+            "address": "FLAT 2, EXAMPLE HOUSE EXAMPLE TERRACE",
+            "category": "A",
+            "date": "2003-10-31",
+            "new_build": false,
+            "price": 354123,
+            "property_type": "FLAT_MAISONETTE",
+            "tenure": "LEASEHOLD",
+            "transaction_id": "00000000-0000-4000-8000-000000000007"
+          },
+          {
+            "address": "FLAT 3, EXAMPLE HOUSE EXAMPLE TERRACE",
+            "category": "A",
+            "date": "2003-10-31",
+            "new_build": true,
+            "price": 391123,
+            "property_type": "FLAT_MAISONETTE",
+            "tenure": "LEASEHOLD",
+            "transaction_id": "00000000-0000-4000-8000-000000000008"
+          },
+          {
+            "address": "5 EXAMPLE TERRACE",
+            "category": "A",
+            "date": "1996-04-24",
+            "new_build": false,
+            "price": 428123,
+            "property_type": "TERRACED",
+            "tenure": "FREEHOLD",
+            "transaction_id": "00000000-0000-4000-8000-000000000009"
+          }
+        ],
+        "sales_listed": 9,
+        "scope": "POSTCODE",
+        "truncated": false
+      },
+      "id": "price-paid.sales",
+      "provenance": {
+        "cached": false,
+        "data_as_of": "2026-08-26",
+        "licence": "OGL-UK-3.0",
+        "match_type": "POSTCODE_MATCH",
+        "retrieved_at": "[timestamp]",
+        "source_dataset": "Price Paid Data",
+        "source_id": "HMLR_PRICE_PAID",
+        "source_url": "https://landregistry.data.gov.uk/app/ppd",
+        "stale": false
+      },
+      "severity": "INFO",
+      "summary": "Price Paid Data records 9 sales in this postcode since 1996. The latest was £132,123 on 26 August 2026.",
+      "title": "Sales history"
+    },
+    {
       "category": "FLOOD_RISK",
       "caveats": [
         "None recorded in national open data; verify with the local council.",
@@ -3149,7 +3284,7 @@ expression: stable(report)
   "summary": {
     "amber": 2,
     "clear": 4,
-    "info": 1,
+    "info": 2,
     "red": 1,
     "unavailable": 1
   }
