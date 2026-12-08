@@ -227,7 +227,18 @@ pub struct Epc {
     /// `None` without a token.
     client: Option<Arc<client::EpcClient>>,
     ttl: Duration,
+    /// The address picker's share of the rate limit: see
+    /// [`picker_certificate`](Self::picker_certificate).
+    picker: undercroft_upstream::Budget,
 }
+
+/// The address picker's share of the register's rate limit, for the
+/// certificates it reads only to say where a UPRN came from: 2 a second,
+/// bursts of 10. That is at most a fifth of the client's burst of 50 and an
+/// eighth of its 5,000 per 5 minutes, however many pickers run at once, so
+/// reports' lookups always find tokens.
+pub const PICKER_BUDGET: undercroft_upstream::RateLimit =
+    undercroft_upstream::RateLimit::per_second(2).with_burst(10);
 
 /// Where a [`SourcesConfig`] keeps its one [`Epc`], so that every
 /// `Epc::new(&config)` shares a rate limit. Leave it at its default.
@@ -307,7 +318,19 @@ impl Epc {
             .map(|token| client::EpcClient::new(&config.upstream, base_url, token, rate_limit))
             .transpose()?
             .map(Arc::new);
-        Ok(Self { client, ttl: TTL })
+        Ok(Self {
+            client,
+            ttl: TTL,
+            picker: undercroft_upstream::Budget::new(&PICKER_BUDGET),
+        })
+    }
+
+    /// Gives the address picker this share of the rate limit instead of
+    /// [`PICKER_BUDGET`]. For tests.
+    #[must_use]
+    pub fn with_picker_budget(mut self, limit: &undercroft_upstream::RateLimit) -> Self {
+        self.picker = undercroft_upstream::Budget::new(limit);
+        self
     }
 
     /// Keeps entries for `ttl` instead of [`TTL`], when that is shorter (the
@@ -395,6 +418,30 @@ impl Epc {
         let fetching = number.clone();
         let raw: Option<RawCertificate> = fx
             .cached_for(&key, self.ttl, move |deadline| async move {
+                Ok(Fetched::new(client.certificate(&fetching, deadline).await?))
+            })
+            .await?;
+        Ok(raw.map(|raw| Certificate::new(number.clone(), raw)))
+    }
+
+    /// Like [`certificate`](Self::certificate), for the address picker: a
+    /// read the cache cannot answer first takes a token from the picker's
+    /// share of the rate limit ([`PICKER_BUDGET`]), and without one fails as
+    /// `RATE_LIMITED` without calling the register. Cached reads are free.
+    pub async fn picker_certificate(
+        &self,
+        fx: &Fetcher,
+        number: &CertificateNumber,
+    ) -> Result<Option<Certificate>, SourceError> {
+        let client = self.client()?;
+        let key = format!("certificate/v1/{number}");
+        let fetching = number.clone();
+        let budget = self.picker.clone();
+        let raw: Option<RawCertificate> = fx
+            .cached_for(&key, self.ttl, move |deadline| async move {
+                if !budget.try_take() {
+                    return Err(UpstreamError::RateLimited { retry_after: None }.into());
+                }
                 Ok(Fetched::new(client.certificate(&fetching, deadline).await?))
             })
             .await?;
