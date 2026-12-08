@@ -31,5 +31,6 @@ pub mod planning;
 // 2.3 live flood warnings
 
 // 2.4 flood risk
+pub mod flood_risk;
 
 // 2.5 crime

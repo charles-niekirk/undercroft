@@ -220,7 +220,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
     - 3 → AMBER
     - inside a warning area with nothing active → INFO ("in a flood warning area")
   - Carries the beta-service disclaimer.
-- [ ] **2.4 Long-term flood risk** ∥ — `feat/2.4-flood-risk`
+- [x] **2.4 Long-term flood risk** ∥ — `feat/2.4-flood-risk`
   - Depends on: 2.1, 1.6, 1.4
   - Model: **Opus 5.5** (OGC API Features querying with schema drift)
   - EA OGC API Features point-bbox queries, England only:
