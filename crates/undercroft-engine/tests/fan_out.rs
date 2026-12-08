@@ -19,7 +19,7 @@ use undercroft_engine::{
     DEFAULT_GRACE, DEFAULT_MAX_REPORT_TTL, Engine, EngineBuilder, EngineError, Fetcher,
     ReportContext, Requirements, Retrieval, Source, SourceError, StandIn, coverage,
 };
-use undercroft_upstream::{Instant, StatusCode, UpstreamError};
+use undercroft_upstream::{BreakerState, Instant, StatusCode, UpstreamError};
 
 const DEADLINE: Duration = Duration::from_secs(6);
 
@@ -220,6 +220,10 @@ impl Source for Fake {
 
     fn timeout(&self) -> Duration {
         self.timeout
+    }
+
+    fn breakers(&self) -> Vec<BreakerState> {
+        Vec::new()
     }
 
     fn stand_in(&self) -> StandIn {
@@ -1140,6 +1144,9 @@ impl Source for Mislabelled {
     fn timeout(&self) -> Duration {
         Duration::ZERO
     }
+    fn breakers(&self) -> Vec<BreakerState> {
+        Vec::new()
+    }
     fn stand_in(&self) -> StandIn {
         StandIn::new(
             CardId::from_static("crime.street"),
@@ -1337,7 +1344,6 @@ async fn a_report_on_a_stale_geocode_is_not_cached() {
 fn sources_are_listed_with_their_terms_and_the_worst_breaker() {
     use undercroft_core::CircuitState;
     use undercroft_engine::circuit;
-    use undercroft_upstream::BreakerState;
 
     let mut police = Fake::answering(SourceId::PoliceUk, &[("police-uk.main", Rating::Info)]);
     police.jurisdictions = coverage::ENGLAND_WALES_AND_NI;

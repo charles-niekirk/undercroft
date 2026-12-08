@@ -51,6 +51,7 @@ use crate::ReportContext;
 ///     fn jurisdictions(&self) -> &'static [Country] { coverage::ENGLAND_WALES_AND_NI }
 ///     fn ttl(&self) -> Duration { Duration::from_days(30) }
 ///     fn timeout(&self) -> Duration { Duration::from_secs(4) }
+///     fn breakers(&self) -> Vec<BreakerState> { vec![self.client.breaker_state()] }
 ///     fn stand_in(&self) -> StandIn { StandIn::new(CRIME, Category::Neighbourhood, "Crime", source_ref()) }
 ///
 ///     async fn fetch(&self, ctx: &ReportContext, fx: &Fetcher) -> Result<Self::Payload, SourceError> {
@@ -119,10 +120,11 @@ pub trait Source: Send + Sync + 'static {
     /// Where each of the source's upstream clients' circuit breakers is now,
     /// for `GET /v1/sources`. One per [`UpstreamClient`](undercroft_upstream::UpstreamClient)
     /// (flood risk has one per dataset); the engine shows the worst. Empty for
-    /// a source that calls no upstream.
-    fn breakers(&self) -> Vec<BreakerState> {
-        Vec::new()
-    }
+    /// a source that calls no upstream, such as one reading a bulk dataset.
+    ///
+    /// Required, so a source that calls an upstream cannot forget it and be
+    /// listed without a circuit state.
+    fn breakers(&self) -> Vec<BreakerState>;
 
     /// Fetches the source's data for the property, through `fx` so that it is
     /// cached and bounded by the source's deadline.
