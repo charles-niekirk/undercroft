@@ -484,10 +484,13 @@ impl Fetcher {
     /// same cache and by the same [`deadline`](Self::deadline): e.g. a source
     /// that needs the property's address from the EPC register.
     ///
-    /// Its reads are keyed, and kept, as `source`'s own (for `ttl`, within the
-    /// cache's ceiling for `source`), so they share entries and flights with
-    /// `source` itself and its retention terms hold. Nothing read through it
-    /// is recorded on this fetcher: the caller's cards are not dated by it.
+    /// Its reads are keyed, and kept, as `source`'s own (within the cache's
+    /// ceiling for `source`), so they share entries and flights with `source`
+    /// itself and its retention terms hold. `ttl` is how long
+    /// [`cached`](Self::cached) keeps an entry; a read through
+    /// [`cached_for`](Self::cached_for) keeps it for the TTL given there
+    /// instead, as `source`'s own client may do. Nothing read through it is
+    /// recorded on this fetcher: the caller's cards are not dated by it.
     #[must_use]
     pub fn for_source(&self, source: SourceId, ttl: Duration) -> Self {
         Self::new(

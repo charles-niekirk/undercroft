@@ -206,7 +206,8 @@ impl PricePaid {
         let Some(uprn) = ctx.uprn else {
             return Property::NotChosen;
         };
-        // Read as EPC's own entry: EPC's cache key, TTL and retention ceiling.
+        // Read as EPC's own entry: EPC's cache key and retention ceiling, and
+        // the EPC client's own TTL (`search_uprn` passes it to `cached_for`).
         let epc_fx = fx.for_source(SourceId::Epc, crate::epc::TTL);
         let results = match self.epc.search_uprn(&epc_fx, uprn).await {
             Ok(results) => results,
