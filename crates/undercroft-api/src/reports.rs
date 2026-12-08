@@ -15,6 +15,7 @@ use axum::{
 };
 use moka::{Expiry, future::Cache};
 use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
 use undercroft_core::{PropertyReport, ReportQuery, SourceInfo};
 use undercroft_engine::{Engine, Run};
 use undercroft_sources::postcodes::Geocoder;
@@ -40,9 +41,13 @@ pub struct Reports {
 struct Cached {
     report: Arc<PropertyReport>,
     ttl: Duration,
+    /// When the TTL runs out by the engine's [clock](Engine::clock), which is
+    /// what serving decides by. The cache's own expiry, on the system clock,
+    /// only frees the memory.
+    expires_at: OffsetDateTime,
 }
 
-/// Each report expires after its own TTL.
+/// Each report is dropped after its own TTL.
 struct ReportTtl;
 
 impl Expiry<ReportQuery, Cached> for ReportTtl {
@@ -94,7 +99,10 @@ impl Reports {
     /// `cached`.
     pub async fn report(&self, query: ReportQuery) -> Result<Arc<PropertyReport>, ApiError> {
         if let Some(cached) = self.cache.get(&query).await {
-            return Ok(cached.report);
+            if self.engine.clock().now() < cached.expires_at {
+                return Ok(cached.report);
+            }
+            self.cache.invalidate(&query).await;
         }
 
         let deadline = Instant::now() + self.engine.deadline();
@@ -105,6 +113,7 @@ impl Reports {
             let cached = Cached {
                 report: Arc::new(report.clone().served_from_cache()),
                 ttl,
+                expires_at: self.engine.clock().now() + ttl,
             };
             self.cache.insert(query, cached).await;
         }

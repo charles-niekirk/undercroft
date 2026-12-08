@@ -13,8 +13,7 @@ use serde_json::{Value, json};
 use time::OffsetDateTime;
 use tower::ServiceExt as _;
 use undercroft_api::{AppState, Config, PROBLEM_JSON, Reports, router};
-use undercroft_cache::Cache;
-use undercroft_core::SourceId;
+use undercroft_cache::{Cache, Clock};
 use undercroft_engine::Engine;
 use undercroft_sources::{Overrides, SourcesConfig, postcodes::Geocoder, register};
 use undercroft_upstream::{RateLimit, Url};
@@ -396,20 +395,19 @@ async fn a_report_expires_with_its_shortest_source_ttl() {
     let server = MockServer::start().await;
     serve_postcode(&server).await;
     serve_sources(&server).await;
-    // Live flood warnings, the shortest-lived source, last 1 s here.
-    let cache = Cache::builder()
-        .max_ttl(SourceId::EaFloodWarnings, Duration::from_secs(1))
-        .build();
+    // Live flood warnings, the shortest-lived source, last 15 minutes.
+    let clock = Clock::manual(OffsetDateTime::now_utc());
     let reports = reports_with(
         &server,
         Setup {
-            cache: Some(cache),
+            cache: Some(Cache::builder().clock(clock.clone()).build()),
             ..Setup::default()
         },
     );
     let generated = |report: &Value| report["generated_at"].clone();
 
     let first = body(get(&reports, "/v1/report?postcode=BA1%201LN").await).await;
+    clock.advance(Duration::from_secs(15 * 60 - 1));
     let again = body(get(&reports, "/v1/report?postcode=BA1%201LN").await).await;
     assert_eq!(
         generated(&again),
@@ -418,7 +416,7 @@ async fn a_report_expires_with_its_shortest_source_ttl() {
     );
     assert_eq!(requests_to(&server, "/id/floods").await, 1);
 
-    tokio::time::sleep(Duration::from_millis(1_200)).await;
+    clock.advance(Duration::from_secs(1));
     let later = body(get(&reports, "/v1/report?postcode=BA1%201LN").await).await;
 
     assert_ne!(generated(&later), generated(&first), "assembled again");
