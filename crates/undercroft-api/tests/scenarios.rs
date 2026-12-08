@@ -12,9 +12,10 @@ use std::{
 };
 
 use axum::http::StatusCode;
-use common::{Setup, body, card, get, reports_from, stable};
+use common::{Setup, UprnRow, body, card, get, load_uprns, reports_from, stable};
 use geo::Point;
 use serde_json::{Value, json};
+use sqlx::PgPool;
 use time::macros::datetime;
 use undercroft_api::Reports;
 use undercroft_cache::{Cache, Clock};
@@ -348,6 +349,116 @@ async fn tewkesbury_gl20_live_floods_are_kept_for_15_minutes() {
     let zone = provenance(&after, "flood.zone");
     assert_eq!(zone["cached"], true);
     assert_eq!(zone["retrieved_at"], "2026-12-08T12:00:00Z");
+}
+
+// --- 4. EPC fallback (3.3) --------------------------------------------------------------
+
+/// `epc-fallback`'s made-up UPRN (xtask `EPC_FALLBACK_UPRN`), recorded pinned
+/// at DE22 1HN's centre: the register has no certificate for it.
+const NO_CERTIFICATE: u64 = 999_000_000_001;
+/// A made-up UPRN in neither UPRN dataset.
+const UNKNOWN_UPRN: u64 = 999_000_000_002;
+
+/// DE22 1HN's reports, with OS Open UPRN and ONSUD in `pool` holding
+/// [`NO_CERTIFICATE`] at the postcode's centre, as it was recorded.
+async fn derby(pool: &PgPool) -> Reports {
+    load_uprns(
+        pool,
+        &[UprnRow {
+            uprn: NO_CERTIFICATE,
+            postcode: Some("DE22 1HN"),
+            lsoa21: "E01013527",
+            // postcodes.io's centre for DE22 1HN, as recorded.
+            point: Some(("52.933096", "-1.490001", "434377.00", "337419.00")),
+        }],
+    )
+    .await;
+    reports_from(
+        &replaying("epc-fallback"),
+        Setup {
+            uprns: Some(pool.clone()),
+            ..Setup::default()
+        },
+    )
+}
+
+/// Each card's id, severity and reason, which a fallback must leave alone.
+fn outcomes(report: &Value) -> Vec<(String, String, Option<String>)> {
+    report["cards"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|card| {
+            (
+                card["id"].as_str().unwrap().to_owned(),
+                card["severity"].as_str().unwrap().to_owned(),
+                card["unavailable_reason"].as_str().map(str::to_owned),
+            )
+        })
+        .collect()
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn derby_de22_without_a_uprn_has_no_epc_property_match(pool: PgPool) {
+    let reports = derby(&pool).await;
+    let report = report(&reports, "DE22 1HN").await;
+
+    assert_nothing_failed(&report);
+    assert_eq!(report["precision"], "POSTCODE_CENTROID_ONLY");
+    let epc = card(&report, "epc.certificate");
+    assert_eq!(epc["unavailable_reason"], "NO_PROPERTY_MATCH", "{epc:#}");
+
+    insta::assert_json_snapshot!(stable(report));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn derby_de22_a_uprn_with_no_certificate_leaves_every_other_card(pool: PgPool) {
+    let reports = derby(&pool).await;
+    let plain = report(&reports, "DE22 1HN").await;
+    let uri = format!("/v1/report?postcode=DE22%201HN&uprn={NO_CERTIFICATE}");
+    let response = get(&reports, &uri).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let report = body(response).await;
+
+    assert_nothing_failed(&report);
+    // At the building (pinned at the postcode's centre, so every point-based
+    // source made the recorded requests).
+    assert_eq!(report["precision"], "BUILDING_UPRN");
+    assert!(report.get("precision_note").is_none());
+    // The register was asked, and has no certificate: no property match,
+    // never CLEAR.
+    let epc = card(&report, "epc.certificate");
+    assert_eq!(epc["severity"], "UNAVAILABLE", "{epc:#}");
+    assert_eq!(epc["unavailable_reason"], "NO_PROPERTY_MATCH", "{epc:#}");
+    // Every other source is unaffected.
+    assert_eq!(outcomes(&report), outcomes(&plain));
+    // Only the wording moves from the postcode's centre to the property.
+    assert!(plain["cards"].to_string().contains("postcode's centre"));
+    assert!(!report["cards"].to_string().contains("postcode's centre"));
+    let attributions = report["attributions"].to_string();
+    assert!(
+        attributions.contains("Office for National Statistics"),
+        "{attributions}"
+    );
+
+    insta::assert_json_snapshot!(stable(report));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn derby_de22_an_unknown_uprn_falls_back_to_the_postcode(pool: PgPool) {
+    let reports = derby(&pool).await;
+    let plain = report(&reports, "DE22 1HN").await;
+    let uri = format!("/v1/report?postcode=DE22%201HN&uprn={UNKNOWN_UPRN}");
+    let report = body(get(&reports, &uri).await).await;
+
+    assert_eq!(report["precision"], "POSTCODE_CENTROID_ONLY");
+    assert_eq!(report["precision_note"]["reason"], "UPRN_NOT_FOUND");
+    assert_eq!(report["coordinates"], plain["coordinates"]);
+    assert_eq!(outcomes(&report), outcomes(&plain));
+    assert_eq!(
+        card(&report, "epc.certificate")["unavailable_reason"],
+        "NO_PROPERTY_MATCH"
+    );
 }
 
 // --- 5. the police failing ------------------------------------------------------------

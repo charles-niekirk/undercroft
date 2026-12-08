@@ -1,0 +1,408 @@
+---
+source: crates/undercroft-api/tests/scenarios.rs
+expression: stable(report)
+---
+{
+  "attributions": [
+    {
+      "text": "Contains OS data © Crown copyright and database right [year]. Contains Royal Mail data © Royal Mail copyright and database right [year]. Source: Office for National Statistics licensed under the Open Government Licence v3.0.",
+      "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
+    },
+    {
+      "text": "Contains OS data © Crown copyright and database right [year]",
+      "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
+    },
+    {
+      "text": "Contains OS data © Crown copyright and database right [year]; Source: Office for National Statistics licensed under the Open Government Licence v.3.0",
+      "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
+    },
+    {
+      "text": "Contains public sector information from planning.data.gov.uk licensed under the Open Government Licence v3.0.",
+      "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
+    },
+    {
+      "text": "© Historic England [year]. Contains Ordnance Survey data © Crown copyright and database right [year]. The most publicly available up to date Historic England GIS Data can be obtained from https://historicengland.org.uk.",
+      "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
+    },
+    {
+      "text": "© Natural England copyright. Contains Ordnance Survey data © Crown copyright and database right [year].",
+      "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
+    },
+    {
+      "text": "Contains Ordnance Survey data © Crown copyright and database right [year].",
+      "url": "http://os.uk/opendata/licence"
+    },
+    {
+      "text": "This uses Environment Agency flood and river level data from the real-time data API (Beta)",
+      "url": "https://environment.data.gov.uk/flood-monitoring/doc/reference"
+    },
+    {
+      "text": "© Environment Agency copyright and/or database right 2025. All rights reserved.",
+      "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
+    },
+    {
+      "text": "Contains public sector information from data.police.uk licensed under the Open Government Licence v3.0.",
+      "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
+    }
+  ],
+  "cards": [
+    {
+      "category": "NEIGHBOURHOOD",
+      "caveats": [
+        "This counts crimes the police recorded within about a mile of the middle of the 250 m grid square the property is in, not at the property itself, and busy town centres, shops and stations raise it. Locations are rounded to the nearest street, and not every crime is reported or recorded.",
+        "Shown for context, not rated: Undercroft does not yet compare this count with other neighbourhoods, so it cannot say whether it is high or low."
+      ],
+      "details": {
+        "area": {
+          "centre": {
+            "latitude": 52.932375,
+            "longitude": -1.488512
+          },
+          "centre_offset_metres": 128.0,
+          "grid_cell": "g250v1:23525:-404",
+          "radius_metres": 1609
+        },
+        "by_category": [
+          {
+            "category": "violent-crime",
+            "count": 110,
+            "label": "Violence and sexual offences"
+          },
+          {
+            "category": "anti-social-behaviour",
+            "count": 37,
+            "label": "Anti-social behaviour"
+          },
+          {
+            "category": "public-order",
+            "count": 31,
+            "label": "Public order"
+          },
+          {
+            "category": "drugs",
+            "count": 27,
+            "label": "Drugs"
+          },
+          {
+            "category": "shoplifting",
+            "count": 26,
+            "label": "Shoplifting"
+          },
+          {
+            "category": "other-theft",
+            "count": 19,
+            "label": "Other theft"
+          },
+          {
+            "category": "criminal-damage-arson",
+            "count": 17,
+            "label": "Criminal damage and arson"
+          },
+          {
+            "category": "vehicle-crime",
+            "count": 9,
+            "label": "Vehicle crime"
+          },
+          {
+            "category": "burglary",
+            "count": 8,
+            "label": "Burglary"
+          },
+          {
+            "category": "possession-of-weapons",
+            "count": 5,
+            "label": "Possession of weapons"
+          },
+          {
+            "category": "bicycle-theft",
+            "count": 4,
+            "label": "Bicycle theft"
+          },
+          {
+            "category": "robbery",
+            "count": 4,
+            "label": "Robbery"
+          },
+          {
+            "category": "theft-from-the-person",
+            "count": 3,
+            "label": "Theft from the person"
+          }
+        ],
+        "by_month": [
+          {
+            "count": 25,
+            "month": "2025-10"
+          },
+          {
+            "count": 25,
+            "month": "2025-11"
+          },
+          {
+            "count": 25,
+            "month": "2025-12"
+          },
+          {
+            "count": 25,
+            "month": "2026-01"
+          },
+          {
+            "count": 25,
+            "month": "2026-02"
+          },
+          {
+            "count": 25,
+            "month": "2026-03"
+          },
+          {
+            "count": 25,
+            "month": "2026-04"
+          },
+          {
+            "count": 25,
+            "month": "2026-05"
+          },
+          {
+            "count": 25,
+            "month": "2026-06"
+          },
+          {
+            "count": 25,
+            "month": "2026-07"
+          },
+          {
+            "count": 25,
+            "month": "2026-08"
+          },
+          {
+            "count": 25,
+            "month": "2026-09"
+          }
+        ],
+        "outcomes": {
+          "concluded": 187,
+          "no_further_action": 168,
+          "no_further_action_share": 0.8983957219251337,
+          "recorded": 263,
+          "unknown": 38
+        },
+        "period": {
+          "from": "2025-10",
+          "months_covered": 12,
+          "months_expected": 12,
+          "months_missing": [],
+          "months_unpublished": [],
+          "to": "2026-09"
+        },
+        "total": 300
+      },
+      "id": "crime.street",
+      "provenance": {
+        "cached": true,
+        "data_as_of": "2026-09-01",
+        "licence": "OGL-UK-3.0",
+        "match_type": "AREA_STATISTIC",
+        "retrieved_at": "[timestamp]",
+        "source_dataset": "Street-level crime (data.police.uk)",
+        "source_id": "POLICE_UK",
+        "source_url": "https://data.police.uk/docs/method/crime-street/",
+        "stale": false
+      },
+      "severity": "INFO",
+      "summary": "300 crimes recorded by the police in the area around this property (within about a mile, 1.6 km, of the middle of its 250 m grid square) in the 12 months to Sep 2026. Most common: violence and sexual offences (110).",
+      "title": "Crime nearby"
+    },
+    {
+      "category": "FLOOD_RISK",
+      "caveats": [
+        "None recorded in national open data; verify with the local council.",
+        "These are live warnings and alerts only. They say nothing about long-term flood risk: a property can be at high risk of flooding with no warning in force today.",
+        "The Environment Agency's real-time flood data is a beta service with no guaranteed level of service. It is not for safety-critical use and does not replace the EA's own warnings: check gov.uk/check-for-flooding."
+      ],
+      "details": {
+        "warnings_as_of": "[timestamp]",
+        "warnings_in_force_within_km": {
+          "count": 0,
+          "radius_km": 5
+        }
+      },
+      "id": "flood.live",
+      "provenance": {
+        "cached": true,
+        "licence": "OGL-UK-3.0",
+        "match_type": "PROXIMITY_METRES",
+        "retrieved_at": "[timestamp]",
+        "source_dataset": "Environment Agency real-time flood warnings and alerts",
+        "source_id": "EA_FLOOD_WARNINGS",
+        "source_url": "https://environment.data.gov.uk/flood-monitoring/doc/reference",
+        "stale": false
+      },
+      "severity": "CLEAR",
+      "summary": "No flood warnings or alerts are in force for this property.",
+      "title": "Live flood warnings"
+    },
+    {
+      "category": "FLOOD_RISK",
+      "caveats": [
+        "None recorded in national open data; verify with the local council.",
+        "The Environment Agency says this data shows the flood risk to areas of land and is not suitable for identifying whether an individual property will flood."
+      ],
+      "details": {
+        "risk_band": null
+      },
+      "id": "flood.rivers-sea",
+      "provenance": {
+        "cached": true,
+        "licence": "OGL-UK-3.0",
+        "match_type": "CONTAINED_IN_POLYGON",
+        "retrieved_at": "[timestamp]",
+        "source_dataset": "Risk of Flooding from Rivers and Sea (NaFRA2, rofrs_4band)",
+        "source_id": "EA_FLOOD_RISK",
+        "source_url": "https://environment.data.gov.uk/dataset/96ab4342-82c1-4095-87f1-0082e8d84ef1",
+        "stale": false
+      },
+      "severity": "CLEAR",
+      "summary": "This property's location is outside the areas the Environment Agency's national flood risk assessment shows at risk of flooding from rivers and the sea, which it describes as very low risk: less than a 0.1% (1 in 1,000) chance each year.",
+      "title": "Very low risk of flooding from rivers and the sea"
+    },
+    {
+      "category": "FLOOD_RISK",
+      "caveats": [
+        "None recorded in national open data; verify with the local council.",
+        "The Environment Agency says this data shows the flood risk to areas of land and is not suitable for identifying whether an individual property will flood."
+      ],
+      "details": {
+        "risk_band": null
+      },
+      "id": "flood.surface-water",
+      "provenance": {
+        "cached": true,
+        "licence": "OGL-UK-3.0",
+        "match_type": "CONTAINED_IN_POLYGON",
+        "retrieved_at": "[timestamp]",
+        "source_dataset": "Risk of Flooding from Surface Water (NaFRA2, rofsw)",
+        "source_id": "EA_FLOOD_RISK",
+        "source_url": "https://environment.data.gov.uk/dataset/b5aaa28d-6eb9-460e-8d6f-43caa71fbe0e",
+        "stale": false
+      },
+      "severity": "CLEAR",
+      "summary": "This property's location is outside the areas the Environment Agency's national flood risk assessment shows at risk of flooding from surface water, which it describes as very low risk: less than a 0.1% (1 in 1,000) chance each year.",
+      "title": "Very low risk of flooding from surface water"
+    },
+    {
+      "category": "FLOOD_RISK",
+      "caveats": [
+        "None recorded in national open data; verify with the local council.",
+        "The Environment Agency says this data shows the flood risk to areas of land and is not suitable for identifying whether an individual property will flood.",
+        "Flood zones ignore flood defences and are used for planning decisions. The rivers and sea risk band takes defences into account."
+      ],
+      "details": {
+        "flood_sources": [],
+        "flood_zone": "FZ1",
+        "origins": []
+      },
+      "id": "flood.zone",
+      "provenance": {
+        "cached": true,
+        "licence": "OGL-UK-3.0",
+        "match_type": "CONTAINED_IN_POLYGON",
+        "retrieved_at": "[timestamp]",
+        "source_dataset": "Flood Map for Planning: Flood Zones 2 and 3 (rivers and sea)",
+        "source_id": "EA_FLOOD_RISK",
+        "source_url": "https://environment.data.gov.uk/dataset/04532375-a198-476e-985e-0579a0a11b47",
+        "stale": false
+      },
+      "severity": "CLEAR",
+      "summary": "This property's location is in Flood Zone 1: outside Flood Zones 2 and 3, with less than a 0.1% (1 in 1,000) chance of flooding from rivers or the sea each year.",
+      "title": "Flood Zone 1 (rivers and the sea)"
+    },
+    {
+      "category": "RENOVATION_RESTRICTIONS",
+      "caveats": [
+        "None recorded in national open data; verify with the local council.",
+        "Conservation areas, Article 4 directions and tree preservation orders are supplied by each council, and national coverage is incomplete: verify with Derby."
+      ],
+      "details": {
+        "checked": {
+          "contains_point": [
+            "article-4-direction-area",
+            "conservation-area",
+            "green-belt",
+            "world-heritage-site",
+            "tree-preservation-zone",
+            "scheduled-monument",
+            "world-heritage-site-buffer-zone",
+            "park-and-garden",
+            "area-of-outstanding-natural-beauty",
+            "site-of-special-scientific-interest",
+            "ancient-woodland"
+          ],
+          "within_metres": {
+            "brownfield-land": 250.0,
+            "heritage-at-risk": 30.0,
+            "listed-building": 30.0,
+            "listed-building-outline": 30.0
+          }
+        }
+      },
+      "id": "planning.constraints",
+      "provenance": {
+        "cached": true,
+        "licence": "OGL-UK-3.0",
+        "match_type": "PROXIMITY_METRES",
+        "retrieved_at": "[timestamp]",
+        "source_dataset": "planning.data.gov.uk entities",
+        "source_id": "PLANNING_DATA",
+        "source_url": "https://www.planning.data.gov.uk/",
+        "stale": false
+      },
+      "severity": "CLEAR",
+      "summary": "No Article 4 direction, conservation area, green belt, World Heritage Site or tree preservation order is recorded at the property's location, and no listed building within 30 m or brownfield land within 250 m.",
+      "title": "Planning constraints"
+    },
+    {
+      "category": "RUNNING_COSTS",
+      "caveats": [],
+      "id": "epc.certificate",
+      "provenance": {
+        "cached": false,
+        "licence": "OGL-UK-3.0",
+        "source_dataset": "Energy Performance of Buildings Register (domestic)",
+        "source_id": "EPC",
+        "source_url": "https://get-energy-performance-data.communities.gov.uk",
+        "stale": false
+      },
+      "severity": "UNAVAILABLE",
+      "summary": "The source has no record for this property.",
+      "title": "Energy Performance Certificate",
+      "unavailable_reason": "NO_PROPERTY_MATCH"
+    }
+  ],
+  "coordinates": {
+    "bng": {
+      "easting": 434377.0,
+      "northing": 337419.0
+    },
+    "wgs84": {
+      "latitude": 52.933096,
+      "longitude": -1.490001
+    }
+  },
+  "generated_at": "[timestamp]",
+  "jurisdiction": {
+    "country": "ENGLAND",
+    "unsupported_sources": []
+  },
+  "precision": "BUILDING_UPRN",
+  "query": {
+    "postcode": "DE22 1HN",
+    "uprn": "999000000001"
+  },
+  "summary": {
+    "amber": 0,
+    "clear": 5,
+    "info": 1,
+    "red": 0,
+    "unavailable": 1
+  }
+}

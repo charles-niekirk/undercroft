@@ -1,0 +1,24 @@
+{
+  "key": "GET https://api.get-energy-performance-data.communities.gov.uk/api/domestic/search?current_page=1&page_size=5000&uprn=999000000001",
+  "recorded_at": "2026-12-08T17:22:04.677418Z",
+  "request": {
+    "headers": {
+      "authorization": "REDACTED"
+    },
+    "method": "GET",
+    "url": "https://api.get-energy-performance-data.communities.gov.uk/api/domestic/search?current_page=1&page_size=5000&uprn=999000000001"
+  },
+  "response": {
+    "body": {
+      "json": {
+        "data": {
+          "error": "No certificates could be found for that query"
+        }
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 404
+  }
+}

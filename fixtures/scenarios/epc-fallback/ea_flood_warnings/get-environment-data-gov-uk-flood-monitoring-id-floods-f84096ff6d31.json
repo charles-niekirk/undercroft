@@ -1,0 +1,34 @@
+{
+  "key": "GET https://environment.data.gov.uk/flood-monitoring/id/floods?dist=5&lat=52.932375&long=-1.488512",
+  "recorded_at": "2026-12-08T17:22:03.765874Z",
+  "request": {
+    "method": "GET",
+    "url": "https://environment.data.gov.uk/flood-monitoring/id/floods?dist=5&lat=52.932375&long=-1.488512"
+  },
+  "response": {
+    "body": {
+      "json": {
+        "@context": "http://environment.data.gov.uk/flood-monitoring/meta/context.jsonld",
+        "items": [],
+        "meta": {
+          "comment": "Status: Beta service",
+          "documentation": "http://environment.data.gov.uk/flood-monitoring/doc/reference",
+          "hasFormat": [
+            "http://environment.data.gov.uk/flood-monitoring/id/floods.csv?lat=52.932375&long=-1.488512&dist=5",
+            "http://environment.data.gov.uk/flood-monitoring/id/floods.rdf?lat=52.932375&long=-1.488512&dist=5",
+            "http://environment.data.gov.uk/flood-monitoring/id/floods.ttl?lat=52.932375&long=-1.488512&dist=5",
+            "http://environment.data.gov.uk/flood-monitoring/id/floods.html?lat=52.932375&long=-1.488512&dist=5"
+          ],
+          "licence": "http://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+          "publisher": "Environment Agency",
+          "version": "0.9"
+        }
+      }
+    },
+    "headers": {
+      "content-type": "application/json",
+      "last-modified": "Tue, 08 Dec 2026 17:18:13 GMT"
+    },
+    "status": 200
+  }
+}

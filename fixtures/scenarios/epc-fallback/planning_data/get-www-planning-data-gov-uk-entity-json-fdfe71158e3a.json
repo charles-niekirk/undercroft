@@ -1,0 +1,22 @@
+{
+  "key": "GET https://www.planning.data.gov.uk/entity.json?dataset=ancient-woodland&dataset=area-of-outstanding-natural-beauty&dataset=article-4-direction-area&dataset=conservation-area&dataset=green-belt&dataset=park-and-garden&dataset=scheduled-monument&dataset=site-of-special-scientific-interest&dataset=tree-preservation-zone&dataset=world-heritage-site&dataset=world-heritage-site-buffer-zone&field=dataset&field=documentation-url&field=end_date&field=entity&field=entry_date&field=geometry&field=listed-building-grade&field=name&field=point&field=reference&field=site-address&field=start_date&latitude=52.933096&limit=500&longitude=-1.490001",
+  "recorded_at": "2026-12-08T17:21:53.898946Z",
+  "request": {
+    "method": "GET",
+    "url": "https://www.planning.data.gov.uk/entity.json?dataset=ancient-woodland&dataset=area-of-outstanding-natural-beauty&dataset=article-4-direction-area&dataset=conservation-area&dataset=green-belt&dataset=park-and-garden&dataset=scheduled-monument&dataset=site-of-special-scientific-interest&dataset=tree-preservation-zone&dataset=world-heritage-site&dataset=world-heritage-site-buffer-zone&field=dataset&field=documentation-url&field=end_date&field=entity&field=entry_date&field=geometry&field=listed-building-grade&field=name&field=point&field=reference&field=site-address&field=start_date&latitude=52.933096&limit=500&longitude=-1.490001"
+  },
+  "response": {
+    "body": {
+      "json": {
+        "count": 0,
+        "count_is_capped": false,
+        "entities": [],
+        "links": {}
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  }
+}

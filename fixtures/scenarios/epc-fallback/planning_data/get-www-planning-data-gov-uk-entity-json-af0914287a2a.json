@@ -1,0 +1,22 @@
+{
+  "key": "GET https://www.planning.data.gov.uk/entity.json?dataset=heritage-at-risk&dataset=listed-building&dataset=listed-building-outline&field=dataset&field=documentation-url&field=end_date&field=entity&field=entry_date&field=geometry&field=listed-building-grade&field=name&field=point&field=reference&field=site-address&field=start_date&geometry=POLYGON%28%28-1.490001+52.933368%2C-1.490089+52.933363%2C-1.490173+52.933347%2C-1.490251+52.933322%2C-1.490319+52.933288%2C-1.490375+52.933247%2C-1.490417+52.9332%2C-1.490442+52.933149%2C-1.490451+52.933096%2C-1.490442+52.933043%2C-1.490417+52.932992%2C-1.490375+52.932945%2C-1.490319+52.932904%2C-1.490251+52.93287%2C-1.490173+52.932845%2C-1.490089+52.932829%2C-1.490001+52.932824%2C-1.489913+52.932829%2C-1.489829+52.932845%2C-1.489751+52.93287%2C-1.489683+52.932904%2C-1.489627+52.932945%2C-1.489585+52.932992%2C-1.48956+52.933043%2C-1.489551+52.933096%2C-1.48956+52.933149%2C-1.489585+52.9332%2C-1.489627+52.933247%2C-1.489683+52.933288%2C-1.489751+52.933322%2C-1.489829+52.933347%2C-1.489913+52.933363%2C-1.490001+52.933368%29%29&geometry_relation=intersects&limit=500",
+  "recorded_at": "2026-12-08T17:21:53.921687Z",
+  "request": {
+    "method": "GET",
+    "url": "https://www.planning.data.gov.uk/entity.json?dataset=heritage-at-risk&dataset=listed-building&dataset=listed-building-outline&field=dataset&field=documentation-url&field=end_date&field=entity&field=entry_date&field=geometry&field=listed-building-grade&field=name&field=point&field=reference&field=site-address&field=start_date&geometry=POLYGON%28%28-1.490001+52.933368%2C-1.490089+52.933363%2C-1.490173+52.933347%2C-1.490251+52.933322%2C-1.490319+52.933288%2C-1.490375+52.933247%2C-1.490417+52.9332%2C-1.490442+52.933149%2C-1.490451+52.933096%2C-1.490442+52.933043%2C-1.490417+52.932992%2C-1.490375+52.932945%2C-1.490319+52.932904%2C-1.490251+52.93287%2C-1.490173+52.932845%2C-1.490089+52.932829%2C-1.490001+52.932824%2C-1.489913+52.932829%2C-1.489829+52.932845%2C-1.489751+52.93287%2C-1.489683+52.932904%2C-1.489627+52.932945%2C-1.489585+52.932992%2C-1.48956+52.933043%2C-1.489551+52.933096%2C-1.48956+52.933149%2C-1.489585+52.9332%2C-1.489627+52.933247%2C-1.489683+52.933288%2C-1.489751+52.933322%2C-1.489829+52.933347%2C-1.489913+52.933363%2C-1.490001+52.933368%29%29&geometry_relation=intersects&limit=500"
+  },
+  "response": {
+    "body": {
+      "json": {
+        "count": 0,
+        "count_is_capped": false,
+        "entities": [],
+        "links": {}
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  }
+}
