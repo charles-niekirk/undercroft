@@ -20,6 +20,11 @@
 //! | `crimes-street-dates` | one for everyone | 24 hours |
 //! | `crimes-street/all-crime` | 250 m grid cell and month | 30 days |
 //!
+//! The requests are paced at 3 a second for the whole service (the API's real
+//! limit is far below the 15 it documents, see SOURCES.md), so a cold report
+//! takes about 4 s. One that runs out of time fails whole, but the months it
+//! did finish stay cached, so a repeat finishes the rest.
+//!
 //! What is cached for a month is its tally by category and outcome, not its
 //! crimes: a busy cell has thousands a month.
 //!
@@ -53,11 +58,11 @@ use undercroft_engine::{
     Fetcher, ReportContext, Retrieval, Source, SourceError, StandIn, coverage,
 };
 use undercroft_geo::grid::{GridKey, grid_key};
-use undercroft_upstream::{BuildError, UpstreamConfig, UpstreamError, Url};
+use undercroft_upstream::{BuildError, RateLimit, UpstreamConfig, UpstreamError, Url};
 
 pub use classify::{AREA_CAVEAT, UNRATED_CAVEAT};
-pub use client::DEFAULT_BASE_URL;
 use client::PoliceClient;
+pub use client::{DEFAULT_BASE_URL, DEFAULT_RATE_LIMIT};
 pub use model::{Crimes, MonthTally, Tally, YearMonth};
 
 /// The card this source produces, and the one that stands in for it.
@@ -92,20 +97,43 @@ pub struct PoliceUk {
 
 impl PoliceUk {
     pub fn new(config: &UpstreamConfig) -> Result<Self, BuildError> {
-        Self::build(config, None)
+        Self::build(config, None, DEFAULT_RATE_LIMIT)
     }
 
     /// Calls `base_url` instead of [`DEFAULT_BASE_URL`], e.g. a mock server
     /// in tests.
     pub fn with_base_url(config: &UpstreamConfig, base_url: &Url) -> Result<Self, BuildError> {
-        Self::build(config, Some(base_url))
+        Self::build(config, Some(base_url), DEFAULT_RATE_LIMIT)
     }
 
-    fn build(config: &UpstreamConfig, base_url: Option<&Url>) -> Result<Self, BuildError> {
+    /// Like [`with_base_url`](Self::with_base_url), with its own rate limit
+    /// instead of [`DEFAULT_RATE_LIMIT`]. For tests of a mock server that do
+    /// not want to wait about 4 s for every cold report.
+    pub fn with_base_url_and_rate_limit(
+        config: &UpstreamConfig,
+        base_url: &Url,
+        rate_limit: RateLimit,
+    ) -> Result<Self, BuildError> {
+        Self::build(config, Some(base_url), rate_limit)
+    }
+
+    fn build(
+        config: &UpstreamConfig,
+        base_url: Option<&Url>,
+        rate_limit: RateLimit,
+    ) -> Result<Self, BuildError> {
         Ok(Self {
-            client: PoliceClient::new(config, base_url)?,
+            client: PoliceClient::new(config, base_url, rate_limit)?,
             ttl: TTL,
         })
+    }
+
+    /// Keeps tallies for `ttl` instead of [`TTL`] (the cache's own ceilings
+    /// still apply). For tests that need entries to expire.
+    #[must_use]
+    pub fn with_ttl(mut self, ttl: Duration) -> Self {
+        self.ttl = ttl;
+        self
     }
 
     /// One month's tally for a cell, through the cache.
@@ -144,7 +172,7 @@ impl Source for PoliceUk {
     }
 
     fn timeout(&self) -> Duration {
-        Duration::from_secs(5)
+        Duration::from_secs(6)
     }
 
     fn stand_in(&self) -> StandIn {

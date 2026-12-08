@@ -15,13 +15,19 @@ use super::model::{Crime, DateEntry, MonthTally, YearMonth};
 /// The public API.
 pub const DEFAULT_BASE_URL: &str = "https://data.police.uk";
 
-/// Months in flight at once for one report. 13 requests a report, so two
-/// waves at most; the rate limit below is what keeps the pace polite.
-pub(super) const CONCURRENCY: usize = 6;
+/// Months in flight at once for one report. The rate limit below sets the
+/// pace (3 a second, so about one request a third of a second), and a town's
+/// month answers in well under a second, so this only matters for a slow
+/// dense area: it keeps one report from holding every connection.
+pub(super) const CONCURRENCY: usize = 3;
 
-/// Our own limit: 10 requests a second, with no burst beyond that, against
-/// the 15 a second (burst 30) the API allows.
-const RATE_LIMIT: RateLimit = RateLimit::per_second(10);
+/// Our own limit: 3 requests a second, no burst. The API documents 15 a second
+/// (burst 30), but measured from one address (December 2026, see SOURCES.md)
+/// 4 a second was clean once and drew a 429 once, and 5 a second, bursts of 5
+/// or three at a time every 0.3 s drew 429s with `Retry-After: 30`. 3 a second
+/// with no burst was clean in three runs. A cold report is 13 requests, so
+/// this paces it over about 4 s.
+pub const DEFAULT_RATE_LIMIT: RateLimit = RateLimit::per_second(3).with_burst(1);
 
 /// A [`UpstreamClient`] for data.police.uk.
 #[derive(Debug, Clone)]
@@ -31,7 +37,11 @@ pub(super) struct PoliceClient {
 }
 
 impl PoliceClient {
-    pub fn new(config: &UpstreamConfig, base_url: Option<&Url>) -> Result<Self, BuildError> {
+    pub fn new(
+        config: &UpstreamConfig,
+        base_url: Option<&Url>,
+        rate_limit: RateLimit,
+    ) -> Result<Self, BuildError> {
         let policy = SourcePolicy {
             // A dense area answers one month in 4-7 s (central London), a
             // town in under a second.
@@ -42,12 +52,12 @@ impl PoliceClient {
             // month is not cached, so the next report asks for just that
             // month again.
             retry: RetryPolicy::NONE,
-            rate_limit: Some(RATE_LIMIT),
+            rate_limit: Some(rate_limit),
             max_concurrency: CONCURRENCY,
-            // A report can, by design, make ~12 of those 503s in a row for
-            // one dense cell. Fail fast limits it to a wave, and a higher
-            // threshold than the default 5 stops one such cell opening the
-            // breaker for everyone else.
+            // A dense cell can answer every one of its months with that
+            // deterministic 503. Failing fast limits a report to one wave of
+            // them (at most `CONCURRENCY`), and a threshold above the default
+            // 5 stops two such reports opening the breaker for everyone else.
             breaker: BreakerPolicy {
                 failure_threshold: 10,
                 ..BreakerPolicy::default()
