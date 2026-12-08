@@ -22,7 +22,7 @@ mod retry;
 
 pub use breaker::BreakerState;
 pub use client::{BuildError, USER_AGENT, UpstreamClient, UpstreamRequest, UpstreamResponse};
-pub use error::UpstreamError;
+pub use error::{ErrorChain, UpstreamError};
 pub use fixtures::{FIXTURES_ENV, FixtureMode, InvalidFixtureMode, REDACTED, UpstreamConfig};
 pub use policy::{BreakerPolicy, RateLimit, RetryPolicy, SourcePolicy};
 pub use reqwest::{Method, StatusCode, Url, header};

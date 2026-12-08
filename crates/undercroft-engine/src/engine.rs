@@ -13,7 +13,7 @@ use undercroft_core::{
     Attribution, CardId, CatchCard, CircuitState, Country, Freshness, PropertyReport, SourceId,
     SourceInfo, UnavailableReason,
 };
-use undercroft_upstream::{BreakerState, Instant};
+use undercroft_upstream::{BreakerState, ErrorChain, Instant};
 
 use crate::assemble::{SourcedCard, assemble};
 use crate::source::DynSource;
@@ -502,7 +502,11 @@ impl Engine {
                     (task, Outcome::Cards(cards, incomplete))
                 }
                 Ok((task, Ok(Err(err)))) => {
-                    tracing::warn!(source = %sources[running[&task]].id, error = %err, "source failed");
+                    tracing::warn!(
+                        source = %sources[running[&task]].id,
+                        error = %ErrorChain(&err),
+                        "source failed",
+                    );
                     (task, Outcome::Unavailable(err.unavailable_reason()))
                 }
                 Ok((task, Err(_elapsed))) => {

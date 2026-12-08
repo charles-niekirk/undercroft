@@ -1,6 +1,7 @@
 //! Why an upstream call failed, and what that means for a Catch Card.
 
 use std::error::Error as StdError;
+use std::fmt;
 use std::time::Duration;
 
 use reqwest::StatusCode;
@@ -115,9 +116,43 @@ fn retry_after_suffix(retry_after: Option<Duration>) -> String {
     })
 }
 
+/// An error and every cause under it, `: `-joined, for logs: an
+/// [`UpstreamError::Decode`] alone says only that the response did not
+/// decode, and its cause says which field.
+pub struct ErrorChain<'a>(pub &'a (dyn StdError + 'static));
+
+impl fmt::Display for ErrorChain<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.0)?;
+        let mut cause = self.0.source();
+        while let Some(error) = cause {
+            write!(f, ": {error}")?;
+            cause = error.source();
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_chain_names_every_cause() {
+        let serde = serde_json::from_str::<u32>("\"x\"").unwrap_err();
+        let error = UpstreamError::decode(serde);
+
+        let chain = ErrorChain(&error).to_string();
+
+        assert!(
+            chain.starts_with("could not decode the upstream response: invalid type"),
+            "{chain}"
+        );
+        assert_eq!(
+            ErrorChain(&UpstreamError::Timeout).to_string(),
+            "the upstream did not answer in time"
+        );
+    }
 
     #[test]
     fn maps_onto_unavailable_reasons() {
