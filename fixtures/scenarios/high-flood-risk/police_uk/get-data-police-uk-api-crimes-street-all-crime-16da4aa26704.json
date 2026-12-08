@@ -1,0 +1,153 @@
+{
+  "key": "GET https://data.police.uk/api/crimes-street/all-crime?date=2025-11&lat=51.991875&lng=-2.159388",
+  "recorded_at": "2026-12-08T15:20:01.850945Z",
+  "request": {
+    "method": "GET",
+    "url": "https://data.police.uk/api/crimes-street/all-crime?date=2025-11&lat=51.991875&lng=-2.159388"
+  },
+  "response": {
+    "body": {
+      "json": [
+        {
+          "category": "anti-social-behaviour",
+          "month": "2025-11",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2025-11",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2025-11",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2025-11",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2025-11",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2025-11",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2025-11",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2025-11",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2025-11",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2025-11",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2025-11",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2025-11",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2025-11",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2025-11",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2025-11",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2025-11",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2025-11",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2025-11",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2025-11",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2025-11",
+          "outcome_status": null
+        },
+        {
+          "category": "bicycle-theft",
+          "month": "2025-11",
+          "outcome_status": {
+            "category": "Investigation complete; no suspect identified"
+          }
+        },
+        {
+          "category": "burglary",
+          "month": "2025-11",
+          "outcome_status": {
+            "category": "Investigation complete; no suspect identified"
+          }
+        },
+        {
+          "category": "criminal-damage-arson",
+          "month": "2025-11",
+          "outcome_status": {
+            "category": "Investigation complete; no suspect identified"
+          }
+        },
+        {
+          "category": "criminal-damage-arson",
+          "month": "2025-11",
+          "outcome_status": {
+            "category": "Unable to prosecute suspect"
+          }
+        },
+        {
+          "category": "criminal-damage-arson",
+          "month": "2025-11",
+          "outcome_status": {
+            "category": "Investigation complete; no suspect identified"
+          }
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  }
+}

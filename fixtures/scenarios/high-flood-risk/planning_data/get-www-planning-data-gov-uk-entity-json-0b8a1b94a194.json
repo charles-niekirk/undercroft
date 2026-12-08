@@ -1,0 +1,161 @@
+{
+  "key": "GET https://www.planning.data.gov.uk/entity.json?dataset=heritage-at-risk&dataset=listed-building&dataset=listed-building-outline&field=dataset&field=documentation-url&field=end_date&field=entity&field=entry_date&field=geometry&field=listed-building-grade&field=name&field=point&field=reference&field=site-address&field=start_date&geometry=POLYGON%28%28-2.15933+51.992356%2C-2.159416+51.992351%2C-2.159499+51.992335%2C-2.159575+51.99231%2C-2.159641+51.992276%2C-2.159696+51.992235%2C-2.159737+51.992188%2C-2.159762+51.992137%2C-2.15977+51.992084%2C-2.159762+51.992031%2C-2.159737+51.99198%2C-2.159696+51.991933%2C-2.159641+51.991892%2C-2.159575+51.991858%2C-2.159498+51.991833%2C-2.159416+51.991817%2C-2.15933+51.991812%2C-2.159244+51.991817%2C-2.159162+51.991833%2C-2.159085+51.991858%2C-2.159019+51.991892%2C-2.158964+51.991933%2C-2.158923+51.99198%2C-2.158898+51.992031%2C-2.15889+51.992084%2C-2.158898+51.992137%2C-2.158923+51.992188%2C-2.158964+51.992235%2C-2.159019+51.992276%2C-2.159085+51.99231%2C-2.159161+51.992335%2C-2.159244+51.992351%2C-2.15933+51.992356%29%29&geometry_relation=intersects&limit=500",
+  "recorded_at": "2026-12-08T15:19:58.825387Z",
+  "request": {
+    "method": "GET",
+    "url": "https://www.planning.data.gov.uk/entity.json?dataset=heritage-at-risk&dataset=listed-building&dataset=listed-building-outline&field=dataset&field=documentation-url&field=end_date&field=entity&field=entry_date&field=geometry&field=listed-building-grade&field=name&field=point&field=reference&field=site-address&field=start_date&geometry=POLYGON%28%28-2.15933+51.992356%2C-2.159416+51.992351%2C-2.159499+51.992335%2C-2.159575+51.99231%2C-2.159641+51.992276%2C-2.159696+51.992235%2C-2.159737+51.992188%2C-2.159762+51.992137%2C-2.15977+51.992084%2C-2.159762+51.992031%2C-2.159737+51.99198%2C-2.159696+51.991933%2C-2.159641+51.991892%2C-2.159575+51.991858%2C-2.159498+51.991833%2C-2.159416+51.991817%2C-2.15933+51.991812%2C-2.159244+51.991817%2C-2.159162+51.991833%2C-2.159085+51.991858%2C-2.159019+51.991892%2C-2.158964+51.991933%2C-2.158923+51.99198%2C-2.158898+51.992031%2C-2.15889+51.992084%2C-2.158898+51.992137%2C-2.158923+51.992188%2C-2.158964+51.992235%2C-2.159019+51.992276%2C-2.159085+51.99231%2C-2.159161+51.992335%2C-2.159244+51.992351%2C-2.15933+51.992356%29%29&geometry_relation=intersects&limit=500"
+  },
+  "response": {
+    "body": {
+      "json": {
+        "count": 12,
+        "count_is_capped": false,
+        "entities": [
+          {
+            "dataset": "listed-building",
+            "documentation-url": "https://historicengland.org.uk/listing/the-list/list-entry/1207559",
+            "end-date": "",
+            "entity": 31664250,
+            "entry-date": "2026-12-08",
+            "geometry": "",
+            "listed-building-grade": "II",
+            "name": "6, ST MARY'S LANE",
+            "point": "POINT (-2.15933 51.992075)",
+            "reference": "1207559",
+            "start-date": "1973-07-27"
+          },
+          {
+            "dataset": "listed-building",
+            "documentation-url": "https://historicengland.org.uk/listing/the-list/list-entry/1282752",
+            "end-date": "",
+            "entity": 31738992,
+            "entry-date": "2026-12-08",
+            "geometry": "",
+            "listed-building-grade": "II",
+            "name": "7 St Mary's Lane",
+            "point": "POINT (-2.159403 51.99212)",
+            "reference": "1282752",
+            "start-date": "1973-07-27"
+          },
+          {
+            "dataset": "listed-building",
+            "documentation-url": "https://historicengland.org.uk/listing/the-list/list-entry/1366070",
+            "end-date": "",
+            "entity": 31821796,
+            "entry-date": "2026-12-08",
+            "geometry": "",
+            "listed-building-grade": "II",
+            "name": "3, TURNERS COURT",
+            "point": "POINT (-2.159533 51.991938)",
+            "reference": "1366070",
+            "start-date": "1994-04-25"
+          },
+          {
+            "dataset": "listed-building-outline",
+            "end-date": "",
+            "entity": 42124399,
+            "entry-date": "2023-05-10",
+            "geometry": "MULTIPOLYGON (((-2.159126 51.992436, -2.159131 51.992439, -2.159197 51.992399, -2.15934 51.992295, -2.158931 51.992083, -2.158649 51.991921, -2.158541 51.991979, -2.158518 51.991965, -2.158481 51.991985, -2.158505 51.991999, -2.158385 51.992065, -2.158437 51.992098, -2.158863 51.992382, -2.158954 51.992334, -2.159126 51.992436)))",
+            "name": "Royal Hop Pole Hotel,Church Street,Tewkesbury,Gloucestershire",
+            "point": "POINT (-2.158852 51.992185)",
+            "reference": "3501510202000",
+            "start-date": "1952-03-04"
+          },
+          {
+            "dataset": "listed-building-outline",
+            "end-date": "",
+            "entity": 42124571,
+            "entry-date": "2023-05-04",
+            "geometry": "MULTIPOLYGON (((-2.159159 51.992199, -2.159291 51.992268, -2.159418 51.992184, -2.159435 51.992193, -2.159474 51.99217, -2.159432 51.992105, -2.159415 51.992082, -2.159403 51.99207, -2.159377 51.99206, -2.159313 51.992115, -2.159291 51.992105, -2.159159 51.992199)))",
+            "name": "7 St Marys Lane,Tewkesbury,Gloucestershire,GL20 5SL,",
+            "point": "POINT (-2.159325 51.992168)",
+            "reference": "3503600070000",
+            "start-date": "1973-07-27"
+          },
+          {
+            "dataset": "listed-building-outline",
+            "end-date": "",
+            "entity": 42124627,
+            "entry-date": "2023-05-16",
+            "geometry": "MULTIPOLYGON (((-2.158649 51.991921, -2.158854 51.992039, -2.158933 51.992082, -2.159049 51.99214, -2.159104 51.992102, -2.158913 51.992, -2.158709 51.991888, -2.158649 51.991921)))",
+            "name": "Cornell Books,93 Church Street,Tewkesbury,Gloucestershire,,",
+            "point": "POINT (-2.158878 51.992015)",
+            "reference": "3501500930000",
+            "start-date": "1952-03-04"
+          },
+          {
+            "dataset": "listed-building-outline",
+            "end-date": "",
+            "entity": 42124635,
+            "entry-date": "2023-05-16",
+            "geometry": "MULTIPOLYGON (((-2.159354 51.991889, -2.159436 51.991859, -2.159395 51.991816, -2.159378 51.991801, -2.159329 51.991819, -2.159239 51.99175, -2.159224 51.991756, -2.159125 51.991676, -2.159085 51.991696, -2.159354 51.991889)))",
+            "name": "86 Church Street,Tewkesbury,Gloucestershire,GL20 5RX,",
+            "point": "POINT (-2.159274 51.991796)",
+            "reference": "3501500860000",
+            "start-date": "1952-03-04"
+          },
+          {
+            "dataset": "listed-building-outline",
+            "end-date": "",
+            "entity": 42124636,
+            "entry-date": "2023-05-16",
+            "geometry": "MULTIPOLYGON (((-2.159209 51.991907, -2.159261 51.99188, -2.159039 51.991722, -2.158954 51.991769, -2.159069 51.991846, -2.15911 51.991837, -2.159209 51.991907)))",
+            "name": "Plane Sailing ,88 Church Street,Tewkesbury,Glos.,",
+            "point": "POINT (-2.159101 51.991811)",
+            "reference": "3501500880000",
+            "start-date": "1952-03-04"
+          },
+          {
+            "dataset": "listed-building-outline",
+            "end-date": "",
+            "entity": 42124817,
+            "entry-date": "2023-05-02",
+            "geometry": "MULTIPOLYGON (((-2.159516 51.991881, -2.159491 51.99189, -2.15957 51.99198, -2.159584 51.992003, -2.159588 51.992026, -2.159633 51.992025, -2.15968 51.992021, -2.15965 51.991953, -2.159563 51.991864, -2.159516 51.991881)))",
+            "name": "3 Turners Court,Tewkesbury,Gloucestershire,GL20 5RU,",
+            "point": "POINT (-2.15959 51.991949)",
+            "reference": "3504300030000",
+            "start-date": "1994-04-25"
+          },
+          {
+            "dataset": "listed-building-outline",
+            "end-date": "",
+            "entity": 42125033,
+            "entry-date": "2023-05-04",
+            "geometry": "MULTIPOLYGON (((-2.159039 51.991722, -2.159188 51.991829, -2.159328 51.99192, -2.159305 51.991983, -2.159343 51.991994, -2.159364 51.991951, -2.15939 51.991915, -2.159085 51.991696, -2.159039 51.991722)))",
+            "name": "87 Church Street,Tewkesbury,Gloucestershire,GL20 5RX",
+            "point": "POINT (-2.159229 51.991835)",
+            "reference": "3501500870000",
+            "start-date": "1952-03-04"
+          },
+          {
+            "dataset": "listed-building-outline",
+            "end-date": "",
+            "entity": 42125175,
+            "entry-date": "2023-05-04",
+            "geometry": "MULTIPOLYGON (((-2.159297 51.991794, -2.159329 51.991819, -2.159359 51.991809, -2.15938 51.9918, -2.159318 51.991734, -2.159207 51.991638, -2.159138 51.99167, -2.159255 51.991763, -2.159297 51.991794)))",
+            "name": "84 - 85 Church Street,Tewkesbury,Gloucestershire,GL20 5RX,",
+            "point": "POINT (-2.15926 51.991727)",
+            "reference": "3501500840000",
+            "start-date": "1952-03-04"
+          },
+          {
+            "dataset": "listed-building-outline",
+            "end-date": "",
+            "entity": 42125282,
+            "entry-date": "2023-05-02",
+            "geometry": "MULTIPOLYGON (((-2.159049 51.992141, -2.159159 51.992199, -2.159291 51.992105, -2.159313 51.992115, -2.159377 51.99206, -2.159288 51.992024, -2.159244 51.992009, -2.159049 51.992141)))",
+            "name": "6 St Marys Lane,Tewkesbury,Gloucestershire,GL20 5SL,",
+            "point": "POINT (-2.159211 51.992101)",
+            "reference": "3503600060000",
+            "start-date": "1973-07-27"
+          }
+        ],
+        "links": {}
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  }
+}

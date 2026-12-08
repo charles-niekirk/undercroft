@@ -1,0 +1,214 @@
+{
+  "key": "GET https://environment.data.gov.uk/geoservices/datasets/b5aaa28d-6eb9-460e-8d6f-43caa71fbe0e/ogc/features/v1/collections/rofsw/items?bbox=-2.357878%2C51.381141%2C-2.357848%2C51.381159&bbox-crs=http%3A%2F%2Fwww.opengis.net%2Fdef%2Fcrs%2FOGC%2F1.3%2FCRS84&crs=http%3A%2F%2Fwww.opengis.net%2Fdef%2Fcrs%2FOGC%2F1.3%2FCRS84&limit=25&startIndex=0",
+  "recorded_at": "2026-12-08T15:19:48.94526Z",
+  "request": {
+    "headers": {
+      "accept": "application/geo+json, application/json;q=0.9"
+    },
+    "method": "GET",
+    "url": "https://environment.data.gov.uk/geoservices/datasets/b5aaa28d-6eb9-460e-8d6f-43caa71fbe0e/ogc/features/v1/collections/rofsw/items?bbox=-2.357878%2C51.381141%2C-2.357848%2C51.381159&bbox-crs=http%3A%2F%2Fwww.opengis.net%2Fdef%2Fcrs%2FOGC%2F1.3%2FCRS84&crs=http%3A%2F%2Fwww.opengis.net%2Fdef%2Fcrs%2FOGC%2F1.3%2FCRS84&limit=25&startIndex=0"
+  },
+  "response": {
+    "body": {
+      "json": {
+        "features": [
+          {
+            "bbox": [-2.360611, 51.374527, -2.346211, 51.383528],
+            "geometry": {
+              "coordinates": [
+                [
+                  [
+                    [-2.357994, 51.381197],
+                    [-2.358023, 51.381197],
+                    [-2.358022, 51.381179],
+                    [-2.35785, 51.38118],
+                    [-2.35785, 51.381162],
+                    [-2.357764, 51.381162],
+                    [-2.357764, 51.381198],
+                    [-2.357793, 51.381198],
+                    [-2.357793, 51.381216],
+                    [-2.357879, 51.381216],
+                    [-2.357879, 51.381234],
+                    [-2.357937, 51.381233],
+                    [-2.357937, 51.381251],
+                    [-2.357965, 51.381251],
+                    [-2.357965, 51.381215],
+                    [-2.357994, 51.381215],
+                    [-2.357994, 51.381197]
+                  ]
+                ],
+                [
+                  [
+                    [-2.357735, 51.381162],
+                    [-2.357764, 51.381162],
+                    [-2.357763, 51.381144],
+                    [-2.357706, 51.381144],
+                    [-2.357706, 51.38118],
+                    [-2.357678, 51.38118],
+                    [-2.357678, 51.381234],
+                    [-2.357649, 51.381234],
+                    [-2.35765, 51.381288],
+                    [-2.357621, 51.381288],
+                    [-2.357621, 51.381342],
+                    [-2.357679, 51.381342],
+                    [-2.357679, 51.381324],
+                    [-2.35765, 51.381324],
+                    [-2.35765, 51.381306],
+                    [-2.357679, 51.381306],
+                    [-2.357678, 51.381252],
+                    [-2.357707, 51.381252],
+                    [-2.357707, 51.381234],
+                    [-2.357735, 51.381234],
+                    [-2.357735, 51.381162]
+                  ]
+                ]
+              ],
+              "type": "MultiPolygon"
+            },
+            "geometry_name": "shape",
+            "id": "rofsw.263083",
+            "properties": {
+              "confidence": null,
+              "risk_band": "Low",
+              "shape_area": null,
+              "shape_length": null
+            },
+            "type": "Feature"
+          },
+          {
+            "bbox": [-2.360423, 51.37485, -2.347601, 51.383527],
+            "geometry": {
+              "coordinates": [
+                [
+                  [
+                    [-2.358644, 51.376106],
+                    [-2.358634, 51.376106],
+                    [-2.358644, 51.376116],
+                    [-2.358644, 51.376106]
+                  ]
+                ]
+              ],
+              "type": "MultiPolygon"
+            },
+            "geometry_name": "shape",
+            "id": "rofsw.263085",
+            "properties": {
+              "confidence": null,
+              "risk_band": "Medium",
+              "shape_area": null,
+              "shape_length": null
+            },
+            "type": "Feature"
+          },
+          {
+            "bbox": [-2.36061, 51.375083, -2.347913, 51.383528],
+            "geometry": {
+              "coordinates": [
+                [
+                  [
+                    [-2.357868, 51.37618],
+                    [-2.357858, 51.37618],
+                    [-2.357868, 51.37619],
+                    [-2.357868, 51.37618]
+                  ]
+                ]
+              ],
+              "type": "MultiPolygon"
+            },
+            "geometry_name": "shape",
+            "id": "rofsw.263086",
+            "properties": {
+              "confidence": null,
+              "risk_band": "High",
+              "shape_area": null,
+              "shape_length": null
+            },
+            "type": "Feature"
+          }
+        ],
+        "links": [
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/b5aaa28d-6eb9-460e-8d6f-43caa71fbe0e/ogc/features/v1/collections/rofsw/items?f=text%2Fhtml",
+            "rel": "alternate",
+            "title": "This document as text/html",
+            "type": "text/html"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/b5aaa28d-6eb9-460e-8d6f-43caa71fbe0e/ogc/features/v1/collections/rofsw/items?f=application%2Fvnd.google-earth.kml%2Bxml",
+            "rel": "alternate",
+            "title": "This document as application/vnd.google-earth.kml+xml",
+            "type": "application/vnd.google-earth.kml+xml"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/b5aaa28d-6eb9-460e-8d6f-43caa71fbe0e/ogc/features/v1/collections/rofsw/items?f=application%2Fvnd.ogc.fg%2Bjson",
+            "rel": "alternate",
+            "title": "This document as application/vnd.ogc.fg+json",
+            "type": "application/vnd.ogc.fg+json"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/b5aaa28d-6eb9-460e-8d6f-43caa71fbe0e/ogc/features/v1/collections/rofsw/items?f=application%2Fgeo%2Bjson",
+            "rel": "self",
+            "title": "This document",
+            "type": "application/geo+json"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/b5aaa28d-6eb9-460e-8d6f-43caa71fbe0e/ogc/features/v1/collections/rofsw/items?f=application%2Fx-gpkg",
+            "rel": "alternate",
+            "title": "This document as application/x-gpkg",
+            "type": "application/x-gpkg"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/b5aaa28d-6eb9-460e-8d6f-43caa71fbe0e/ogc/features/v1/collections/rofsw/items?f=application%2Fgeopackage%2Bsqlite3",
+            "rel": "alternate",
+            "title": "This document as application/geopackage+sqlite3",
+            "type": "application/geopackage+sqlite3"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/b5aaa28d-6eb9-460e-8d6f-43caa71fbe0e/ogc/features/v1/collections/rofsw/items?f=application%2Fgml%2Bxml%3Bversion%3D3.2",
+            "rel": "alternate",
+            "title": "This document as application/gml+xml;version=3.2",
+            "type": "application/gml+xml;version=3.2"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/b5aaa28d-6eb9-460e-8d6f-43caa71fbe0e/ogc/features/v1/collections/rofsw/items?f=text%2Fcsv",
+            "rel": "alternate",
+            "title": "This document as text/csv",
+            "type": "text/csv"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/b5aaa28d-6eb9-460e-8d6f-43caa71fbe0e/ogc/features/v1/collections/rofsw/items?f=application%2Fjson",
+            "rel": "alternate",
+            "title": "This document as application/json",
+            "type": "application/json"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/b5aaa28d-6eb9-460e-8d6f-43caa71fbe0e/ogc/features/v1/collections/rofsw?f=application%2Fx-yaml",
+            "rel": "collection",
+            "title": "The collection description as application/x-yaml",
+            "type": "application/x-yaml"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/b5aaa28d-6eb9-460e-8d6f-43caa71fbe0e/ogc/features/v1/collections/rofsw?f=application%2Fjson",
+            "rel": "collection",
+            "title": "The collection description as application/json",
+            "type": "application/json"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/b5aaa28d-6eb9-460e-8d6f-43caa71fbe0e/ogc/features/v1/collections/rofsw?f=text%2Fhtml",
+            "rel": "collection",
+            "title": "The collection description as text/html",
+            "type": "text/html"
+          }
+        ],
+        "numberMatched": 3,
+        "numberReturned": 3,
+        "timeStamp": "2026-12-08T15:19:48.803Z",
+        "type": "FeatureCollection"
+      }
+    },
+    "headers": {
+      "content-type": "application/geo+json"
+    },
+    "status": 200
+  }
+}

@@ -1,0 +1,242 @@
+{
+  "key": "GET https://environment.data.gov.uk/flood-monitoring/id/floodAreas?dist=2&lat=51.499125&long=-0.128084",
+  "recorded_at": "2026-12-08T15:19:52.575121Z",
+  "request": {
+    "method": "GET",
+    "url": "https://environment.data.gov.uk/flood-monitoring/id/floodAreas?dist=2&lat=51.499125&long=-0.128084"
+  },
+  "response": {
+    "body": {
+      "json": {
+        "@context": "http://environment.data.gov.uk/flood-monitoring/meta/context.jsonld",
+        "items": [
+          {
+            "@id": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/063WAT232N",
+            "county": "City of London, Greater London, Greenwich, Kensington and Chelsea, Lambeth, Lewisham, Newham, Southwark, Tower Hamlets, Wandsworth, Westminster",
+            "description": "River Thames including areas in the boroughs of Tower Hamlets, the City of London, the City of Westminster and Kensington & Chelsea",
+            "eaAreaName": "Herts and North London",
+            "fwdCode": "063WAT232N",
+            "label": "Tidal Thames in the boroughs of Tower Hamlets, City of London, City of Westminster, Ken and Chelsea",
+            "lat": 51.50076,
+            "long": -0.06094,
+            "notation": "063WAT232N",
+            "polygon": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/063WAT232N/polygon",
+            "quickDialNumber": "174214",
+            "riverOrSea": "River Thames"
+          },
+          {
+            "@id": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/063FWT23City",
+            "county": "City of London, Greater London, Southwark, Tower Hamlets",
+            "description": "River Thames from the Limehouse Basin to Blackfriar's Bridge including Shadwell, Wapping, St. Katherines Dock and Upper Thames Street",
+            "eaAreaName": "Herts and North London",
+            "floodWatchArea": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/063WAT232N",
+            "fwdCode": "063FWT23City",
+            "label": "Tidal Thames from the Limehouse Basin to Blackfriars Bridge",
+            "lat": 51.50686,
+            "long": -0.06772,
+            "notation": "063FWT23City",
+            "polygon": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/063FWT23City/polygon",
+            "quickDialNumber": "174212",
+            "riverOrSea": "River Thames"
+          },
+          {
+            "@id": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/063WAT232S",
+            "county": "City of London, Greater London, Greenwich, Hammersmith and Fulham, Kensington and Chelsea, Lambeth, Lewisham, Southwark, Tower Hamlets, Wandsworth, Westminster",
+            "description": "River Thames including areas in the boroughs of Greenwich, Lewisham, Southwark, Lambeth and Wandsworth",
+            "eaAreaName": "Kent S London and E Sussex",
+            "fwdCode": "063WAT232S",
+            "label": "Tidal Thames in the boroughs of Greenwich, Lewisham, Southwark, Lambeth and Wandsworth",
+            "lat": 51.48722,
+            "long": -0.09662,
+            "notation": "063WAT232S",
+            "polygon": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/063WAT232S/polygon",
+            "quickDialNumber": "174203",
+            "riverOrSea": "River Thames"
+          },
+          {
+            "@id": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/063WAT23Central",
+            "county": "City of London, Greater London, Greenwich, Hammersmith and Fulham, Kensington and Chelsea, Lambeth, Lewisham, Newham, Southwark, Tower Hamlets, Wandsworth, Westminster",
+            "description": "River Thames riverside from the Thames Barrier to Putney Bridge",
+            "eaAreaName": "Kent S London and E Sussex",
+            "fwdCode": "063WAT23Central",
+            "label": "Tidal Thames riverside from the Thames Barrier to Putney Bridge",
+            "lat": 51.4952,
+            "long": -0.06914,
+            "notation": "063WAT23Central",
+            "polygon": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/063WAT23Central/polygon",
+            "quickDialNumber": "174315",
+            "riverOrSea": "River Thames"
+          },
+          {
+            "@id": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/064FAG99SElondon",
+            "county": "Bexley, Bromley, Croydon, Greater London, Greenwich, Kent, Lewisham, Surrey, Sutton",
+            "description": "Areas at risk from Groundwater flooding including Caterham Bourne, Coulsdon Bourne, Beddington, Carshalton, Coulsdon, Kenley, Purley, South Croydon, Whyteleafe, Bromley, Bexley, Lewisham, Greenwich, Epsom and Ewell.",
+            "eaAreaName": "Kent S London and E Sussex",
+            "fwdCode": "064FAG99SElondon",
+            "label": "Groundwater flooding in South East London",
+            "lat": 51.42168,
+            "long": 0.14398,
+            "notation": "064FAG99SElondon",
+            "polygon": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/064FAG99SElondon/polygon",
+            "quickDialNumber": "217001",
+            "riverOrSea": "Groundwater"
+          },
+          {
+            "@id": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/063FWT23BermE",
+            "county": "Greater London, Lambeth, Southwark",
+            "description": "River Thames at Camberwell including Burgess Park, north Camberwell and Kennington Park",
+            "eaAreaName": "Kent S London and E Sussex",
+            "floodWatchArea": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/063WAT232S",
+            "fwdCode": "063FWT23BermE",
+            "label": "Tidal Thames at Camberwell",
+            "lat": 51.48042,
+            "long": -0.08633,
+            "notation": "063FWT23BermE",
+            "polygon": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/063FWT23BermE/polygon",
+            "quickDialNumber": "174225",
+            "riverOrSea": "River Thames"
+          },
+          {
+            "@id": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/063FWT23BermF",
+            "county": "City of London, Greater London, Lambeth, Southwark, Westminster",
+            "description": "River Thames from London Bridge to Hungerford Bridge including Borough, the South Bank, Elephant and Castle and Waterloo",
+            "eaAreaName": "Kent S London and E Sussex",
+            "floodWatchArea": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/063WAT232S",
+            "fwdCode": "063FWT23BermF",
+            "label": "Tidal Thames from London Bridge to Hungerford Bridge",
+            "lat": 51.50308,
+            "long": -0.10181,
+            "notation": "063FWT23BermF",
+            "polygon": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/063FWT23BermF/polygon",
+            "quickDialNumber": "174226",
+            "riverOrSea": "River Thames"
+          },
+          {
+            "@id": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/063FWT23BermG",
+            "county": "Greater London, Lambeth, Southwark",
+            "description": "River Thames at Walworth including south Elephant and Castle, Kennington and north Lambeth",
+            "eaAreaName": "Kent S London and E Sussex",
+            "floodWatchArea": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/063WAT232S",
+            "fwdCode": "063FWT23BermG",
+            "label": "Tidal Thames at Walworth",
+            "lat": 51.48813,
+            "long": -0.09754,
+            "notation": "063FWT23BermG",
+            "polygon": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/063FWT23BermG/polygon",
+            "quickDialNumber": "174227",
+            "riverOrSea": "River Thames"
+          },
+          {
+            "@id": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/063FWT23BermH",
+            "county": "Greater London, Lambeth, Southwark, Wandsworth, Westminster",
+            "description": "River Thames from Hungerford Bridge to Battersea Power Station including Waterloo, Albert Embankment, Vauxhall, Oval and Nine Elms",
+            "eaAreaName": "Kent S London and E Sussex",
+            "floodWatchArea": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/063WAT232S",
+            "fwdCode": "063FWT23BermH",
+            "label": "Tidal Thames from Hungerford Bridge to Battersea Power Station",
+            "lat": 51.48908,
+            "long": -0.12136,
+            "notation": "063FWT23BermH",
+            "polygon": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/063FWT23BermH/polygon",
+            "quickDialNumber": "174228",
+            "riverOrSea": "River Thames"
+          },
+          {
+            "@id": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/063FWT23BermI",
+            "county": "Greater London, Kensington and Chelsea, Lambeth, Wandsworth, Westminster",
+            "description": "River Thames from Battersea Power Station to Battersea Bridge including Battersea",
+            "eaAreaName": "Kent S London and E Sussex",
+            "floodWatchArea": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/063WAT232S",
+            "fwdCode": "063FWT23BermI",
+            "label": "Tidal Thames from Battersea Power Station to Battersea Bridge",
+            "lat": 51.47568,
+            "long": -0.15167,
+            "notation": "063FWT23BermI",
+            "polygon": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/063FWT23BermI/polygon",
+            "quickDialNumber": "174229",
+            "riverOrSea": "River Thames"
+          },
+          {
+            "@id": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/063FWT23WestminA",
+            "county": "City of London, Greater London, Lambeth, Southwark, Westminster",
+            "description": "River Thames from Blackfriars Bridge to Vauxhall Bridge including Temple, Embankment and Houses of Parliament",
+            "eaAreaName": "Herts and North London",
+            "floodWatchArea": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/063WAT232N",
+            "fwdCode": "063FWT23WestminA",
+            "label": "Tidal Thames from Blackfriars Bridge to Vauxhall Bridge",
+            "lat": 51.50057,
+            "long": -0.12418,
+            "notation": "063FWT23WestminA",
+            "polygon": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/063FWT23WestminA/polygon",
+            "quickDialNumber": "174241",
+            "riverOrSea": "River Thames"
+          },
+          {
+            "@id": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/063FWT23WestminB",
+            "county": "Greater London, Kensington and Chelsea, Wandsworth, Westminster",
+            "description": "River Thames from Vauxhall Bridge to Battersea Bridge including Pimlico, Belgravia and Chelsea Embankment",
+            "eaAreaName": "Herts and North London",
+            "floodWatchArea": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/063WAT232N",
+            "fwdCode": "063FWT23WestminB",
+            "label": "Tidal Thames from Vauxhall Bridge to Battersea Bridge",
+            "lat": 51.48723,
+            "long": -0.14733,
+            "notation": "063FWT23WestminB",
+            "polygon": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/063FWT23WestminB/polygon",
+            "quickDialNumber": "174242",
+            "riverOrSea": "River Thames"
+          },
+          {
+            "@id": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/063FWT23WestminC",
+            "county": "Greater London, Westminster",
+            "description": "River Thames at Westminster including St James's Park, Victoria and Westminster Cathedral",
+            "eaAreaName": "Herts and North London",
+            "floodWatchArea": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/063WAT232N",
+            "fwdCode": "063FWT23WestminC",
+            "label": "Tidal Thames at Westminster",
+            "lat": 51.49727,
+            "long": -0.13756,
+            "notation": "063FWT23WestminC",
+            "polygon": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/063FWT23WestminC/polygon",
+            "quickDialNumber": "174243",
+            "riverOrSea": "River Thames"
+          },
+          {
+            "@id": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/063FWT23NineElms",
+            "county": "Greater London, Lambeth, Wandsworth, Westminster",
+            "description": "River Thames at Nine Elms",
+            "eaAreaName": "Kent S London and E Sussex",
+            "floodWatchArea": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/063WAT232S",
+            "fwdCode": "063FWT23NineElms",
+            "label": "Tidal Thames at Nine Elms",
+            "lat": 51.47983,
+            "long": -0.13815,
+            "notation": "063FWT23NineElms",
+            "polygon": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/063FWT23NineElms/polygon",
+            "quickDialNumber": "174239",
+            "riverOrSea": "River Thames"
+          }
+        ],
+        "meta": {
+          "comment": "Status: Beta service",
+          "documentation": "http://environment.data.gov.uk/flood-monitoring/doc/reference",
+          "hasFormat": [
+            "http://environment.data.gov.uk/flood-monitoring/id/floodAreas.csv?lat=51.499125&long=-0.128084&dist=2",
+            "http://environment.data.gov.uk/flood-monitoring/id/floodAreas.rdf?lat=51.499125&long=-0.128084&dist=2",
+            "http://environment.data.gov.uk/flood-monitoring/id/floodAreas.ttl?lat=51.499125&long=-0.128084&dist=2",
+            "http://environment.data.gov.uk/flood-monitoring/id/floodAreas.html?lat=51.499125&long=-0.128084&dist=2"
+          ],
+          "licence": "http://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+          "limit": 500,
+          "publisher": "Environment Agency",
+          "version": "0.9"
+        }
+      }
+    },
+    "headers": {
+      "content-type": "application/json",
+      "last-modified": "Tue, 08 Dec 2026 15:03:13 GMT"
+    },
+    "status": 200
+  }
+}

@@ -1,0 +1,269 @@
+{
+  "key": "GET https://environment.data.gov.uk/geoservices/datasets/04532375-a198-476e-985e-0579a0a11b47/ogc/features/v1/collections/Flood_Zones_2_3_Rivers_and_Sea/items?bbox=-2.357878%2C51.381141%2C-2.357848%2C51.381159&bbox-crs=http%3A%2F%2Fwww.opengis.net%2Fdef%2Fcrs%2FOGC%2F1.3%2FCRS84&crs=http%3A%2F%2Fwww.opengis.net%2Fdef%2Fcrs%2FOGC%2F1.3%2FCRS84&limit=25&startIndex=0",
+  "recorded_at": "2026-12-08T15:19:48.582426Z",
+  "request": {
+    "headers": {
+      "accept": "application/geo+json, application/json;q=0.9"
+    },
+    "method": "GET",
+    "url": "https://environment.data.gov.uk/geoservices/datasets/04532375-a198-476e-985e-0579a0a11b47/ogc/features/v1/collections/Flood_Zones_2_3_Rivers_and_Sea/items?bbox=-2.357878%2C51.381141%2C-2.357848%2C51.381159&bbox-crs=http%3A%2F%2Fwww.opengis.net%2Fdef%2Fcrs%2FOGC%2F1.3%2FCRS84&crs=http%3A%2F%2Fwww.opengis.net%2Fdef%2Fcrs%2FOGC%2F1.3%2FCRS84&limit=25&startIndex=0"
+  },
+  "response": {
+    "body": {
+      "json": {
+        "features": [
+          {
+            "bbox": [-2.360577, 51.376283, -2.349788, 51.383497],
+            "geometry": {
+              "coordinates": [
+                [
+                  [
+                    [-2.35724, 51.376704],
+                    [-2.35723, 51.376704],
+                    [-2.35724, 51.376714],
+                    [-2.35724, 51.376704]
+                  ]
+                ]
+              ],
+              "type": "MultiPolygon"
+            },
+            "geometry_name": "shape",
+            "id": "Flood_Zones_2_3_Rivers_and_Sea.60581",
+            "properties": {
+              "flood_source": "river",
+              "flood_zone": "FZ2",
+              "origin": "modelled"
+            },
+            "type": "Feature"
+          },
+          {
+            "bbox": [-2.360351, 51.374527, -2.346499, 51.383514],
+            "geometry": {
+              "coordinates": [
+                [
+                  [
+                    [-2.357327, 51.377203],
+                    [-2.357317, 51.377203],
+                    [-2.357327, 51.377213],
+                    [-2.357327, 51.377203]
+                  ]
+                ]
+              ],
+              "type": "MultiPolygon"
+            },
+            "geometry_name": "shape",
+            "id": "Flood_Zones_2_3_Rivers_and_Sea.60583",
+            "properties": {
+              "flood_source": "river",
+              "flood_zone": "FZ3",
+              "origin": "modelled"
+            },
+            "type": "Feature"
+          },
+          {
+            "bbox": [-2.360597, 51.374526, -2.34621, 51.383518],
+            "geometry": {
+              "coordinates": [
+                [
+                  [
+                    [-2.357012, 51.37692],
+                    [-2.357002, 51.37692],
+                    [-2.357012, 51.37693],
+                    [-2.357012, 51.37692]
+                  ]
+                ]
+              ],
+              "type": "MultiPolygon"
+            },
+            "geometry_name": "shape",
+            "id": "Flood_Zones_2_3_Rivers_and_Sea.60584",
+            "properties": {
+              "flood_source": "river",
+              "flood_zone": "FZ2",
+              "origin": "modelled"
+            },
+            "type": "Feature"
+          },
+          {
+            "bbox": [-2.360311, 51.376656, -2.349731, 51.383506],
+            "geometry": {
+              "coordinates": [
+                [
+                  [
+                    [-2.358125, 51.37956],
+                    [-2.358115, 51.37956],
+                    [-2.358125, 51.37957],
+                    [-2.358125, 51.37956]
+                  ]
+                ]
+              ],
+              "type": "MultiPolygon"
+            },
+            "geometry_name": "shape",
+            "id": "Flood_Zones_2_3_Rivers_and_Sea.60586",
+            "properties": {
+              "flood_source": "river",
+              "flood_zone": "FZ2",
+              "origin": "modelled"
+            },
+            "type": "Feature"
+          },
+          {
+            "bbox": [-2.358569, 51.377176, -2.354666, 51.382999],
+            "geometry": {
+              "coordinates": [
+                [
+                  [
+                    [-2.358508, 51.377176],
+                    [-2.358498, 51.377176],
+                    [-2.358508, 51.377186],
+                    [-2.358508, 51.377176]
+                  ]
+                ]
+              ],
+              "type": "MultiPolygon"
+            },
+            "geometry_name": "shape",
+            "id": "Flood_Zones_2_3_Rivers_and_Sea.60587",
+            "properties": {
+              "flood_source": "river",
+              "flood_zone": "FZ2",
+              "origin": "recorded"
+            },
+            "type": "Feature"
+          },
+          {
+            "bbox": [-2.360351, 51.376928, -2.354537, 51.383499],
+            "geometry": {
+              "coordinates": [
+                [
+                  [
+                    [-2.358424, 51.377348],
+                    [-2.358414, 51.377348],
+                    [-2.358424, 51.377358],
+                    [-2.358424, 51.377348]
+                  ]
+                ]
+              ],
+              "type": "MultiPolygon"
+            },
+            "geometry_name": "shape",
+            "id": "Flood_Zones_2_3_Rivers_and_Sea.60588",
+            "properties": {
+              "flood_source": "river",
+              "flood_zone": "FZ3",
+              "origin": "modelled and recorded"
+            },
+            "type": "Feature"
+          },
+          {
+            "bbox": [-2.360381, 51.37719, -2.355045, 51.383248],
+            "geometry": {
+              "coordinates": [
+                [
+                  [
+                    [-2.358769, 51.37749],
+                    [-2.358759, 51.37749],
+                    [-2.358769, 51.3775],
+                    [-2.358769, 51.37749]
+                  ]
+                ]
+              ],
+              "type": "MultiPolygon"
+            },
+            "geometry_name": "shape",
+            "id": "Flood_Zones_2_3_Rivers_and_Sea.60589",
+            "properties": {
+              "flood_source": "river",
+              "flood_zone": "FZ2",
+              "origin": "modelled and recorded"
+            },
+            "type": "Feature"
+          }
+        ],
+        "links": [
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/04532375-a198-476e-985e-0579a0a11b47/ogc/features/v1/collections/Flood_Zones_2_3_Rivers_and_Sea/items?f=text%2Fhtml",
+            "rel": "alternate",
+            "title": "This document as text/html",
+            "type": "text/html"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/04532375-a198-476e-985e-0579a0a11b47/ogc/features/v1/collections/Flood_Zones_2_3_Rivers_and_Sea/items?f=application%2Fvnd.google-earth.kml%2Bxml",
+            "rel": "alternate",
+            "title": "This document as application/vnd.google-earth.kml+xml",
+            "type": "application/vnd.google-earth.kml+xml"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/04532375-a198-476e-985e-0579a0a11b47/ogc/features/v1/collections/Flood_Zones_2_3_Rivers_and_Sea/items?f=application%2Fvnd.ogc.fg%2Bjson",
+            "rel": "alternate",
+            "title": "This document as application/vnd.ogc.fg+json",
+            "type": "application/vnd.ogc.fg+json"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/04532375-a198-476e-985e-0579a0a11b47/ogc/features/v1/collections/Flood_Zones_2_3_Rivers_and_Sea/items?f=application%2Fgeo%2Bjson",
+            "rel": "self",
+            "title": "This document",
+            "type": "application/geo+json"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/04532375-a198-476e-985e-0579a0a11b47/ogc/features/v1/collections/Flood_Zones_2_3_Rivers_and_Sea/items?f=application%2Fx-gpkg",
+            "rel": "alternate",
+            "title": "This document as application/x-gpkg",
+            "type": "application/x-gpkg"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/04532375-a198-476e-985e-0579a0a11b47/ogc/features/v1/collections/Flood_Zones_2_3_Rivers_and_Sea/items?f=application%2Fgeopackage%2Bsqlite3",
+            "rel": "alternate",
+            "title": "This document as application/geopackage+sqlite3",
+            "type": "application/geopackage+sqlite3"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/04532375-a198-476e-985e-0579a0a11b47/ogc/features/v1/collections/Flood_Zones_2_3_Rivers_and_Sea/items?f=application%2Fgml%2Bxml%3Bversion%3D3.2",
+            "rel": "alternate",
+            "title": "This document as application/gml+xml;version=3.2",
+            "type": "application/gml+xml;version=3.2"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/04532375-a198-476e-985e-0579a0a11b47/ogc/features/v1/collections/Flood_Zones_2_3_Rivers_and_Sea/items?f=text%2Fcsv",
+            "rel": "alternate",
+            "title": "This document as text/csv",
+            "type": "text/csv"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/04532375-a198-476e-985e-0579a0a11b47/ogc/features/v1/collections/Flood_Zones_2_3_Rivers_and_Sea/items?f=application%2Fjson",
+            "rel": "alternate",
+            "title": "This document as application/json",
+            "type": "application/json"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/04532375-a198-476e-985e-0579a0a11b47/ogc/features/v1/collections/Flood_Zones_2_3_Rivers_and_Sea?f=application%2Fx-yaml",
+            "rel": "collection",
+            "title": "The collection description as application/x-yaml",
+            "type": "application/x-yaml"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/04532375-a198-476e-985e-0579a0a11b47/ogc/features/v1/collections/Flood_Zones_2_3_Rivers_and_Sea?f=application%2Fjson",
+            "rel": "collection",
+            "title": "The collection description as application/json",
+            "type": "application/json"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/04532375-a198-476e-985e-0579a0a11b47/ogc/features/v1/collections/Flood_Zones_2_3_Rivers_and_Sea?f=text%2Fhtml",
+            "rel": "collection",
+            "title": "The collection description as text/html",
+            "type": "text/html"
+          }
+        ],
+        "numberMatched": 7,
+        "numberReturned": 7,
+        "timeStamp": "2026-12-08T15:19:48.516Z",
+        "type": "FeatureCollection"
+      }
+    },
+    "headers": {
+      "content-type": "application/geo+json"
+    },
+    "status": 200
+  }
+}

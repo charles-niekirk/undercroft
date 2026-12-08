@@ -1,0 +1,143 @@
+{
+  "key": "GET https://data.police.uk/api/crimes-street/all-crime?date=2026-08&lat=54.597375&lng=-5.930045",
+  "recorded_at": "2026-12-08T15:19:36.48594Z",
+  "request": {
+    "method": "GET",
+    "url": "https://data.police.uk/api/crimes-street/all-crime?date=2026-08&lat=54.597375&lng=-5.930045"
+  },
+  "response": {
+    "body": {
+      "json": [
+        {
+          "category": "anti-social-behaviour",
+          "month": "2026-08",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2026-08",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2026-08",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2026-08",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2026-08",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2026-08",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2026-08",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2026-08",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2026-08",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2026-08",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2026-08",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2026-08",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2026-08",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2026-08",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2026-08",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2026-08",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2026-08",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2026-08",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2026-08",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2026-08",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2026-08",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2026-08",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2026-08",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2026-08",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2026-08",
+          "outcome_status": null
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  }
+}

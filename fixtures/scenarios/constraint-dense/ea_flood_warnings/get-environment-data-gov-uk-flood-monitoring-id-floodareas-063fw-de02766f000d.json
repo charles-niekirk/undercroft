@@ -1,0 +1,83 @@
+{
+  "key": "GET https://environment.data.gov.uk/flood-monitoring/id/floodAreas/063FWT23BermE/polygon",
+  "recorded_at": "2026-12-08T15:19:52.722182Z",
+  "request": {
+    "method": "GET",
+    "url": "https://environment.data.gov.uk/flood-monitoring/id/floodAreas/063FWT23BermE/polygon"
+  },
+  "response": {
+    "body": {
+      "json": {
+        "features": [
+          {
+            "geometry": {
+              "coordinates": [
+                [
+                  [
+                    [-0.10312, 51.48131],
+                    [-0.103817, 51.480797],
+                    [-0.103538, 51.480797],
+                    [-0.10351, 51.48082],
+                    [-0.10298, 51.48103],
+                    [-0.10292, 51.48108],
+                    [-0.10257, 51.48123],
+                    [-0.10252, 51.48127],
+                    [-0.10254, 51.48127],
+                    [-0.10264, 51.48133],
+                    [-0.10312, 51.48131]
+                  ]
+                ],
+                [
+                  [
+                    [-0.1027, 51.48085],
+                    [-0.102829, 51.480797],
+                    [-0.099222, 51.480797],
+                    [-0.099222, 51.482598],
+                    [-0.1001, 51.48232],
+                    [-0.09995, 51.48188],
+                    [-0.10005, 51.48184],
+                    [-0.10042, 51.48156],
+                    [-0.10048, 51.48151],
+                    [-0.10103, 51.48151],
+                    [-0.10142, 51.48113],
+                    [-0.102, 51.48111],
+                    [-0.10132, 51.48165],
+                    [-0.10154, 51.4816],
+                    [-0.10157, 51.4816],
+                    [-0.10182, 51.48137],
+                    [-0.10204, 51.48128],
+                    [-0.10224, 51.48124],
+                    [-0.10238, 51.48104],
+                    [-0.10249, 51.48099],
+                    [-0.10255, 51.48094],
+                    [-0.10264, 51.4809],
+                    [-0.1027, 51.48085]
+                  ]
+                ]
+              ],
+              "type": "MultiPolygon"
+            },
+            "properties": {
+              "AREA": "Kent S London and E Sussex",
+              "DESCRIP": "River Thames at Camberwell including Burgess Park, north Camberwell and Kennington Park",
+              "FWS_TACODE": "063FWT23BermE",
+              "LA_NAME": "Greater London, Lambeth, Southwark",
+              "PARENT": "063WAT232S",
+              "QDIAL": "174225",
+              "RIVER_SEA": "River Thames",
+              "TA_NAME": "Tidal Thames at Camberwell"
+            },
+            "type": "Feature"
+          }
+        ],
+        "type": "FeatureCollection"
+      }
+    },
+    "headers": {
+      "content-type": "application/json",
+      "etag": "W/\"6afd7d1d-c686\"",
+      "last-modified": "Wed, 18 Nov 2026 10:25:33 GMT"
+    },
+    "status": 200
+  }
+}

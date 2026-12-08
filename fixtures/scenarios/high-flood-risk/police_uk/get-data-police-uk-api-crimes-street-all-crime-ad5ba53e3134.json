@@ -1,0 +1,23 @@
+{
+  "key": "GET https://data.police.uk/api/crimes-street/all-crime?date=2026-07&lat=51.991875&lng=-2.159388",
+  "recorded_at": "2026-12-08T15:20:02.761245Z",
+  "request": {
+    "method": "GET",
+    "url": "https://data.police.uk/api/crimes-street/all-crime?date=2026-07&lat=51.991875&lng=-2.159388"
+  },
+  "response": {
+    "body": {
+      "json": [
+        {
+          "category": "anti-social-behaviour",
+          "month": "2026-07",
+          "outcome_status": null
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  }
+}

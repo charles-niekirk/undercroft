@@ -1,0 +1,22 @@
+{
+  "key": "GET https://www.planning.data.gov.uk/entity.json?dataset=brownfield-land&field=dataset&field=documentation-url&field=end_date&field=entity&field=entry_date&field=geometry&field=listed-building-grade&field=name&field=point&field=reference&field=site-address&field=start_date&geometry=POLYGON%28%28-2.357863+51.383409%2C-2.358567+51.383365%2C-2.359244+51.383237%2C-2.359869+51.383028%2C-2.360416+51.382747%2C-2.360864+51.382405%2C-2.361198+51.382014%2C-2.361403+51.381591%2C-2.361473+51.38115%2C-2.361403+51.380709%2C-2.361198+51.380286%2C-2.360864+51.379895%2C-2.360415+51.379553%2C-2.359868+51.379272%2C-2.359244+51.379063%2C-2.358567+51.378935%2C-2.357863+51.378891%2C-2.357159+51.378935%2C-2.356482+51.379063%2C-2.355858+51.379272%2C-2.355311+51.379553%2C-2.354862+51.379895%2C-2.354528+51.380286%2C-2.354323+51.380709%2C-2.354253+51.38115%2C-2.354323+51.381591%2C-2.354528+51.382014%2C-2.354862+51.382405%2C-2.35531+51.382747%2C-2.355857+51.383028%2C-2.356482+51.383237%2C-2.357159+51.383365%2C-2.357863+51.383409%29%29&geometry_relation=intersects&limit=500",
+  "recorded_at": "2026-12-08T15:19:48.430151Z",
+  "request": {
+    "method": "GET",
+    "url": "https://www.planning.data.gov.uk/entity.json?dataset=brownfield-land&field=dataset&field=documentation-url&field=end_date&field=entity&field=entry_date&field=geometry&field=listed-building-grade&field=name&field=point&field=reference&field=site-address&field=start_date&geometry=POLYGON%28%28-2.357863+51.383409%2C-2.358567+51.383365%2C-2.359244+51.383237%2C-2.359869+51.383028%2C-2.360416+51.382747%2C-2.360864+51.382405%2C-2.361198+51.382014%2C-2.361403+51.381591%2C-2.361473+51.38115%2C-2.361403+51.380709%2C-2.361198+51.380286%2C-2.360864+51.379895%2C-2.360415+51.379553%2C-2.359868+51.379272%2C-2.359244+51.379063%2C-2.358567+51.378935%2C-2.357863+51.378891%2C-2.357159+51.378935%2C-2.356482+51.379063%2C-2.355858+51.379272%2C-2.355311+51.379553%2C-2.354862+51.379895%2C-2.354528+51.380286%2C-2.354323+51.380709%2C-2.354253+51.38115%2C-2.354323+51.381591%2C-2.354528+51.382014%2C-2.354862+51.382405%2C-2.35531+51.382747%2C-2.355857+51.383028%2C-2.356482+51.383237%2C-2.357159+51.383365%2C-2.357863+51.383409%29%29&geometry_relation=intersects&limit=500"
+  },
+  "response": {
+    "body": {
+      "json": {
+        "count": 0,
+        "count_is_capped": false,
+        "entities": [],
+        "links": {}
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  }
+}

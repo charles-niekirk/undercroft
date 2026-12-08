@@ -1,0 +1,189 @@
+{
+  "key": "GET https://environment.data.gov.uk/geoservices/datasets/96ab4342-82c1-4095-87f1-0082e8d84ef1/ogc/features/v1/collections/rofrs_4band/items?bbox=-2.357878%2C51.381141%2C-2.357848%2C51.381159&bbox-crs=http%3A%2F%2Fwww.opengis.net%2Fdef%2Fcrs%2FOGC%2F1.3%2FCRS84&crs=http%3A%2F%2Fwww.opengis.net%2Fdef%2Fcrs%2FOGC%2F1.3%2FCRS84&limit=25&startIndex=0",
+  "recorded_at": "2026-12-08T15:19:48.830967Z",
+  "request": {
+    "headers": {
+      "accept": "application/geo+json, application/json;q=0.9"
+    },
+    "method": "GET",
+    "url": "https://environment.data.gov.uk/geoservices/datasets/96ab4342-82c1-4095-87f1-0082e8d84ef1/ogc/features/v1/collections/rofrs_4band/items?bbox=-2.357878%2C51.381141%2C-2.357848%2C51.381159&bbox-crs=http%3A%2F%2Fwww.opengis.net%2Fdef%2Fcrs%2FOGC%2F1.3%2FCRS84&crs=http%3A%2F%2Fwww.opengis.net%2Fdef%2Fcrs%2FOGC%2F1.3%2FCRS84&limit=25&startIndex=0"
+  },
+  "response": {
+    "body": {
+      "json": {
+        "features": [
+          {
+            "bbox": [-2.359435, 51.374527, -2.346931, 51.383514],
+            "geometry": {
+              "coordinates": [
+                [
+                  [
+                    [-2.357702, 51.377008],
+                    [-2.357692, 51.377008],
+                    [-2.357702, 51.377018],
+                    [-2.357702, 51.377008]
+                  ]
+                ]
+              ],
+              "type": "MultiPolygon"
+            },
+            "geometry_name": "shape",
+            "id": "rofrs_4band.163566",
+            "properties": {
+              "risk_band": "Medium"
+            },
+            "type": "Feature"
+          },
+          {
+            "bbox": [-2.360597, 51.374526, -2.34621, 51.383518],
+            "geometry": {
+              "coordinates": [
+                [
+                  [
+                    [-2.354537, 51.37646],
+                    [-2.354527, 51.37646],
+                    [-2.354537, 51.37647],
+                    [-2.354537, 51.37646]
+                  ]
+                ]
+              ],
+              "type": "MultiPolygon"
+            },
+            "geometry_name": "shape",
+            "id": "rofrs_4band.163567",
+            "properties": {
+              "risk_band": "Low"
+            },
+            "type": "Feature"
+          },
+          {
+            "bbox": [-2.360351, 51.374527, -2.346499, 51.383507],
+            "geometry": {
+              "coordinates": [
+                [
+                  [
+                    [-2.351943, 51.375335],
+                    [-2.351933, 51.375335],
+                    [-2.351943, 51.375345],
+                    [-2.351943, 51.375335]
+                  ]
+                ]
+              ],
+              "type": "MultiPolygon"
+            },
+            "geometry_name": "shape",
+            "id": "rofrs_4band.163568",
+            "properties": {
+              "risk_band": "High"
+            },
+            "type": "Feature"
+          },
+          {
+            "bbox": [-2.360311, 51.376656, -2.349731, 51.383506],
+            "geometry": {
+              "coordinates": [
+                [
+                  [
+                    [-2.358222, 51.377312],
+                    [-2.358212, 51.377312],
+                    [-2.358222, 51.377322],
+                    [-2.358222, 51.377312]
+                  ]
+                ]
+              ],
+              "type": "MultiPolygon"
+            },
+            "geometry_name": "shape",
+            "id": "rofrs_4band.163586",
+            "properties": {
+              "risk_band": "Very low"
+            },
+            "type": "Feature"
+          }
+        ],
+        "links": [
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/96ab4342-82c1-4095-87f1-0082e8d84ef1/ogc/features/v1/collections/rofrs_4band/items?f=text%2Fhtml",
+            "rel": "alternate",
+            "title": "This document as text/html",
+            "type": "text/html"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/96ab4342-82c1-4095-87f1-0082e8d84ef1/ogc/features/v1/collections/rofrs_4band/items?f=application%2Fvnd.google-earth.kml%2Bxml",
+            "rel": "alternate",
+            "title": "This document as application/vnd.google-earth.kml+xml",
+            "type": "application/vnd.google-earth.kml+xml"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/96ab4342-82c1-4095-87f1-0082e8d84ef1/ogc/features/v1/collections/rofrs_4band/items?f=application%2Fvnd.ogc.fg%2Bjson",
+            "rel": "alternate",
+            "title": "This document as application/vnd.ogc.fg+json",
+            "type": "application/vnd.ogc.fg+json"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/96ab4342-82c1-4095-87f1-0082e8d84ef1/ogc/features/v1/collections/rofrs_4band/items?f=application%2Fgeo%2Bjson",
+            "rel": "self",
+            "title": "This document",
+            "type": "application/geo+json"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/96ab4342-82c1-4095-87f1-0082e8d84ef1/ogc/features/v1/collections/rofrs_4band/items?f=application%2Fx-gpkg",
+            "rel": "alternate",
+            "title": "This document as application/x-gpkg",
+            "type": "application/x-gpkg"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/96ab4342-82c1-4095-87f1-0082e8d84ef1/ogc/features/v1/collections/rofrs_4band/items?f=application%2Fgeopackage%2Bsqlite3",
+            "rel": "alternate",
+            "title": "This document as application/geopackage+sqlite3",
+            "type": "application/geopackage+sqlite3"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/96ab4342-82c1-4095-87f1-0082e8d84ef1/ogc/features/v1/collections/rofrs_4band/items?f=application%2Fgml%2Bxml%3Bversion%3D3.2",
+            "rel": "alternate",
+            "title": "This document as application/gml+xml;version=3.2",
+            "type": "application/gml+xml;version=3.2"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/96ab4342-82c1-4095-87f1-0082e8d84ef1/ogc/features/v1/collections/rofrs_4band/items?f=text%2Fcsv",
+            "rel": "alternate",
+            "title": "This document as text/csv",
+            "type": "text/csv"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/96ab4342-82c1-4095-87f1-0082e8d84ef1/ogc/features/v1/collections/rofrs_4band/items?f=application%2Fjson",
+            "rel": "alternate",
+            "title": "This document as application/json",
+            "type": "application/json"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/96ab4342-82c1-4095-87f1-0082e8d84ef1/ogc/features/v1/collections/rofrs_4band?f=application%2Fx-yaml",
+            "rel": "collection",
+            "title": "The collection description as application/x-yaml",
+            "type": "application/x-yaml"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/96ab4342-82c1-4095-87f1-0082e8d84ef1/ogc/features/v1/collections/rofrs_4band?f=application%2Fjson",
+            "rel": "collection",
+            "title": "The collection description as application/json",
+            "type": "application/json"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/96ab4342-82c1-4095-87f1-0082e8d84ef1/ogc/features/v1/collections/rofrs_4band?f=text%2Fhtml",
+            "rel": "collection",
+            "title": "The collection description as text/html",
+            "type": "text/html"
+          }
+        ],
+        "numberMatched": 4,
+        "numberReturned": 4,
+        "timeStamp": "2026-12-08T15:19:48.697Z",
+        "type": "FeatureCollection"
+      }
+    },
+    "headers": {
+      "content-type": "application/geo+json"
+    },
+    "status": 200
+  }
+}

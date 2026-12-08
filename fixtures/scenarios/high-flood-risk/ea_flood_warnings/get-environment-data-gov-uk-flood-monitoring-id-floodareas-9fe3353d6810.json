@@ -1,0 +1,164 @@
+{
+  "key": "GET https://environment.data.gov.uk/flood-monitoring/id/floodAreas?dist=2&lat=51.991875&long=-2.159388",
+  "recorded_at": "2026-12-08T15:19:58.976274Z",
+  "request": {
+    "method": "GET",
+    "url": "https://environment.data.gov.uk/flood-monitoring/id/floodAreas?dist=2&lat=51.991875&long=-2.159388"
+  },
+  "response": {
+    "body": {
+      "json": {
+        "@context": "http://environment.data.gov.uk/flood-monitoring/meta/context.jsonld",
+        "items": [
+          {
+            "@id": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/031WAF218",
+            "county": "Gloucestershire, Worcestershire",
+            "description": "Tributaries in Cheltenham and Tewkesbury",
+            "eaAreaName": "West Midlands",
+            "fwdCode": "031WAF218",
+            "label": "Tributaries in Cheltenham and Tewkesbury",
+            "lat": 51.9865,
+            "long": -2.09566,
+            "notation": "031WAF218",
+            "polygon": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/031WAF218/polygon",
+            "quickDialNumber": "209031"
+          },
+          {
+            "@id": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/031WAF214",
+            "county": "Gloucestershire, Worcestershire",
+            "description": "River Severn from Tewkesbury to Gloucester",
+            "eaAreaName": "West Midlands",
+            "fwdCode": "031WAF214",
+            "label": "River Severn in Gloucestershire",
+            "lat": 51.91768,
+            "long": -2.23172,
+            "notation": "031WAF214",
+            "polygon": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/031WAF214/polygon",
+            "quickDialNumber": "209024",
+            "riverOrSea": "Severn Estuary"
+          },
+          {
+            "@id": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/031WAF108",
+            "county": "Gloucestershire, Shropshire, Worcestershire",
+            "description": "River Severn in Worcestershire",
+            "eaAreaName": "West Midlands",
+            "fwdCode": "031WAF108",
+            "label": "River Severn in Worcestershire",
+            "lat": 52.17335,
+            "long": -2.23989,
+            "notation": "031WAF108",
+            "polygon": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/031WAF108/polygon",
+            "quickDialNumber": "209004",
+            "riverOrSea": "River Severn"
+          },
+          {
+            "@id": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/031WAF209",
+            "county": "Gloucestershire, Warwickshire, Worcestershire",
+            "description": "River Avon from Salford Priors to Tewkesbury",
+            "eaAreaName": "West Midlands",
+            "fwdCode": "031WAF209",
+            "label": "River Avon in Worcestershire",
+            "lat": 52.07818,
+            "long": -2.10468,
+            "notation": "031WAF209",
+            "polygon": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/031WAF209/polygon",
+            "quickDialNumber": "209020",
+            "riverOrSea": "Avon"
+          },
+          {
+            "@id": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/031FWFSE510",
+            "county": "Gloucestershire, Worcestershire",
+            "description": "River Severn at Bushley",
+            "eaAreaName": "West Midlands",
+            "floodWatchArea": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/031WAF108",
+            "fwdCode": "031FWFSE510",
+            "label": "River Severn at Bushley",
+            "lat": 52.00775,
+            "long": -2.17786,
+            "notation": "031FWFSE510",
+            "polygon": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/031FWFSE510/polygon",
+            "quickDialNumber": "309080",
+            "riverOrSea": "River Severn"
+          },
+          {
+            "@id": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/031FWFSE525",
+            "county": "Gloucestershire, Worcestershire",
+            "description": "River Severn at Severn Ham, including Abbey Mill, Upper and Lower Lode and Shakespeare Court",
+            "eaAreaName": "West Midlands",
+            "floodWatchArea": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/031WAF214",
+            "fwdCode": "031FWFSE525",
+            "label": "River Severn at Severn Ham, Tewkesbury",
+            "lat": 51.9939,
+            "long": -2.16923,
+            "notation": "031FWFSE525",
+            "polygon": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/031FWFSE525/polygon",
+            "quickDialNumber": "309082",
+            "riverOrSea": "River Severn"
+          },
+          {
+            "@id": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/031FWFSE520",
+            "county": "Gloucestershire, Worcestershire",
+            "description": "River Severn at Tewkesbury",
+            "eaAreaName": "West Midlands",
+            "floodWatchArea": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/031WAF214",
+            "fwdCode": "031FWFSE520",
+            "label": "River Severn at Tewkesbury",
+            "lat": 51.99171,
+            "long": -2.14531,
+            "notation": "031FWFSE520",
+            "polygon": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/031FWFSE520/polygon",
+            "quickDialNumber": "309081",
+            "riverOrSea": "River Severn"
+          },
+          {
+            "@id": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/031FWFCAR10",
+            "county": "Gloucestershire, Worcestershire",
+            "description": "Carrant Brook at Beckford and Aston on Carrant",
+            "eaAreaName": "West Midlands",
+            "floodWatchArea": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/031WAF218",
+            "fwdCode": "031FWFCAR10",
+            "label": "Carrant Brook at Beckford and Aston on Carrant",
+            "lat": 52.01747,
+            "long": -2.04661,
+            "notation": "031FWFCAR10",
+            "polygon": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/031FWFCAR10/polygon",
+            "quickDialNumber": "308210"
+          },
+          {
+            "@id": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/031FWFSW10",
+            "county": "Gloucestershire",
+            "description": "River Swilgate at Tredington and Stoke Orchard",
+            "eaAreaName": "West Midlands",
+            "floodWatchArea": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/031WAF218",
+            "fwdCode": "031FWFSW10",
+            "label": "River Swilgate at Tredington and Stoke Orchard",
+            "lat": 51.95333,
+            "long": -2.10846,
+            "notation": "031FWFSW10",
+            "polygon": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/031FWFSW10/polygon",
+            "quickDialNumber": "308212"
+          }
+        ],
+        "meta": {
+          "comment": "Status: Beta service",
+          "documentation": "http://environment.data.gov.uk/flood-monitoring/doc/reference",
+          "hasFormat": [
+            "http://environment.data.gov.uk/flood-monitoring/id/floodAreas.csv?lat=51.991875&long=-2.159388&dist=2",
+            "http://environment.data.gov.uk/flood-monitoring/id/floodAreas.rdf?lat=51.991875&long=-2.159388&dist=2",
+            "http://environment.data.gov.uk/flood-monitoring/id/floodAreas.ttl?lat=51.991875&long=-2.159388&dist=2",
+            "http://environment.data.gov.uk/flood-monitoring/id/floodAreas.html?lat=51.991875&long=-2.159388&dist=2"
+          ],
+          "licence": "http://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+          "limit": 500,
+          "publisher": "Environment Agency",
+          "version": "0.9"
+        }
+      }
+    },
+    "headers": {
+      "content-type": "application/json",
+      "last-modified": "Tue, 08 Dec 2026 15:03:13 GMT"
+    },
+    "status": 200
+  }
+}

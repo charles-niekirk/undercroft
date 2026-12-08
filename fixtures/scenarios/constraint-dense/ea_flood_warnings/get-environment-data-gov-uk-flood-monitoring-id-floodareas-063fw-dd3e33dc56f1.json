@@ -1,0 +1,71 @@
+{
+  "key": "GET https://environment.data.gov.uk/flood-monitoring/id/floodAreas/063FWT23City/polygon",
+  "recorded_at": "2026-12-08T15:19:52.666341Z",
+  "request": {
+    "method": "GET",
+    "url": "https://environment.data.gov.uk/flood-monitoring/id/floodAreas/063FWT23City/polygon"
+  },
+  "response": {
+    "body": {
+      "json": {
+        "features": [
+          {
+            "geometry": {
+              "coordinates": [
+                [
+                  [
+                    [-0.10446, 51.51112],
+                    [-0.10475, 51.50987],
+                    [-0.10259, 51.50982],
+                    [-0.10026, 51.50975],
+                    [-0.099222, 51.509651],
+                    [-0.099222, 51.510947],
+                    [-0.09926, 51.51094],
+                    [-0.09969, 51.51104],
+                    [-0.10008, 51.51096],
+                    [-0.1006, 51.51093],
+                    [-0.10081, 51.51088],
+                    [-0.10131, 51.51084],
+                    [-0.10159, 51.51084],
+                    [-0.1015, 51.51092],
+                    [-0.10123, 51.511],
+                    [-0.10127, 51.51183],
+                    [-0.10158, 51.51197],
+                    [-0.10187, 51.51187],
+                    [-0.10199, 51.5118],
+                    [-0.10215, 51.51172],
+                    [-0.10275, 51.51167],
+                    [-0.10302, 51.51145],
+                    [-0.10337, 51.51126],
+                    [-0.1041, 51.5113],
+                    [-0.10415, 51.51113],
+                    [-0.10446, 51.51112]
+                  ]
+                ]
+              ],
+              "type": "MultiPolygon"
+            },
+            "properties": {
+              "AREA": "Herts and North London",
+              "DESCRIP": "River Thames from the Limehouse Basin to Blackfriar's Bridge including Shadwell, Wapping, St. Katherines Dock and Upper Thames Street",
+              "FWS_TACODE": "063FWT23City",
+              "LA_NAME": "City of London, Greater London, Southwark, Tower Hamlets",
+              "PARENT": "063WAT232N",
+              "QDIAL": "174212",
+              "RIVER_SEA": "River Thames",
+              "TA_NAME": "Tidal Thames from the Limehouse Basin to Blackfriars Bridge"
+            },
+            "type": "Feature"
+          }
+        ],
+        "type": "FeatureCollection"
+      }
+    },
+    "headers": {
+      "content-type": "application/json",
+      "etag": "W/\"6afd7d1d-5e3d\"",
+      "last-modified": "Wed, 18 Nov 2026 10:25:33 GMT"
+    },
+    "status": 200
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "key": "GET https://data.police.uk/api/crimes-street/all-crime?date=2026-05&lat=51.991875&lng=-2.159388",
+  "recorded_at": "2026-12-08T15:19:59.792428Z",
+  "request": {
+    "method": "GET",
+    "url": "https://data.police.uk/api/crimes-street/all-crime?date=2026-05&lat=51.991875&lng=-2.159388"
+  },
+  "response": {
+    "body": {
+      "json": [
+        {
+          "category": "violent-crime",
+          "month": "2026-05",
+          "outcome_status": {
+            "category": "Unable to prosecute suspect"
+          }
+        },
+        {
+          "category": "violent-crime",
+          "month": "2026-05",
+          "outcome_status": {
+            "category": "Unable to prosecute suspect"
+          }
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  }
+}

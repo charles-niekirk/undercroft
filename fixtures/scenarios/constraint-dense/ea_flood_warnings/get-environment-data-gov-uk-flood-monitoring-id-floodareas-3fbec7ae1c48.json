@@ -1,0 +1,110 @@
+{
+  "key": "GET https://environment.data.gov.uk/flood-monitoring/id/floodAreas?dist=2&lat=51.382125&long=-2.357828",
+  "recorded_at": "2026-12-08T15:19:48.470984Z",
+  "request": {
+    "method": "GET",
+    "url": "https://environment.data.gov.uk/flood-monitoring/id/floodAreas?dist=2&lat=51.382125&long=-2.357828"
+  },
+  "response": {
+    "body": {
+      "json": {
+        "@context": "http://environment.data.gov.uk/flood-monitoring/meta/context.jsonld",
+        "items": [
+          {
+            "@id": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/112WAFTLBA",
+            "county": "Bath and North East Somerset, City of Bristol, North Somerset, South Gloucestershire, Wiltshire",
+            "description": "Lower River Avon, River Boyd, By and Brislington Brooks and tributaries",
+            "eaAreaName": "Wessex",
+            "fwdCode": "112WAFTLBA",
+            "label": "Lower Bristol Avon area",
+            "lat": 51.44399,
+            "long": -2.54635,
+            "notation": "112WAFTLBA",
+            "polygon": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/112WAFTLBA/polygon",
+            "quickDialNumber": "210004",
+            "riverOrSea": "Bristol River Avon, River Boyd, By Brook, Brislington Brook"
+          },
+          {
+            "@id": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/112FWFAVN60C",
+            "county": "Bath and North East Somerset",
+            "description": "Grosvenor Bridge Road, Forester Avenue, Henrietta Gardens, Pulteney Road, Ferry Lane, the bus station, Victoria Bridge Road and Brassmill Lane in the Locksbrook area",
+            "eaAreaName": "Wessex",
+            "floodWatchArea": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/112WAFTLBA",
+            "fwdCode": "112FWFAVN60C",
+            "label": "Bristol Avon at Bath, other properties set back from the river",
+            "lat": 51.38248,
+            "long": -2.37476,
+            "notation": "112FWFAVN60C",
+            "polygon": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/112FWFAVN60C/polygon",
+            "quickDialNumber": "164215",
+            "riverOrSea": "Bristol River Avon"
+          },
+          {
+            "@id": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/112FWFAVN60A",
+            "county": "Bath and North East Somerset",
+            "description": "Upstream at Bathampton Bridge and Sports Fields to riverside properties at Twerton and Locksbrook. Including Pulteney Weir and nearby Sports Centre and Cricket Ground",
+            "eaAreaName": "Wessex",
+            "floodWatchArea": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/112WAFTLBA",
+            "fwdCode": "112FWFAVN60A",
+            "label": "Bristol Avon at Bath, riverside properties",
+            "lat": 51.3989,
+            "long": -2.32875,
+            "notation": "112FWFAVN60A",
+            "polygon": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/112FWFAVN60A/polygon",
+            "quickDialNumber": "164213",
+            "riverOrSea": "Bristol River Avon"
+          },
+          {
+            "@id": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/112FWFAVN60D",
+            "county": "Bath and North East Somerset",
+            "description": "Dolmeads area including Broadway Street and Archway Street, Dorchester Street, Manvers Street, Kingsmead area including Avon Street, James Street West and East Twerton including Lower Bristol Road and Brassmill Lane trading estate",
+            "eaAreaName": "Wessex",
+            "floodWatchArea": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/112WAFTLBA",
+            "fwdCode": "112FWFAVN60D",
+            "label": "Bristol Avon at Bath, properties furthest from the river",
+            "lat": 51.40235,
+            "long": -2.32606,
+            "notation": "112FWFAVN60D",
+            "polygon": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/112FWFAVN60D/polygon",
+            "quickDialNumber": "164216",
+            "riverOrSea": "Bristol River Avon"
+          },
+          {
+            "@id": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/112FWFAVN60B",
+            "county": "Bath and North East Somerset",
+            "description": "Grosvenor and Kensington Meadows, St Johns Road, Henrietta Park, North Parade Road, the A36 and other riverside roads in Kingsmead",
+            "eaAreaName": "Wessex",
+            "floodWatchArea": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/112WAFTLBA",
+            "fwdCode": "112FWFAVN60B",
+            "label": "Bristol Avon at Bath, low lying properties set back from the river",
+            "lat": 51.38317,
+            "long": -2.3929,
+            "notation": "112FWFAVN60B",
+            "polygon": "http://environment.data.gov.uk/flood-monitoring/id/floodAreas/112FWFAVN60B/polygon",
+            "quickDialNumber": "164214",
+            "riverOrSea": "Bristol River Avon"
+          }
+        ],
+        "meta": {
+          "comment": "Status: Beta service",
+          "documentation": "http://environment.data.gov.uk/flood-monitoring/doc/reference",
+          "hasFormat": [
+            "http://environment.data.gov.uk/flood-monitoring/id/floodAreas.csv?lat=51.382125&long=-2.357828&dist=2",
+            "http://environment.data.gov.uk/flood-monitoring/id/floodAreas.rdf?lat=51.382125&long=-2.357828&dist=2",
+            "http://environment.data.gov.uk/flood-monitoring/id/floodAreas.ttl?lat=51.382125&long=-2.357828&dist=2",
+            "http://environment.data.gov.uk/flood-monitoring/id/floodAreas.html?lat=51.382125&long=-2.357828&dist=2"
+          ],
+          "licence": "http://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+          "limit": 500,
+          "publisher": "Environment Agency",
+          "version": "0.9"
+        }
+      }
+    },
+    "headers": {
+      "content-type": "application/json",
+      "last-modified": "Tue, 08 Dec 2026 15:03:13 GMT"
+    },
+    "status": 200
+  }
+}

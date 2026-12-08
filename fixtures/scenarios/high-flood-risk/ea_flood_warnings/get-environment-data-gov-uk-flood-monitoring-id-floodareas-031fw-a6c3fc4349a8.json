@@ -1,0 +1,65 @@
+{
+  "key": "GET https://environment.data.gov.uk/flood-monitoring/id/floodAreas/031FWFCAR10/polygon",
+  "recorded_at": "2026-12-08T15:19:59.758094Z",
+  "request": {
+    "method": "GET",
+    "url": "https://environment.data.gov.uk/flood-monitoring/id/floodAreas/031FWFCAR10/polygon"
+  },
+  "response": {
+    "body": {
+      "json": {
+        "features": [
+          {
+            "geometry": {
+              "coordinates": [
+                [
+                  [
+                    [-2.1341, 52.00466],
+                    [-2.13421, 52.00457],
+                    [-2.13383, 52.0045],
+                    [-2.13034, 52.00408],
+                    [-2.13018, 52.00413],
+                    [-2.130153, 52.004145],
+                    [-2.130153, 52.006949],
+                    [-2.13052, 52.00689],
+                    [-2.13084, 52.00662],
+                    [-2.1312, 52.00652],
+                    [-2.1319, 52.00645],
+                    [-2.13211, 52.00614],
+                    [-2.13251, 52.00596],
+                    [-2.1328, 52.00569],
+                    [-2.13326, 52.00537],
+                    [-2.13366, 52.00515],
+                    [-2.13374, 52.00502],
+                    [-2.13387, 52.00491],
+                    [-2.13401, 52.00479],
+                    [-2.1341, 52.00466]
+                  ]
+                ]
+              ],
+              "type": "MultiPolygon"
+            },
+            "properties": {
+              "AREA": "West Midlands",
+              "DESCRIP": "Carrant Brook at Beckford and Aston on Carrant",
+              "FWS_TACODE": "031FWFCAR10",
+              "LA_NAME": "Gloucestershire, Worcestershire",
+              "PARENT": "031WAF218",
+              "QDIAL": "308210",
+              "RIVER_SEA": null,
+              "TA_NAME": "Carrant Brook at Beckford and Aston on Carrant"
+            },
+            "type": "Feature"
+          }
+        ],
+        "type": "FeatureCollection"
+      }
+    },
+    "headers": {
+      "content-type": "application/json",
+      "etag": "W/\"6afd7d28-40484\"",
+      "last-modified": "Wed, 18 Nov 2026 10:25:44 GMT"
+    },
+    "status": 200
+  }
+}

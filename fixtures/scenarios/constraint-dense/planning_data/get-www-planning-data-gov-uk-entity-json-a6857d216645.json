@@ -1,0 +1,140 @@
+{
+  "key": "GET https://www.planning.data.gov.uk/entity.json?dataset=heritage-at-risk&dataset=listed-building&dataset=listed-building-outline&field=dataset&field=documentation-url&field=end_date&field=entity&field=entry_date&field=geometry&field=listed-building-grade&field=name&field=point&field=reference&field=site-address&field=start_date&geometry=POLYGON%28%28-2.357863+51.381422%2C-2.357948+51.381417%2C-2.358029+51.381401%2C-2.358104+51.381376%2C-2.35817+51.381342%2C-2.358224+51.381301%2C-2.358264+51.381254%2C-2.358289+51.381203%2C-2.358297+51.38115%2C-2.358289+51.381097%2C-2.358264+51.381046%2C-2.358224+51.380999%2C-2.35817+51.380958%2C-2.358104+51.380924%2C-2.358029+51.380899%2C-2.357948+51.380883%2C-2.357863+51.380878%2C-2.357778+51.380883%2C-2.357697+51.380899%2C-2.357622+51.380924%2C-2.357556+51.380958%2C-2.357502+51.380999%2C-2.357462+51.381046%2C-2.357437+51.381097%2C-2.357429+51.38115%2C-2.357437+51.381203%2C-2.357462+51.381254%2C-2.357502+51.381301%2C-2.357556+51.381342%2C-2.357622+51.381376%2C-2.357697+51.381401%2C-2.357778+51.381417%2C-2.357863+51.381422%29%29&geometry_relation=intersects&limit=500",
+  "recorded_at": "2026-12-08T15:19:48.435095Z",
+  "request": {
+    "method": "GET",
+    "url": "https://www.planning.data.gov.uk/entity.json?dataset=heritage-at-risk&dataset=listed-building&dataset=listed-building-outline&field=dataset&field=documentation-url&field=end_date&field=entity&field=entry_date&field=geometry&field=listed-building-grade&field=name&field=point&field=reference&field=site-address&field=start_date&geometry=POLYGON%28%28-2.357863+51.381422%2C-2.357948+51.381417%2C-2.358029+51.381401%2C-2.358104+51.381376%2C-2.35817+51.381342%2C-2.358224+51.381301%2C-2.358264+51.381254%2C-2.358289+51.381203%2C-2.358297+51.38115%2C-2.358289+51.381097%2C-2.358264+51.381046%2C-2.358224+51.380999%2C-2.35817+51.380958%2C-2.358104+51.380924%2C-2.358029+51.380899%2C-2.357948+51.380883%2C-2.357863+51.380878%2C-2.357778+51.380883%2C-2.357697+51.380899%2C-2.357622+51.380924%2C-2.357556+51.380958%2C-2.357502+51.380999%2C-2.357462+51.381046%2C-2.357437+51.381097%2C-2.357429+51.38115%2C-2.357437+51.381203%2C-2.357462+51.381254%2C-2.357502+51.381301%2C-2.357556+51.381342%2C-2.357622+51.381376%2C-2.357697+51.381401%2C-2.357778+51.381417%2C-2.357863+51.381422%29%29&geometry_relation=intersects&limit=500"
+  },
+  "response": {
+    "body": {
+      "json": {
+        "count": 9,
+        "count_is_capped": false,
+        "entities": [
+          {
+            "dataset": "listed-building",
+            "documentation-url": "https://historicengland.org.uk/listing/the-list/list-entry/1394058",
+            "end-date": "",
+            "entity": 31849616,
+            "entry-date": "2010-10-15",
+            "geometry": "",
+            "listed-building-grade": "II",
+            "name": "ADVENT CHURCH (ORANGE GROVE HALL)",
+            "point": "POINT (-2.358108 51.381266)",
+            "reference": "1394058",
+            "start-date": "1975-08-05"
+          },
+          {
+            "dataset": "listed-building",
+            "documentation-url": "https://historicengland.org.uk/listing/the-list/list-entry/1395325",
+            "end-date": "",
+            "entity": 31850879,
+            "entry-date": "2010-10-15",
+            "geometry": "",
+            "listed-building-grade": "II",
+            "name": "4 AND 5, TERRACE WALK",
+            "point": "POINT (-2.357863 51.381177)",
+            "reference": "1395325",
+            "start-date": "1972-08-11"
+          },
+          {
+            "dataset": "listed-building",
+            "documentation-url": "https://historicengland.org.uk/listing/the-list/list-entry/1395331",
+            "end-date": "",
+            "entity": 31850885,
+            "entry-date": "2010-10-15",
+            "geometry": "",
+            "listed-building-grade": "II",
+            "name": "6, TERRACE WALK",
+            "point": "POINT (-2.35782 51.38124)",
+            "reference": "1395331",
+            "start-date": "1950-06-12"
+          },
+          {
+            "dataset": "listed-building",
+            "documentation-url": "https://historicengland.org.uk/listing/the-list/list-entry/1395333",
+            "end-date": "",
+            "entity": 31850887,
+            "entry-date": "2010-10-15",
+            "geometry": "",
+            "listed-building-grade": "II",
+            "name": "7 AND 8, TERRACE WALK",
+            "point": "POINT (-2.357763 51.381321)",
+            "reference": "1395333",
+            "start-date": "1950-06-12"
+          },
+          {
+            "dataset": "listed-building",
+            "documentation-url": "https://historicengland.org.uk/listing/the-list/list-entry/1395334",
+            "end-date": "",
+            "entity": 31850888,
+            "entry-date": "2010-10-15",
+            "geometry": "",
+            "listed-building-grade": "II",
+            "name": "9, TERRACE WALK",
+            "point": "POINT (-2.357706 51.381384)",
+            "reference": "1395334",
+            "start-date": "1950-06-12"
+          },
+          {
+            "dataset": "listed-building",
+            "documentation-url": "https://historicengland.org.uk/listing/the-list/list-entry/1395351",
+            "end-date": "",
+            "entity": 31850904,
+            "entry-date": "2010-10-15",
+            "geometry": "",
+            "listed-building-grade": "II",
+            "name": "FOUNTAIN",
+            "point": "POINT (-2.357574 51.381034)",
+            "reference": "1395351",
+            "start-date": "1972-08-11"
+          },
+          {
+            "dataset": "listed-building",
+            "documentation-url": "https://historicengland.org.uk/listing/the-list/list-entry/1395810",
+            "end-date": "",
+            "entity": 31851360,
+            "entry-date": "2010-10-15",
+            "geometry": "",
+            "listed-building-grade": "II",
+            "name": "THE ALE HOUSE",
+            "point": "POINT (-2.357962 51.380951)",
+            "reference": "1395810",
+            "start-date": "1972-08-11"
+          },
+          {
+            "dataset": "listed-building",
+            "documentation-url": "https://historicengland.org.uk/listing/the-list/list-entry/1395816",
+            "end-date": "",
+            "entity": 31851366,
+            "entry-date": "2010-10-15",
+            "geometry": "",
+            "listed-building-grade": "II",
+            "name": "16, 17 AND 18, YORK STREET (See details for further address information)",
+            "point": "POINT (-2.358035 51.381104)",
+            "reference": "1395816",
+            "start-date": "1972-08-11"
+          },
+          {
+            "dataset": "listed-building",
+            "documentation-url": "https://historicengland.org.uk/listing/the-list/list-entry/1396243",
+            "end-date": "",
+            "entity": 31851791,
+            "entry-date": "2010-10-15",
+            "geometry": "",
+            "listed-building-grade": "II",
+            "name": "1-7, ORANGE GROVE",
+            "point": "POINT (-2.357893 51.38141)",
+            "reference": "1396243",
+            "start-date": "1972-08-11"
+          }
+        ],
+        "links": {}
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  }
+}
