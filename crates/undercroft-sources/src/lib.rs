@@ -35,3 +35,4 @@ pub mod flood_live;
 pub mod flood_risk;
 
 // 2.5 crime
+pub mod crime;
