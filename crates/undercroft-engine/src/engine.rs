@@ -29,6 +29,10 @@ pub const DEFAULT_DEADLINE: Duration = Duration::from_secs(6);
 /// unless configured otherwise. See [`EngineBuilder::grace`].
 pub const DEFAULT_GRACE: Duration = Duration::from_millis(150);
 
+/// How long a cached fetch may take upstream, from when its flight starts,
+/// unless configured otherwise. See [`EngineBuilder::flight_timeout`].
+pub const DEFAULT_FLIGHT_TIMEOUT: Duration = Duration::from_secs(30);
+
 /// The report engine. Cheap to clone; clones share their sources and cache.
 ///
 /// ```ignore
@@ -48,6 +52,7 @@ struct Inner {
     cache: Cache,
     deadline: Duration,
     grace: Duration,
+    flight_timeout: Duration,
     max_report_ttl: Duration,
     sources: Vec<Registered>,
     capabilities: CapabilityMap,
@@ -82,6 +87,7 @@ pub struct EngineBuilder {
     cache: Cache,
     deadline: Duration,
     grace: Duration,
+    flight_timeout: Duration,
     max_report_ttl: Duration,
     sources: Vec<Registered>,
 }
@@ -144,6 +150,23 @@ impl EngineBuilder {
     #[must_use]
     pub fn grace(mut self, grace: Duration) -> Self {
         self.grace = grace;
+        self
+    }
+
+    /// How long a cached fetch may take upstream, from when its flight starts.
+    /// Default [`DEFAULT_FLIGHT_TIMEOUT`]; never less than the source's own
+    /// [`timeout`](Source::timeout).
+    ///
+    /// A flight is detached from the reports waiting on it, which stop waiting
+    /// at their own deadlines. It needs a budget of its own, longer than a
+    /// report's: it includes queueing for the client's concurrency slots and
+    /// rate-limit tokens, so a cold cell (a dense crime month, say) can still
+    /// land in the cache for the next report. The cache abandons any flight
+    /// after its [maximum](undercroft_cache::CacheBuilder::max_flight)
+    /// regardless.
+    #[must_use]
+    pub fn flight_timeout(mut self, timeout: Duration) -> Self {
+        self.flight_timeout = timeout;
         self
     }
 
@@ -219,6 +242,7 @@ impl EngineBuilder {
                 cache: self.cache,
                 deadline: self.deadline,
                 grace: self.grace,
+                flight_timeout: self.flight_timeout,
                 max_report_ttl: self.max_report_ttl,
                 sources: self.sources,
                 capabilities,
@@ -250,6 +274,7 @@ impl Engine {
             cache,
             deadline: DEFAULT_DEADLINE,
             grace: DEFAULT_GRACE,
+            flight_timeout: DEFAULT_FLIGHT_TIMEOUT,
             max_report_ttl: DEFAULT_MAX_REPORT_TTL,
             sources: Vec::new(),
         }
@@ -440,7 +465,7 @@ impl Engine {
                 registered.id,
                 self.inner.cache.clone(),
                 registered.ttl,
-                registered.timeout,
+                self.inner.flight_timeout.max(registered.timeout),
                 fetch_by,
             );
             let source = Arc::clone(&registered.source);

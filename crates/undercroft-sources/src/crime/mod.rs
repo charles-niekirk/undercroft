@@ -24,8 +24,9 @@
 //! limit is far below the 15 it documents, see SOURCES.md), so a cold report
 //! takes about 4 s. One that runs out of time shows the months it did finish
 //! (see below). They stay cached, and the months still in flight at its
-//! deadline carry on (each cache flight has the source's own timeout, not the
-//! report's) and are cached when they land, so a repeat finishes the rest.
+//! deadline carry on (each cache flight has the engine's flight timeout, 30 s
+//! by default, which covers queueing for the pace and a dense month's slow
+//! answer) and are cached when they land, so a repeat finishes the rest.
 //!
 //! What is cached for a month is its tally by category and outcome, not its
 //! crimes: a busy cell has thousands a month.

@@ -784,6 +784,61 @@ async fn a_slow_upstream_warms_the_cache_for_the_next_report() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_fetch_slower_than_the_source_timeout_still_lands_for_the_next_report() {
+    // The source gives up after its 5 s timeout, but the fetch takes 8 s:
+    // within the flight's own budget, so it lands in the cache.
+    let police = Fake::new(
+        SourceId::PoliceUk,
+        Behaviour::SlowUpstream(
+            Duration::from_secs(8),
+            vec![answer("police-uk.main", Rating::Amber)],
+        ),
+    );
+    let engine = builder([police])
+        .deadline(Duration::from_secs(6))
+        .flight_timeout(Duration::from_secs(10))
+        .build()
+        .unwrap();
+
+    let (first, took) = timed_report(&engine, context(Country::England)).await;
+    assert_eq!(took, Duration::from_secs(5));
+    assert_eq!(
+        reason(&first, SourceId::PoliceUk),
+        Some(UnavailableReason::Timeout)
+    );
+
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    let (second, took) = timed_report(&engine, context(Country::England)).await;
+    assert_eq!(took, Duration::ZERO);
+    assert_eq!(card(&second, "police-uk.main").severity(), Severity::Amber);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_flight_is_still_bounded_by_its_own_budget() {
+    let police = Fake::new(
+        SourceId::PoliceUk,
+        Behaviour::SlowUpstream(
+            Duration::from_secs(8),
+            vec![answer("police-uk.main", Rating::Amber)],
+        ),
+    );
+    let engine = builder([police])
+        .flight_timeout(Duration::from_secs(7))
+        .build()
+        .unwrap();
+
+    engine.report(context(Country::England)).await;
+    tokio::time::sleep(Duration::from_secs(10)).await;
+    let second = engine.report(context(Country::England)).await;
+
+    assert_eq!(
+        reason(&second, SourceId::PoliceUk),
+        Some(UnavailableReason::Timeout),
+        "the 8 s fetch ran out of its 7 s budget and was not cached"
+    );
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_report_with_time_left_is_not_failed_by_a_flight_from_one_without() {
     let police = Fake::new(
         SourceId::PoliceUk,
@@ -795,8 +850,8 @@ async fn a_report_with_time_left_is_not_failed_by_a_flight_from_one_without() {
     let engine = engine([police]);
 
     // A report with 1 s left starts the flight; one with the full 6 s joins
-    // it. The flight has the source's own 5 s, so the second report gets the
-    // answer rather than the first report's timeout.
+    // it. The flight has its own budget, so the second report gets the answer
+    // rather than the first report's timeout.
     let start = Instant::now();
     let (hurried, patient) = tokio::join!(
         engine.report_until(context(Country::England), start + Duration::from_secs(1)),

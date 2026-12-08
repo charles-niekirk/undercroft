@@ -91,10 +91,12 @@ pub trait Source: Send + Sync + 'static {
     /// impose (the cache applies those). [`Fetcher::cached`] uses it.
     fn ttl(&self) -> Duration;
 
-    /// How long the source's upstream work may take: [`Fetcher::deadline`] is
-    /// at most this far from the start of the report, and at most the report's
+    /// How long a report waits on the source: [`Fetcher::deadline`] is at
+    /// most this far from the start of the report, and at most the report's
     /// deadline less the engine's [grace](crate::EngineBuilder::grace). The
-    /// source is cancelled a grace period after that.
+    /// source is cancelled a grace period after that. Cached fetches carry on
+    /// past it, under the engine's
+    /// [flight timeout](crate::EngineBuilder::flight_timeout).
     fn timeout(&self) -> Duration;
 
     /// The card shown in place of this source's findings when it cannot
@@ -421,7 +423,7 @@ pub struct Fetcher {
     source: SourceId,
     cache: Cache,
     ttl: Duration,
-    timeout: Duration,
+    flight_timeout: Duration,
     deadline: Instant,
     retrieval: Mutex<Option<Retrieval>>,
     incomplete: AtomicBool,
@@ -442,14 +444,14 @@ impl Fetcher {
         source: SourceId,
         cache: Cache,
         ttl: Duration,
-        timeout: Duration,
+        flight_timeout: Duration,
         deadline: Instant,
     ) -> Self {
         Self {
             source,
             cache,
             ttl,
-            timeout,
+            flight_timeout,
             deadline,
             retrieval: Mutex::new(None),
             incomplete: AtomicBool::new(false),
@@ -469,9 +471,9 @@ impl Fetcher {
     ///
     /// The fetch runs as a cache flight, shared with any other report asking
     /// for `key` at the same time, and detached from this report: `fetch` is
-    /// given the flight's own deadline (the source's
-    /// [`timeout`](Source::timeout) from when the flight starts), not the
-    /// report's. This call waits for it only until [`deadline`](Self::deadline);
+    /// given the flight's own deadline (the engine's
+    /// [flight timeout](crate::EngineBuilder::flight_timeout) from when the
+    /// flight starts), not the report's. This call waits for it only until [`deadline`](Self::deadline);
     /// then it serves the entry the cache still holds, stale if need be, or
     /// fails with `TIMEOUT`. The flight carries on and caches its result, so a
     /// slow upstream still warms the cache for the next report.
@@ -527,12 +529,12 @@ impl Fetcher {
         F: FnOnce(Instant) -> Fut + Send + 'static,
         Fut: Future<Output = Result<Fetched<T>, SourceError>> + Send + 'static,
     {
-        let timeout = self.timeout;
+        let flight_timeout = self.flight_timeout;
         let cached = self
             .cache
             .get_or_fetch_until(self.source, key, ttl, self.deadline, move || {
                 // The flight's deadline, from when it starts: not this report's.
-                fetch(crate::engine::after(timeout))
+                fetch(crate::engine::after(flight_timeout))
             })
             .await?;
         let retrieval = Retrieval {
