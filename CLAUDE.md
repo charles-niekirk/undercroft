@@ -38,8 +38,8 @@ The work is split into phases and small PRs, tracked in [docs/ROADMAP.md](docs/R
 
 Dependency direction: `core` ← `geo`, `upstream`, `cache` ← `engine` ← `sources` ←
 `api` ← `apps/undercroft`. The engine defines the `Source` trait and runs whatever
-sources it is given; `sources` implements the trait. `ingest` depends on `core` and
-`geo` only. Nothing depends on `api` except the binary. These crates are created empty in PR 0.2 and filled in by
+sources it is given; `sources` implements the trait. `ingest` depends on `core`, and
+on `upstream` for its downloads. Nothing depends on `api` except the binary. These crates are created empty in PR 0.2 and filled in by
 later PRs.
 
 ## Hard rules

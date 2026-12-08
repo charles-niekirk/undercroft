@@ -393,17 +393,67 @@ Data Services Platform, under
 
 ## OS Open UPRN and ONSUD (bulk)
 
+Loaded by `undercroft ingest os-open-uprn` and `undercroft ingest onsud` (PR 3.1).
+
 - **OS Open UPRN**
-  - Fields: `UPRN`, `X_COORDINATE`, `Y_COORDINATE`, `LATITUDE`, `LONGITUDE`, with no
-    address text.
-  - Great Britain only, refreshed every ~6 weeks (current release 2026-10).
-  - About 620 MB zipped CSV and about 41M rows.
-  - Licence: OS OpenData (OGL). Attribute "Contains OS data © Crown copyright and
-    database right".
+  - **Download:** the OS Downloads API, no key needed.
+    `GET https://api.os.uk/downloads/v1/products/OpenUPRN/downloads` lists each
+    file with `md5`, `size`, `url`, `format`, `area` and `fileName`. The CSV is
+    `…/downloads?area=GB&format=CSV&redirect`, which redirects to the file.
+  - **Archive:** `osopenuprn_<YYYYMM>_csv.zip` holds `osopenuprn_<YYYYMM>.csv`,
+    `licence.txt` and `versions.txt`.
+  - **CSV:** UTF-8 with a byte order mark, CRLF line endings. Header
+    `UPRN,X_COORDINATE,Y_COORDINATE,LATITUDE,LONGITUDE`: eastings and northings to
+    2 decimal places, latitude and longitude to 7. No address text.
+  - **Release 2026-10** (extracted 25 Sep 2026, verified 2026-12-08): 620 MB zipped,
+    2.28 GB unzipped, 41,712,217 rows. Every point fell inside GB bounds (latitude
+    49.87 to 60.86, longitude −8.60 to 1.76).
+  - Great Britain only, refreshed about every 6 weeks.
+  - **Licence:** OS OpenData, under the OGL. Attribute "Contains OS data © Crown
+    copyright and database right <year>". The archive's own `licence.txt` words it
+    "Contains Ordnance Survey data © Crown copyright and database right 2026" and
+    points at http://os.uk/opendata/licence.
 - **ONSUD (ONS UPRN Directory)**
   - Links each UPRN to its postcode and statistical geographies (LSOA21 etc.).
-  - Open, refreshed every ~6 weeks; postcodes can lag.
+  - **Download:** the `ONSUD_LATEST` item on the ONS Open Geography Portal, which
+    is ArcGIS Online item `9beb2361978146f8ac85da18d21ee266`.
+    - Metadata: `GET https://www.arcgis.com/sharing/rest/content/items/<id>?f=json`
+      gives `name` (`ONSUD_LATEST.zip`), `size` and `modified`. There is **no
+      checksum**, so only the size can be verified.
+    - File: `GET …/content/items/<id>/data`.
+    - Each release also gets an item of its own, titled "ONS UPRN Directory
+      (<Month YYYY>) (Epoch <n>)".
+  - **`modified` is not the release date.** On 2026-12-08 the item said it changed
+    on 20 Nov 2026, but it still held the September 2026 release (epoch 128).
+    Undercroft reads the release from the data file names instead.
+  - **Archive:** about 1.1 GB zipped and 10.9 GB unzipped.
+    - `Data/ONSUD_E<epoch>_<MON>_<YYYY>_<region>.csv`: 11 regional files (EE, EM,
+      LN, NE, NW, SC, SE, SW, WA, WM, YH). Older releases have no `E<epoch>_`.
+    - `Documents/`: code lists. `User Guide/`: the user guide (PDF and ODT).
+  - **CSV:** UTF-8 with a byte order mark, CRLF line endings, 30 columns: `UPRN`,
+    `GRIDGB1E`, `GRIDGB1N`, `PCDS`, then statistical areas including `OA21CD`,
+    `LSOA21CD` and `MSOA21CD`, ending with `IMD25IND`.
+    - Most column names carry their geography's year (`LAD26CD`, `CTY26CD`) and
+      change between releases, so Undercroft finds `UPRN`, `PCDS` and `LSOA21CD`
+      by name.
+    - In Scotland, `LSOA21CD` holds 2022 data zones (`S01…`).
+  - **Gaps:** some UPRNs have no postcode (534,569 across GB, 1.3%).
+    Undercroft keeps them with a NULL postcode. A postcode can straddle LSOAs:
+    BA1 1LN has 23 UPRNs in E01014370 and 4 in E01014371.
+  - **Release September 2026, epoch 128** (verified 2026-12-08): 41,593,127 rows
+    and 1,735,815 distinct postcodes. 8,553 of its UPRNs are not in OS Open UPRN
+    2026-10, so `postcode_uprns` returns those without a point.
+  - Refreshed every ~6 weeks; postcodes can lag.
   - This is the free way to list UPRNs for a postcode.
+  - **Licence:** OGL, under the ONS terms for UPRN products
+    (https://www.ons.gov.uk/methodology/geography/licences). All four attributions
+    are required:
+    - Contains OS data © Crown copyright and database right <year>
+    - Contains Royal Mail data © Royal Mail copyright and database right <year>
+    - Contains GeoPlace data © Local Government Information House Limited
+      copyright and database right <year>
+    - Source: Office for National Statistics licensed under the Open Government
+      Licence v.3.0
 - **No free source returns full address text for every UPRN.** OS Places and OS GB
   Address are premium. Addresses for the picker come from EPC, which covers only
   properties that have a certificate.
