@@ -128,10 +128,10 @@ says why:
 
 | `reason` | When |
 | --- | --- |
-| `UPRN_NOT_FOUND` | ONSUD lists the UPRN in this postcode but OS Open UPRN has no point for it. |
+| `UPRN_NOT_FOUND` | ONSUD lists the UPRN in this postcode but OS Open UPRN has no point for it, or neither dataset knows the UPRN. |
 | `UPRN_NOT_IN_POSTCODE` | ONSUD lists the UPRN under another postcode, or does not list it. |
 | `OUTSIDE_GREAT_BRITAIN` | Northern Ireland: neither dataset covers it. |
-| `UPRN_LOOKUP_UNAVAILABLE` | No database, the datasets are not loaded, or the lookup failed or timed out. A failed or timed-out lookup is not cached. |
+| `UPRN_LOOKUP_UNAVAILABLE` | No database, the datasets are not loaded (or a load has no `datasets` row, so no attribution), or the lookup failed or timed out. Only the no-database case is cached: a load can land, or the database recover, at any time. |
 
 A mismatch is a fallback, not a 422: ONSUD's postcodes trail Code-Point Open by a
 release or more, and the address picker offers address-matched EPC UPRNs that ONSUD
@@ -141,7 +141,8 @@ England and Wales (both datasets cover GB); only its EPC lookups are missing.
 
 The EPC certificate card (`epc.certificate`) needs a UPRN, so a report without one
 carries it as `UNAVAILABLE` / `NO_PROPERTY_MATCH`, as does a UPRN with no certificate
-(contract scenario 4).
+(contract scenario 4). When a UPRN was asked for but not used, its summary says why,
+in step with the `precision_note`, instead of asking the user to choose an address.
 
 ### Address picker
 
@@ -152,6 +153,16 @@ lists the addresses to choose a UPRN from. It merges two lists:
   `uprn_confidence` (`ASSESSOR`, `LOWER` for an address-matched or shared UPRN,
   `UNKNOWN`). It reads through the engine's cache with the EPC TTL (30 days) and
   shares the report's `Epc` instance and rate limit.
+- **Keeping out of reports' way.** Saying where a UPRN came from takes a read of the
+  full certificate. A listing reads at most 30 certificates, 4 at a time, starts none
+  after its deadline (less the engine's grace), and keeps the ones that finished. An
+  uncached read also takes a token from the picker's share of the register's rate
+  limit (`epc::PICKER_BUDGET`: 2 a second, bursts of 10, shared by every picker),
+  and without one is skipped. So pickers can never take more than a fifth of the
+  client's burst of 50 or an eighth of its rate, and a report's EPC lookup always finds
+  room. A cold postcode fills in over a few listings. The `UNKNOWN`s not checked this
+  time are counted, by cause (`failed`, `rate_limited`, `out_of_time`, `over_limit`),
+  in the register's `sources[]` entry (`uprn_confidence_unchecked`).
 - **ONSUD** (Great Britain): every UPRN in the postcode, without address text.
 
 An entry gets coordinates (and `BUILDING_UPRN`) only when its UPRN is in this

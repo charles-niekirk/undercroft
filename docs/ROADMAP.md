@@ -359,7 +359,9 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
     - When the UPRN is in OS Open UPRN, coordinates come from there and precision is
       `BUILDING_UPRN`.
     - Otherwise precision falls back to `POSTCODE_CENTROID_ONLY` with a note.
-  - Scotland and NI fall back to postcode-only lookups.
+  - Scotland gets `BUILDING_UPRN` like England and Wales (OS Open UPRN and ONSUD cover
+    GB); its picker lists ONSUD UPRNs only, and EPC is never called there. NI stays
+    postcode-only (`OUTSIDE_GREAT_BRITAIN`).
   - Contract scenario 4 (EPC opt-out or missing UPRN): a clean fallback, with the EPC
     card `UNAVAILABLE` / `NO_PROPERTY_MATCH` and every other worker unaffected.
 - [ ] **3.4 Energy and fabric catches** ∥ — `feat/3.4-epc-catches`
