@@ -1,12 +1,20 @@
-//! `undercroft serve`: wires configuration, the database pool and the API together.
+//! `undercroft serve`: wires configuration, the database pool, the cache, the
+//! sources and the API together.
 
-use std::net::SocketAddr;
+use std::{net::SocketAddr, time::Duration};
 
 use anyhow::{Context as _, bail};
+use sqlx::PgPool;
 use tokio::net::TcpListener;
-use undercroft_api::{AppState, Config};
+use undercroft_api::{AppState, Config, Reports};
+use undercroft_cache::Cache;
+use undercroft_engine::Engine;
+use undercroft_sources::{SourcesConfig, postcodes::Geocoder};
 
 use crate::db;
+
+/// How often expired rows are deleted from the L2 cache.
+const PURGE_EVERY: Duration = Duration::from_hours(1);
 
 /// Builds the application from `config`, binds `listen`, and serves until a shutdown signal.
 pub(crate) async fn serve(listen: SocketAddr, config: Config) -> anyhow::Result<()> {
@@ -31,21 +39,66 @@ pub(crate) async fn serve(listen: SocketAddr, config: Config) -> anyhow::Result<
         tracing::warn!("UNDERCROFT_DATABASE_URL is not set: /readyz will report not ready");
     }
 
-    let app = undercroft_api::router(AppState::new(pool), &config);
+    let sources = SourcesConfig::from_env().context("reading source configuration")?;
+    let cache = cache(pool.clone());
+    let reports = reports(cache.clone(), &sources)?;
+    let state = AppState::new(pool.clone()).with_reports(reports);
+
+    let app = undercroft_api::router(state, &config);
     let listener = TcpListener::bind(listen)
         .await
         .with_context(|| format!("binding {listen}"))?;
+    // Only an L2 has anything to purge.
+    let purge = pool.is_some().then(|| cache.spawn_purge_job(PURGE_EVERY));
     tracing::info!(addr = %listener.local_addr()?, "listening");
-    undercroft_api::serve(listener, app).await?;
+    let served = undercroft_api::serve(listener, app).await;
+    if let Some(purge) = purge {
+        purge.abort();
+    }
+    served?;
     tracing::info!("shutdown complete");
     Ok(())
+}
+
+/// The upstream cache: L1 in memory, and L2 in Postgres when there is a database.
+fn cache(pool: Option<PgPool>) -> Cache {
+    let builder = Cache::builder();
+    match pool {
+        Some(pool) => builder.postgres(pool),
+        None => builder,
+    }
+    .build()
+}
+
+/// The geocoder and every registered source, reading through `cache`.
+fn reports(cache: Cache, sources: &SourcesConfig) -> anyhow::Result<Reports> {
+    let engine = undercroft_sources::register(Engine::builder(cache.clone()), sources)
+        .context("setting up the sources")?
+        .build()
+        .context("building the report engine")?;
+    let geocoder = Geocoder::new(cache, sources).context("setting up the geocoder")?;
+    tracing::info!(
+        sources = engine.sources().len(),
+        fixtures = ?sources.upstream.fixtures,
+        "report engine ready"
+    );
+    Ok(Reports::new(engine, geocoder))
 }
 
 #[cfg(test)]
 mod tests {
     use undercroft_api::Config;
+    use undercroft_sources::SourcesConfig;
 
-    use super::serve;
+    use super::{cache, reports, serve};
+
+    #[tokio::test]
+    async fn every_registered_source_builds_without_a_database() {
+        let reports = reports(cache(None), &SourcesConfig::default()).unwrap();
+
+        // postcodes.io, then the fan-out sources.
+        assert!(reports.sources().len() > 1);
+    }
 
     #[tokio::test]
     async fn migrate_on_start_without_a_database_url_is_an_error() {

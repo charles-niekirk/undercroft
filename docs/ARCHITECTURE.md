@@ -34,7 +34,9 @@ GET /v1/report?postcode=BA1 1LN[&uprn=…]
         │            overall deadline (default 6 s): late sources → UNAVAILABLE / TIMEOUT
         ▼
  4. Assemble ────── order cards, count the summary, collect attributions,
-                     cache the report (TTL = shortest TTL among the sources used)
+                     cache the report (TTL = shortest TTL among the sources used,
+                     at most 1 h; not cached while a card is stale or a source
+                     failed in a way the next request may put right)
 ```
 
 Stage 1 is the only blocking dependency. If geocoding fails, the request fails with a

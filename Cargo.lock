@@ -3086,6 +3086,9 @@ dependencies = [
  "tokio",
  "tracing",
  "undercroft-api",
+ "undercroft-cache",
+ "undercroft-engine",
+ "undercroft-sources",
 ]
 
 [[package]]
