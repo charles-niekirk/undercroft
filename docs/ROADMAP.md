@@ -429,8 +429,22 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
   - Model: **Opus 5.5** (statistical baselines over bulk data; changes crime severity)
   - Ingest English IMD 2025 (the corrected v2 File 7) and WIMD 2025 by LSOA21, for an
     INFO deprivation card. Never compare ranks across nations.
-  - Ingest the latest 12 months of data.police.uk bulk archives, aggregated to counts
-    per LSOA21, then a national percentile per LSOA.
+  - Ingest the latest 24 months of data.police.uk bulk archives (12 for the
+    baseline, plus the previous 12 for the trend), aggregated to counts per LSOA21,
+    then a national percentile per LSOA.
+  - Move the crime card's history onto the archives. data.police.uk measured at
+    about 3 req/s, so a cold 12-month report used 13 API calls (see SOURCES.md and the
+    2.5 review).
+    - Keep crime points in PostGIS: location, month, category and outcome.
+    - Compute the card's per-month counts for the 250 m cell from those points.
+    - Call the API only for months newer than the latest ingested archive month.
+      That is usually none, or the newest month only.
+    - Keep 2.5's partial-month and `Retry-After` handling for those calls.
+    - Read archive months through `Fetcher::record`, with `data_as_of` set to the
+      archive month.
+    - The archives give the same street-level points as the API, so the counts
+      must agree. Add a test that compares one recorded API month with the same
+      month from the archive.
   - Crime severity re-tuned: AMBER when the LSOA is in the top decile nationally, or
     its 12-month trend is up more than 25% against the previous 12 months.
 - [ ] **4.4 EA extras** ∥ — `feat/4.4-ea-extras`
