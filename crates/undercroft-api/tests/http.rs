@@ -230,6 +230,13 @@ fn openapi_publishes_the_core_schemas_and_the_v1_routes() {
 }
 
 #[tokio::test]
+async fn a_bad_query_is_422_even_without_reports() {
+    let response = get(app(AppState::default()), "/v1/report?postcode=NOPE").await;
+
+    assert_problem(&response, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+#[tokio::test]
 async fn v1_is_not_ready_without_reports() {
     for uri in ["/v1/report?postcode=BA1%201LN", "/v1/sources"] {
         let response = get(app(AppState::default()), uri).await;

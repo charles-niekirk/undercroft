@@ -18,6 +18,21 @@ use utoipa::ToSchema;
 pub const PROBLEM_JSON: &str = "application/problem+json";
 
 /// An RFC 9457 problem details object.
+///
+/// `type` is `urn:undercroft:problem:<slug>`, where the slug is one of:
+///
+/// - `invalid-postcode` (422): the postcode is missing or not a UK postcode.
+/// - `invalid-uprn` (422): the UPRN is not 1 to 12 digits.
+/// - `unsupported-territory` (422): the postcode is in the Channel Islands or
+///   the Isle of Man.
+/// - `postcode-not-found` (404): the postcode is unknown, terminated, or has
+///   no location yet.
+/// - `route-not-found` (404) and `method-not-allowed` (405).
+/// - `geocoder-unavailable` (503): the postcode lookup service is down.
+/// - `not-ready` (503): a dependency the endpoint needs is not available.
+/// - `timeout` (504): the postcode lookup, or the request as a whole, took too
+///   long.
+/// - `internal` (500): an unexpected error; details stay in the server's logs.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 pub struct Problem {
     /// A URI reference that identifies the problem type. Stable: safe to match on.
@@ -186,6 +201,34 @@ mod tests {
                 "detail": "`XYZ` is not a UK postcode",
             })
         );
+    }
+
+    #[test]
+    fn every_problem_type_is_documented_in_the_schema() {
+        use utoipa::PartialSchema as _;
+
+        let schema = serde_json::to_string(&super::Problem::schema()).unwrap();
+        for error in [
+            ApiError::RouteNotFound,
+            ApiError::MethodNotAllowed,
+            ApiError::InvalidPostcode(String::new()),
+            ApiError::InvalidUprn(String::new()),
+            ApiError::PostcodeNotFound(String::new()),
+            ApiError::UnsupportedTerritory(String::new()),
+            ApiError::GeocoderUnavailable,
+            ApiError::Timeout,
+            ApiError::NotReady(String::new()),
+            ApiError::Internal,
+        ] {
+            let problem = error.problem();
+            let slug = problem
+                .type_uri
+                .trim_start_matches("urn:undercroft:problem:");
+            assert!(
+                schema.contains(&format!("`{slug}` ({})", problem.status)),
+                "{slug} is not documented"
+            );
+        }
     }
 
     #[test]

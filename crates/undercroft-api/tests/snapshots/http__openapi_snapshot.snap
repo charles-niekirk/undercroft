@@ -128,6 +128,16 @@ expression: "undercroft_api::openapi()"
               }
             }
           },
+          "500": {
+            "description": "An unexpected error (`internal`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "503": {
             "description": "The postcode lookup service is down (`geocoder-unavailable`), or reports are not configured (`not-ready`)",
             "content": {
@@ -139,7 +149,7 @@ expression: "undercroft_api::openapi()"
             }
           },
           "504": {
-            "description": "The postcode lookup did not finish in time (`timeout`)",
+            "description": "The postcode lookup did not finish in time, or the request ran past the server's time limit (`timeout`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -165,6 +175,16 @@ expression: "undercroft_api::openapi()"
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/SourceList"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error (`internal`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -422,7 +442,7 @@ expression: "undercroft_api::openapi()"
       },
       "Problem": {
         "type": "object",
-        "description": "An RFC 9457 problem details object.",
+        "description": "An RFC 9457 problem details object.\n\n`type` is `urn:undercroft:problem:<slug>`, where the slug is one of:\n\n- `invalid-postcode` (422): the postcode is missing or not a UK postcode.\n- `invalid-uprn` (422): the UPRN is not 1 to 12 digits.\n- `unsupported-territory` (422): the postcode is in the Channel Islands or\n  the Isle of Man.\n- `postcode-not-found` (404): the postcode is unknown, terminated, or has\n  no location yet.\n- `route-not-found` (404) and `method-not-allowed` (405).\n- `geocoder-unavailable` (503): the postcode lookup service is down.\n- `not-ready` (503): a dependency the endpoint needs is not available.\n- `timeout` (504): the postcode lookup, or the request as a whole, took too\n  long.\n- `internal` (500): an unexpected error; details stay in the server's logs.",
         "required": [
           "type",
           "title",

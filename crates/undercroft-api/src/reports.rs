@@ -207,6 +207,12 @@ fn reports(state: &AppState) -> Result<&Reports, ApiError> {
             content_type = "application/problem+json",
         ),
         (
+            status = 500,
+            description = "An unexpected error (`internal`)",
+            body = Problem,
+            content_type = "application/problem+json",
+        ),
+        (
             status = 503,
             description = "The postcode lookup service is down (`geocoder-unavailable`), or \
                 reports are not configured (`not-ready`)",
@@ -215,7 +221,8 @@ fn reports(state: &AppState) -> Result<&Reports, ApiError> {
         ),
         (
             status = 504,
-            description = "The postcode lookup did not finish in time (`timeout`)",
+            description = "The postcode lookup did not finish in time, or the request ran past \
+                the server's time limit (`timeout`)",
             body = Problem,
             content_type = "application/problem+json",
         ),
@@ -225,15 +232,15 @@ pub(crate) async fn report(
     State(state): State<AppState>,
     query: Result<Query<RawReportQuery>, QueryRejection>,
 ) -> Result<Response, ApiError> {
-    let reports = reports(&state)?;
     let Query(raw) = query.map_err(|rejection| {
         ApiError::InvalidPostcode(format!(
             "the query string could not be read: {}",
             rejection.body_text()
         ))
     })?;
+    // A bad query is the client's to fix, configured server or not.
     let query = ReportQuery::try_from(raw)?;
-    let report = reports.report(query).await?;
+    let report = reports(&state)?.report(query).await?;
     Ok(Json(report.as_ref()).into_response())
 }
 
@@ -252,6 +259,12 @@ pub struct SourceList {
     tag = "reports",
     responses(
         (status = 200, description = "The sources", body = SourceList),
+        (
+            status = 500,
+            description = "An unexpected error (`internal`)",
+            body = Problem,
+            content_type = "application/problem+json",
+        ),
         (
             status = 503,
             description = "Reports are not configured (`not-ready`)",
