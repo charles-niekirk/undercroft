@@ -62,6 +62,16 @@ pub enum DownloadError {
         error: Box<dyn std::error::Error + Send + Sync>,
     },
 
+    /// The body ran past the most the caller allowed, so the download was
+    /// abandoned before it could fill the disk.
+    #[error("{url} sent more than the expected {limit} bytes")]
+    TooLarge {
+        /// The URL requested.
+        url: String,
+        /// The most allowed.
+        limit: u64,
+    },
+
     /// The file could not be written.
     #[error("could not write {}", path.display())]
     Io {
@@ -121,8 +131,15 @@ impl Downloader {
     ///
     /// The body goes to `dest` with `.part` appended and is renamed into place
     /// only once it has arrived in full, so `dest` never holds a partial file.
-    /// Any earlier `.part` file is overwritten.
-    pub async fn to_file(&self, url: impl IntoUrl, dest: &Path) -> Result<u64, DownloadError> {
+    /// Any earlier `.part` file is overwritten, and the `.part` file is removed
+    /// if the download fails. With `max_bytes`, a body that runs past it is
+    /// abandoned as soon as it does.
+    pub async fn to_file(
+        &self,
+        url: impl IntoUrl,
+        dest: &Path,
+        max_bytes: Option<u64>,
+    ) -> Result<u64, DownloadError> {
         let mut response = self.get(url).await?;
         let url = response.url().to_string();
         let part = part_path(dest);
@@ -139,8 +156,16 @@ impl Downloader {
                 .await
                 .map_err(|error| transport(&url, error))?
             {
-                file.write_all(&chunk).await.map_err(io(&part))?;
                 written += chunk.len() as u64;
+                if let Some(limit) = max_bytes
+                    && written > limit
+                {
+                    return Err(DownloadError::TooLarge {
+                        url: url.clone(),
+                        limit,
+                    });
+                }
+                file.write_all(&chunk).await.map_err(io(&part))?;
             }
             file.sync_all().await.map_err(io(&part))
         }
@@ -218,7 +243,7 @@ mod tests {
 
         let written = Downloader::new()
             .unwrap()
-            .to_file(format!("{}/file.zip", server.uri()), &dest)
+            .to_file(format!("{}/file.zip", server.uri()), &dest, None)
             .await
             .unwrap();
 
@@ -239,11 +264,88 @@ mod tests {
 
         let error = Downloader::new()
             .unwrap()
-            .to_file(format!("{}/file.zip", server.uri()), &dest)
+            .to_file(format!("{}/file.zip", server.uri()), &dest, None)
             .await
             .unwrap_err();
 
         assert!(matches!(error, DownloadError::Status { status, .. } if status == 404));
+        assert!(!dest.exists());
+        assert!(!part_path(&dest).exists());
+    }
+
+    #[tokio::test]
+    async fn a_body_past_the_limit_is_abandoned() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(vec![1u8; 10_000]))
+            .mount(&server)
+            .await;
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("file.zip");
+
+        let error = Downloader::new()
+            .unwrap()
+            .to_file(format!("{}/file.zip", server.uri()), &dest, Some(9_999))
+            .await
+            .unwrap_err();
+
+        assert!(
+            matches!(error, DownloadError::TooLarge { limit: 9_999, .. }),
+            "{error:?}"
+        );
+        assert!(!dest.exists());
+        assert!(!part_path(&dest).exists());
+    }
+
+    #[tokio::test]
+    async fn a_body_at_the_limit_is_kept() {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .respond_with(ResponseTemplate::new(200).set_body_bytes(vec![1u8; 10_000]))
+            .mount(&server)
+            .await;
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("file.zip");
+
+        let written = Downloader::new()
+            .unwrap()
+            .to_file(format!("{}/file.zip", server.uri()), &dest, Some(10_000))
+            .await
+            .unwrap();
+
+        assert_eq!(written, 10_000);
+    }
+
+    #[tokio::test]
+    async fn a_connection_dropped_mid_body_leaves_no_file() {
+        // A server that promises 1 MB, sends 64 KB, then hangs up.
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            use tokio::io::AsyncReadExt;
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut request = [0u8; 1024];
+            let _ = socket.read(&mut request).await;
+            socket
+                .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 1000000\r\n\r\n")
+                .await
+                .unwrap();
+            socket.write_all(&vec![2u8; 65_536]).await.unwrap();
+            socket.shutdown().await.unwrap();
+        });
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("file.zip");
+
+        let error = Downloader::new()
+            .unwrap()
+            .to_file(format!("http://{address}/file.zip"), &dest, None)
+            .await
+            .unwrap_err();
+
+        assert!(
+            matches!(error, DownloadError::Transport { .. }),
+            "{error:?}"
+        );
         assert!(!dest.exists());
         assert!(!part_path(&dest).exists());
     }

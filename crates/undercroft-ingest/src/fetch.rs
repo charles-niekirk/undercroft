@@ -176,7 +176,10 @@ pub async fn fetch(
 
     tracing::info!(url = download.url, size = download.size, path = %path.display(), "downloading");
     let started = std::time::Instant::now();
-    http.to_file(download.url.as_str(), &path).await?;
+    // A body larger than the publisher said is wrong; stop before it can
+    // fill the disk.
+    http.to_file(download.url.as_str(), &path, download.size)
+        .await?;
     tracing::info!(secs = started.elapsed().as_secs(), "downloaded");
 
     if let Err(error) = verify(&path, download).await {

@@ -12,7 +12,7 @@ use sqlx::PgPool;
 use undercroft_ingest::{
     Endpoints, IngestError, Options, Outcome, dataset, ingest, loaded_dataset,
 };
-use undercroft_upstream::Downloader;
+use undercroft_upstream::{DownloadError, Downloader};
 use wiremock::matchers::{method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -263,5 +263,28 @@ async fn a_size_mismatch_is_rejected(pool: PgPool) {
         matches!(&error, IngestError::Verify { reason, .. } if reason.contains("bytes")),
         "{error:?}"
     );
+    assert_eq!(downloaded(&data_dir, "onsud"), Vec::<PathBuf>::new());
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_body_larger_than_listed_is_abandoned(pool: PgPool) {
+    let dir = tempfile::tempdir().unwrap();
+    let zip = sample_zip("onsud", dir.path());
+    let server = MockServer::start().await;
+    arcgis_publisher(&server, &zip, zip.len() - 1).await;
+    let data_dir = dir.path().join("data");
+
+    let error = run(&pool, "onsud", &options(&server, &data_dir))
+        .await
+        .unwrap_err();
+
+    assert!(
+        matches!(
+            &error,
+            IngestError::Download(DownloadError::TooLarge { limit, .. }) if *limit == zip.len() as u64 - 1
+        ),
+        "{error:?}"
+    );
+    // Nothing is left behind, not even the partial file.
     assert_eq!(downloaded(&data_dir, "onsud"), Vec::<PathBuf>::new());
 }

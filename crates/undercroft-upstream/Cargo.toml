@@ -25,7 +25,7 @@ undercroft-core = { path = "../undercroft-core" }
 
 [dev-dependencies]
 tempfile.workspace = true
-tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
+tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "test-util"] }
 wiremock.workspace = true
 
 [lints]
