@@ -18,7 +18,7 @@ use undercroft_api::{AppState, Config, Reports, router};
 use undercroft_cache::Cache;
 use undercroft_engine::Engine;
 use undercroft_ingest::{IngestError, Load, Release, RowWriter};
-use undercroft_sources::{SourcesConfig, postcodes::Geocoder, register};
+use undercroft_sources::{SourcesConfig, epc::Epc, postcodes::Geocoder, register};
 
 /// How a test's reports differ from production's.
 #[derive(Default)]
@@ -46,7 +46,7 @@ pub fn reports_from(config: &SourcesConfig, setup: Setup) -> Reports {
     if let Some(ttl) = setup.postcode_ttl {
         geocoder = geocoder.with_ttl(ttl);
     }
-    let reports = Reports::new(engine, geocoder);
+    let reports = Reports::new(engine, geocoder).with_epc(Epc::new(config).unwrap());
     match setup.uprns {
         Some(pool) => reports.with_uprn_lookup(pool),
         None => reports,

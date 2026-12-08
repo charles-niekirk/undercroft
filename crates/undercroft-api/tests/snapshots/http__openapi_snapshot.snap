@@ -69,6 +69,80 @@ expression: "undercroft_api::openapi()"
         }
       }
     },
+    "/v1/postcodes/{postcode}/addresses": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "The buildings in a postcode, to choose one for a report.",
+        "description": "Lists the EPC register's addresses for the postcode (England and Wales:\nthe latest certificate per address, with its UPRN, energy band and how far\nto trust the UPRN), then the postcode's other UPRNs from the ONS UPRN\nDirectory, with OS Open UPRN points but no address, to pick on a map. Pass\nan entry's `uprn` to `GET /v1/report`; its `precision` says whether that\nreport will be for the building.\n\nThe addresses are licensed for purposes related to the energy performance\nof buildings only, and the response carries the register's notice\n(`address_notice`), which must go with them wherever they are shown. It is\nsent `Cache-Control: no-store`.\n\nA source that fails is reported in `sources` and the rest are still\nlisted. Only a postcode that cannot be geocoded fails the request.",
+        "operationId": "addresses",
+        "parameters": [
+          {
+            "name": "postcode",
+            "in": "path",
+            "description": "The postcode, in any case or spacing",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "BA1 1LN"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The buildings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressList"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The postcode is unknown, terminated, or has no location yet (`postcode-not-found`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The postcode is invalid (`invalid-postcode`), or in the Channel Islands or the Isle of Man (`unsupported-territory`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The postcode lookup service is down (`geocoder-unavailable`), or reports are not configured (`not-ready`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The postcode lookup did not finish in time (`timeout`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/report": {
       "get": {
         "tags": [
@@ -205,6 +279,82 @@ expression: "undercroft_api::openapi()"
   },
   "components": {
     "schemas": {
+      "AddressList": {
+        "type": "object",
+        "description": "The buildings in a postcode, to choose one for a report.",
+        "required": [
+          "postcode",
+          "country",
+          "centre",
+          "addresses",
+          "sources",
+          "attributions"
+        ],
+        "properties": {
+          "address_notice": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AddressNotice",
+                "description": "The EPC register's copyright and database right notice, in full. Set\nwhenever an EPC address is listed: the notice requires a copy of it to\ngo with the address data. Show it, or link to it, with the addresses."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "addresses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PickerAddress"
+            },
+            "description": "The register's addresses first (in address order, the UPRN-less\nincluded), then ONSUD's UPRNs without an address (in UPRN order)."
+          },
+          "attributions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Attribution"
+            },
+            "description": "Required attributions for what is listed, de-duplicated."
+          },
+          "centre": {
+            "$ref": "#/components/schemas/Coordinates",
+            "description": "The postcode's centre (postcodes.io), to centre a map on."
+          },
+          "country": {
+            "$ref": "#/components/schemas/Country"
+          },
+          "postcode": {
+            "$ref": "#/components/schemas/Postcode"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceStatus"
+            },
+            "description": "Whether each source answered. A source that did not leaves its\nentries out; the rest are still listed."
+          }
+        }
+      },
+      "AddressNotice": {
+        "type": "object",
+        "description": "A licence notice that must go with the data.",
+        "required": [
+          "title",
+          "text",
+          "url"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
       "Attribution": {
         "type": "object",
         "description": "An attribution a source's licence requires the report to show.",
@@ -425,6 +575,69 @@ expression: "undercroft_api::openapi()"
           "UPRN_MATCH",
           "AREA_STATISTIC"
         ]
+      },
+      "PickerAddress": {
+        "type": "object",
+        "description": "One building to choose.",
+        "required": [
+          "precision"
+        ],
+        "properties": {
+          "address": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The register's address lines, flat first. Absent for a UPRN from\nONSUD with no certificate. Licensed for energy-performance purposes\nonly: see `address_notice`."
+          },
+          "coordinates": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Coordinates",
+                "description": "The building's point from OS Open UPRN, when a report for it would be\nat building precision."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "energy_band": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The latest certificate's energy band, `A` to `G`."
+          },
+          "precision": {
+            "$ref": "#/components/schemas/Precision",
+            "description": "The precision `GET /v1/report` gives for this entry's UPRN."
+          },
+          "uprn": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Uprn",
+                "description": "The UPRN to ask for a report with. Absent for an EPC address the\nregister has no UPRN for."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "uprn_confidence": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UprnConfidence",
+                "description": "How far to trust the register's UPRN for this address. Absent when\nthe entry is not from the register or has no UPRN."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
       },
       "Postcode": {
         "type": "string",
@@ -772,6 +985,38 @@ expression: "undercroft_api::openapi()"
           }
         }
       },
+      "SourceStatus": {
+        "type": "object",
+        "description": "Whether a source behind the listing answered.",
+        "required": [
+          "source"
+        ],
+        "properties": {
+          "skipped": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Records the register listed that could not be read and are missing\nhere.",
+            "minimum": 0
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceId"
+          },
+          "unavailable_reason": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnavailableReason",
+                "description": "Why the source did not answer; absent when it did."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "Summary": {
         "type": "object",
         "description": "Card counts by severity.",
@@ -827,6 +1072,15 @@ expression: "undercroft_api::openapi()"
         "description": "A Unique Property Reference Number: a positive integer of up to 12 digits.\n\nIn JSON it is a string of digits without leading zeros, e.g. `\"100120991537\"`,\nbecause it is an identifier rather than a quantity. Deserialising also accepts a\nJSON integer, and leading zeros as the EPC register writes them.",
         "example": "100120991537",
         "pattern": "^[1-9][0-9]{0,11}$"
+      },
+      "UprnConfidence": {
+        "type": "string",
+        "description": "How far to trust an EPC address's UPRN.",
+        "enum": [
+          "ASSESSOR",
+          "LOWER",
+          "UNKNOWN"
+        ]
       },
       "Wgs84": {
         "type": "object",

@@ -6,7 +6,7 @@ use utoipa::{
 };
 use utoipa_axum::{router::OpenApiRouter, routes};
 
-use crate::{AppState, health, problem::Problem, reports};
+use crate::{AppState, addresses, health, problem::Problem, reports};
 
 /// Static parts of the document: info, tags and schemas.
 ///
@@ -55,7 +55,8 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
             "/v1",
             OpenApiRouter::new()
                 .routes(routes!(reports::report))
-                .routes(routes!(reports::sources)),
+                .routes(routes!(reports::sources))
+                .routes(routes!(addresses::addresses)),
         )
 }
 
