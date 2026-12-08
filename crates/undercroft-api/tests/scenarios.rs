@@ -20,7 +20,7 @@ use undercroft_api::Reports;
 use undercroft_cache::{Cache, Clock};
 use undercroft_engine::DEFAULT_DEADLINE;
 use undercroft_geo::{convert::from_geojson, measure::contains_point};
-use undercroft_sources::{Overrides, SourcesConfig};
+use undercroft_sources::{Overrides, SourcesConfig, epc::EpcToken};
 use undercroft_upstream::{FixtureMode, RateLimit, UpstreamConfig, Url};
 use wiremock::{
     Mock, MockServer, ResponseTemplate,
@@ -33,13 +33,15 @@ fn scenario_dir(scenario: &str) -> PathBuf {
         .join(scenario)
 }
 
-/// Every source, replaying `scenario`'s fixtures.
+/// Every source, replaying `scenario`'s fixtures, as a deployment with
+/// every key (fixtures carry no token, so any will do).
 fn replaying(scenario: &str) -> SourcesConfig {
     SourcesConfig {
         upstream: UpstreamConfig {
             fixtures: FixtureMode::Replay,
             fixtures_dir: scenario_dir(scenario),
         },
+        epc_token: Some(EpcToken::new("scenario-token").unwrap()),
         ..SourcesConfig::default()
     }
 }
@@ -89,14 +91,23 @@ fn assert_contained(report: &Value, id: &str) {
     assert!(contains_point(&area, point(report)), "{id}");
 }
 
-/// No card failed: each is rated, or out of jurisdiction.
+/// No card failed: each is rated, out of jurisdiction, or (EPC, in a
+/// report without a UPRN) has no property to match.
 fn assert_nothing_failed(report: &Value) {
     for card in report["cards"].as_array().unwrap() {
         if card["severity"] == "UNAVAILABLE" {
-            assert_eq!(
-                card["unavailable_reason"], "OUT_OF_JURISDICTION",
-                "{card:#}"
-            );
+            let expected = if card["id"] == "epc.certificate"
+                && report["jurisdiction"]["unsupported_sources"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .all(|source| source != "EPC")
+            {
+                "NO_PROPERTY_MATCH"
+            } else {
+                "OUT_OF_JURISDICTION"
+            };
+            assert_eq!(card["unavailable_reason"], expected, "{card:#}");
         } else if card["id"] == "crime.street" {
             // Not a recording made while the police refused some months.
             assert_eq!(
@@ -201,6 +212,11 @@ async fn cardiff_cf10_has_crime_and_the_welsh_banner() {
         &["planning.constraints", "flood.live", "flood.zone"],
     );
     assert_eq!(severity(&report, "crime.street"), "INFO");
+    // EPC covers Wales; without a UPRN it has no property to match.
+    assert_eq!(
+        card(&report, "epc.certificate")["unavailable_reason"],
+        "NO_PROPERTY_MATCH"
+    );
 
     insta::assert_json_snapshot!(stable(report));
 }
@@ -214,7 +230,8 @@ async fn edinburgh_eh1_has_no_crime_and_the_scottish_banner() {
         report["jurisdiction"],
         json!({
             "country": "SCOTLAND",
-            "unsupported_sources": ["PLANNING_DATA", "EA_FLOOD_WARNINGS", "EA_FLOOD_RISK", "POLICE_UK"],
+            "unsupported_sources":
+                ["PLANNING_DATA", "EA_FLOOD_WARNINGS", "EA_FLOOD_RISK", "POLICE_UK", "EPC"],
             "banner_message": "Coverage in Scotland is limited. Many national datasets used \
                 here cover England, or England and Wales, only, so their checks are marked \
                 out of jurisdiction. Check planning constraints with the local council, \
@@ -230,6 +247,7 @@ async fn edinburgh_eh1_has_no_crime_and_the_scottish_banner() {
             "flood.live",
             "flood.zone",
             "crime.street",
+            "epc.certificate",
         ],
     );
     // No source ran, so only the geocode is attributed.
@@ -247,7 +265,7 @@ async fn belfast_bt1_has_crime_and_the_northern_irish_banner() {
         report["jurisdiction"],
         json!({
             "country": "NORTHERN_IRELAND",
-            "unsupported_sources": ["PLANNING_DATA", "EA_FLOOD_WARNINGS", "EA_FLOOD_RISK"],
+            "unsupported_sources": ["PLANNING_DATA", "EA_FLOOD_WARNINGS", "EA_FLOOD_RISK", "EPC"],
             "banner_message": "Coverage in Northern Ireland is limited. Most national \
                 datasets used here cover Great Britain only, so their checks are marked out \
                 of jurisdiction. Check planning constraints with the local council and flood \
@@ -256,7 +274,12 @@ async fn belfast_bt1_has_crime_and_the_northern_irish_banner() {
     );
     assert_out_of_jurisdiction(
         &report,
-        &["planning.constraints", "flood.live", "flood.zone"],
+        &[
+            "planning.constraints",
+            "flood.live",
+            "flood.zone",
+            "epc.certificate",
+        ],
     );
     assert_eq!(severity(&report, "crime.street"), "INFO");
 
@@ -397,7 +420,9 @@ async fn bath_crime(reports: &Reports) -> Value {
     let replayed = self::report(&self::reports("constraint-dense"), "BA1 1LN").await;
     for card in report["cards"].as_array().unwrap() {
         if card["id"] != "crime.street" {
-            assert_ne!(card["severity"], "UNAVAILABLE", "{card:#}");
+            if card["id"] != "epc.certificate" {
+                assert_ne!(card["severity"], "UNAVAILABLE", "{card:#}");
+            }
             assert_eq!(
                 card["severity"],
                 severity(&replayed, card["id"].as_str().unwrap())

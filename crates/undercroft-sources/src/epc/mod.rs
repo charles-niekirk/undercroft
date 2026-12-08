@@ -1,10 +1,18 @@
 //! The EPC register's API (England and Wales): a typed client for the
 //! address list and the certificates behind it.
 //!
-//! This is a client, not a source: it makes no Catch Cards and is not
-//! registered. The address picker (3.3) and the energy and fabric catches
-//! (3.4) are built on it, each as the [`Source`](undercroft_engine::Source) it
-//! needs, and call it with the [`Fetcher`] the engine gives them.
+//! [`Epc`] is the client. Two things are built on it:
+//!
+//! - [`EpcCertificates`], the report source: at building precision it shows
+//!   the latest certificate registered for the property's UPRN (the
+//!   `epc.certificate` card). Without a UPRN, or with no certificate for it,
+//!   the card is `UNAVAILABLE` / `NO_PROPERTY_MATCH`. The energy and fabric
+//!   catches (3.4) extend its classifier.
+//! - The address picker (`GET /v1/postcodes/{postcode}/addresses`, in the API
+//!   crate), which lists the register's addresses for a postcode through
+//!   [`Engine::fetcher`](undercroft_engine::Engine::fetcher).
+//!
+//! Both call it with a [`Fetcher`], so every payload goes through the cache.
 //!
 //! | Call | Request | Cache key | TTL |
 //! | --- | --- | --- | --- |
@@ -60,6 +68,7 @@
 //! payload is cached for [`TTL`] and no longer (the cache's own ceiling for
 //! EPC is 30 days, whatever TTL a caller asks for).
 
+mod classify;
 mod client;
 mod model;
 mod token;
@@ -69,11 +78,15 @@ use std::time::Duration;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use undercroft_cache::Fetched;
-use undercroft_core::Attribution;
-use undercroft_core::{Postcode, Uprn};
-use undercroft_engine::{Fetcher, Requirements, SourceError};
-use undercroft_upstream::{BreakerState, Url};
+use undercroft_core::{
+    Attribution, CatchCard, Category, Country, OGL_V3, Postcode, SourceId, SourceRef, Uprn,
+};
+use undercroft_engine::{
+    Fetcher, ReportContext, Requirements, Retrieval, Source, SourceError, StandIn, coverage,
+};
+use undercroft_upstream::{BreakerState, UpstreamError, Url};
 
+pub use classify::{CARD_TITLE, CERTIFICATE_CARD};
 pub use client::{DEFAULT_BASE_URL, DEFAULT_RATE_LIMIT};
 pub use model::{
     Address, Certificate, CertificateNumber, CertificateSummary, Element, EnergyBand,
@@ -130,6 +143,19 @@ pub const ADDRESS_NOTICE: &str = "Address data (address lines and postcode) is p
     property rights. Its use is permitted solely for purposes related to the energy performance \
     of buildings.";
 
+/// Where the register's data can be checked: the service that publishes it.
+pub const REGISTER_URL: &str = "https://get-energy-performance-data.communities.gov.uk";
+
+/// The register, as the cards name it.
+pub(crate) fn source_ref() -> SourceRef {
+    SourceRef::new(
+        SourceId::Epc,
+        "Energy Performance of Buildings Register (domestic)",
+        REGISTER_URL,
+        OGL_V3,
+    )
+}
+
 /// The EPC client. Cheap to clone, and clones share one rate limit and circuit
 /// breaker: see "Limits, and one instance" in the module docs.
 #[derive(Debug, Clone)]
@@ -159,7 +185,9 @@ impl Epc {
     ///
     /// Every call with the same config (or a clone of it) returns clones of
     /// one client, which is what makes the rate limit hold. The token is read
-    /// on the first call, so set it before then.
+    /// on the first call, so set it before then. A test's
+    /// [`Overrides::epc_url`](crate::Overrides::epc_url) points it at a mock
+    /// server instead.
     pub fn new(config: &SourcesConfig) -> Result<Self, SourcesError> {
         let mut slot = config
             .epc_instance
@@ -169,7 +197,21 @@ impl Epc {
         if let Some(epc) = slot.as_ref() {
             return Ok(epc.clone());
         }
-        let epc = Self::build(config, None, DEFAULT_RATE_LIMIT)?;
+        let epc = match &config.overrides.epc_url {
+            // A mock server, called directly whatever the fixture mode, as
+            // every override is.
+            Some(url) => {
+                let mocked = SourcesConfig {
+                    upstream: undercroft_upstream::UpstreamConfig {
+                        fixtures: undercroft_upstream::FixtureMode::Off,
+                        ..config.upstream.clone()
+                    },
+                    ..config.clone()
+                };
+                Self::build(&mocked, Some(url), DEFAULT_RATE_LIMIT)?
+            }
+            None => Self::build(config, None, DEFAULT_RATE_LIMIT)?,
+        };
         *slot = Some(epc.clone());
         Ok(epc)
     }
@@ -293,6 +335,98 @@ impl Epc {
             })
             .await?;
         Ok(raw.map(|raw| Certificate::new(number.clone(), raw)))
+    }
+}
+
+/// The report source: the latest certificate registered for the property's
+/// UPRN, at building precision only (it declares [`Requirements::uprn`], so a
+/// postcode-only report shows `UNAVAILABLE` / `NO_PROPERTY_MATCH` without
+/// calling the register). England and Wales only: the register has no
+/// Scottish or Northern Irish certificates, and Scotland's own register is
+/// never scraped.
+#[derive(Debug, Clone)]
+pub struct EpcCertificates {
+    epc: Epc,
+}
+
+impl EpcCertificates {
+    /// The source on `epc`, which should be the deployment's one
+    /// [`Epc::new`].
+    pub fn new(epc: Epc) -> Self {
+        Self { epc }
+    }
+}
+
+impl Source for EpcCertificates {
+    type Payload = SearchResults;
+
+    fn id(&self) -> SourceId {
+        SourceId::Epc
+    }
+
+    fn jurisdictions(&self) -> &'static [Country] {
+        coverage::ENGLAND_AND_WALES
+    }
+
+    fn requires(&self) -> Requirements {
+        self.epc.requirements().uprn()
+    }
+
+    fn ttl(&self) -> Duration {
+        self.epc.ttl
+    }
+
+    fn timeout(&self) -> Duration {
+        Duration::from_secs(4)
+    }
+
+    fn breakers(&self) -> Vec<BreakerState> {
+        self.epc.breakers()
+    }
+
+    fn stand_in(&self) -> StandIn {
+        StandIn::new(
+            CERTIFICATE_CARD,
+            Category::RunningCosts,
+            CARD_TITLE,
+            source_ref(),
+        )
+    }
+
+    fn attributions(&self) -> Vec<Attribution> {
+        attributions()
+    }
+
+    async fn fetch(&self, ctx: &ReportContext, fx: &Fetcher) -> Result<SearchResults, SourceError> {
+        // The engine runs this source only with a UPRN.
+        let uprn = ctx.uprn.ok_or(SourceError::NoPropertyMatch)?;
+        let results = self.epc.search_uprn(fx, uprn).await?;
+        if results.certificates.is_empty() {
+            if results.skipped > 0 {
+                // The register has certificates here that could not be read:
+                // not "no certificate".
+                return Err(UpstreamError::decode(format!(
+                    "none of the {} certificates for the UPRN could be read",
+                    results.skipped
+                ))
+                .into());
+            }
+            // No certificate: never registered, or opted out of the public
+            // register. Not a CLEAR.
+            return Err(SourceError::NoPropertyMatch);
+        }
+        Ok(results)
+    }
+
+    fn classify(
+        &self,
+        _ctx: &ReportContext,
+        results: SearchResults,
+        retrieval: &Retrieval,
+    ) -> Vec<CatchCard> {
+        classify::certificate(&results, retrieval)
+            .into_iter()
+            .collect()
     }
 }
 

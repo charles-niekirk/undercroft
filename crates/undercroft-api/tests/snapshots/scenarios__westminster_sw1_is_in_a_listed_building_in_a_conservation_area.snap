@@ -4624,6 +4624,23 @@ expression: stable(report)
       "severity": "CLEAR",
       "summary": "This postcode's centre is outside the areas the Environment Agency's national flood risk assessment shows at risk of flooding from surface water, which it describes as very low risk: less than a 0.1% (1 in 1,000) chance each year.",
       "title": "Very low risk of flooding from surface water"
+    },
+    {
+      "category": "RUNNING_COSTS",
+      "caveats": [],
+      "id": "epc.certificate",
+      "provenance": {
+        "cached": false,
+        "licence": "OGL-UK-3.0",
+        "source_dataset": "Energy Performance of Buildings Register (domestic)",
+        "source_id": "EPC",
+        "source_url": "https://get-energy-performance-data.communities.gov.uk",
+        "stale": false
+      },
+      "severity": "UNAVAILABLE",
+      "summary": "This check needs the specific property (its UPRN). Choose the address to see it.",
+      "title": "Energy Performance Certificate",
+      "unavailable_reason": "NO_PROPERTY_MATCH"
     }
   ],
   "coordinates": {
@@ -4650,6 +4667,6 @@ expression: stable(report)
     "clear": 2,
     "info": 2,
     "red": 3,
-    "unavailable": 0
+    "unavailable": 1
   }
 }

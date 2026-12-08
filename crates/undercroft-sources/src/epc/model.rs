@@ -219,7 +219,7 @@ impl Address {
 
     /// The address, lower-cased with runs of spaces collapsed, to tell
     /// whether two certificates are for the same address. Not for display.
-    fn identity(&self) -> String {
+    pub(super) fn identity(&self) -> String {
         let mut text = self.lines.join(" ");
         text.push(' ');
         text.push_str(self.postcode.as_deref().unwrap_or_default());

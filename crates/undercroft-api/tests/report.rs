@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 use time::OffsetDateTime;
 use undercroft_api::{PROBLEM_JSON, Reports};
 use undercroft_cache::{Cache, Clock};
-use undercroft_sources::{Overrides, SourcesConfig};
+use undercroft_sources::{Overrides, SourcesConfig, epc::EpcToken};
 use undercroft_upstream::{RateLimit, Url};
 use wiremock::{
     Mock, MockServer, ResponseTemplate,
@@ -177,10 +177,12 @@ fn reports_with(server: &MockServer, setup: Setup) -> Reports {
             planning_url: Some(base.clone()),
             flood_live_url: Some(base.clone()),
             flood_risk_url: Some(base.clone()),
-            police_url: Some(base),
+            police_url: Some(base.clone()),
             // A cold report in milliseconds, not the 4 s the real pace takes.
             police_rate_limit: Some(RateLimit::per_second(1_000)),
+            epc_url: Some(base),
         },
+        epc_token: Some(EpcToken::new("test-token").unwrap()),
         ..SourcesConfig::default()
     };
     reports_from(&config, setup)
@@ -241,7 +243,12 @@ async fn a_report_for_bath_has_a_card_from_every_source() {
     assert_eq!(card(&report, "flood.live")["severity"], "RED");
     assert_eq!(card(&report, "crime.street")["severity"], "INFO");
     for card in report["cards"].as_array().unwrap() {
-        assert_ne!(card["severity"], "UNAVAILABLE", "{card:#}");
+        if card["id"] == "epc.certificate" {
+            // A postcode-only report has no property to match a certificate to.
+            assert_eq!(card["unavailable_reason"], "NO_PROPERTY_MATCH", "{card:#}");
+        } else {
+            assert_ne!(card["severity"], "UNAVAILABLE", "{card:#}");
+        }
     }
     insta::assert_json_snapshot!(stable(report));
 }
@@ -259,17 +266,34 @@ async fn a_report_is_served_again_from_the_cache() {
 
     assert_eq!(server.received_requests().await.unwrap().len(), asked);
     assert_eq!(second["generated_at"], first["generated_at"]);
-    for card in first["cards"].as_array().unwrap() {
+    // Every card but EPC's, which has no property to match and so no
+    // provenance.
+    let rated = |report: &Value| -> Vec<Value> {
+        report["cards"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|card| card["severity"] != "UNAVAILABLE")
+            .cloned()
+            .collect()
+    };
+    assert_eq!(
+        rated(&first).len(),
+        first["cards"].as_array().unwrap().len() - 1
+    );
+    for card in rated(&first) {
         assert_eq!(card["provenance"]["cached"], false, "{card:#}");
     }
-    for card in second["cards"].as_array().unwrap() {
+    for card in rated(&second) {
         assert_eq!(card["provenance"]["cached"], true, "{card:#}");
         assert_eq!(card["provenance"]["stale"], false, "{card:#}");
     }
     // Apart from the cached flags, the very same report, retrieval times included.
     let mut as_live = second.clone();
     for card in as_live["cards"].as_array_mut().unwrap() {
-        card["provenance"]["cached"] = json!(false);
+        if card["severity"] != "UNAVAILABLE" {
+            card["provenance"]["cached"] = json!(false);
+        }
     }
     assert_eq!(as_live, first);
 }
@@ -550,7 +574,8 @@ async fn sources_lists_postcodes_io_then_every_source_with_its_circuit() {
             "PLANNING_DATA",
             "EA_FLOOD_WARNINGS",
             "EA_FLOOD_RISK",
-            "POLICE_UK"
+            "POLICE_UK",
+            "EPC"
         ]
     );
     for source in &sources {

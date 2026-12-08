@@ -28,6 +28,23 @@ expression: stable(report)
       "unavailable_reason": "OUT_OF_JURISDICTION"
     },
     {
+      "category": "RUNNING_COSTS",
+      "caveats": [],
+      "id": "epc.certificate",
+      "provenance": {
+        "cached": false,
+        "licence": "OGL-UK-3.0",
+        "source_dataset": "Energy Performance of Buildings Register (domestic)",
+        "source_id": "EPC",
+        "source_url": "https://get-energy-performance-data.communities.gov.uk",
+        "stale": false
+      },
+      "severity": "UNAVAILABLE",
+      "summary": "This source does not cover Scotland, so this check was not made.",
+      "title": "Energy Performance Certificate",
+      "unavailable_reason": "OUT_OF_JURISDICTION"
+    },
+    {
       "category": "FLOOD_RISK",
       "caveats": [],
       "id": "flood.live",
@@ -97,7 +114,8 @@ expression: stable(report)
       "PLANNING_DATA",
       "EA_FLOOD_WARNINGS",
       "EA_FLOOD_RISK",
-      "POLICE_UK"
+      "POLICE_UK",
+      "EPC"
     ]
   },
   "precision": "POSTCODE_CENTROID_ONLY",
@@ -109,6 +127,6 @@ expression: stable(report)
     "clear": 0,
     "info": 0,
     "red": 0,
-    "unavailable": 4
+    "unavailable": 5
   }
 }

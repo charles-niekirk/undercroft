@@ -38,5 +38,5 @@ pub mod flood_risk;
 // 2.5 crime
 pub mod crime;
 
-// 3.2 EPC client: a client for 3.3 and 3.4 to build on, not a fan-out source
+// 3.2 EPC client, and (3.3) the EPC certificate source built on it
 pub mod epc;
