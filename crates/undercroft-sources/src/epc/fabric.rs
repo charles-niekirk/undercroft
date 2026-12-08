@@ -75,18 +75,24 @@ impl Insulation {
 }
 
 fn insulation(words: &[String]) -> Insulation {
+    // "0 mm loft insulation" is no insulation.
+    let zero = thickness_mm(words) == Some(0);
     let none = has_phrase(words, "no insulation")
         || has_word(words, "uninsulated")
-        || has_phrase(words, "without insulation");
+        || has_phrase(words, "without insulation")
+        || zero;
     let limited = has_phrase(words, "partial insulation")
         || has_phrase(words, "limited insulation")
-        || has_phrase(words, "partially insulated");
-    let present = has_word(words, "insulated")
-        || has_phrase(words, "internal insulation")
-        || has_phrase(words, "external insulation")
-        || has_phrase(words, "filled cavity")
-        || has_phrase(words, "loft insulation")
-        || (has_word(words, "insulation") && !none && !limited && has_word(words, "mm"));
+        || has_phrase(words, "partially insulated")
+        || has_phrase(words, "partly insulated");
+    let present = !zero
+        && !limited
+        && (has_word(words, "insulated")
+            || has_phrase(words, "internal insulation")
+            || has_phrase(words, "external insulation")
+            || has_phrase(words, "filled cavity")
+            || has_phrase(words, "loft insulation")
+            || (has_word(words, "insulation") && !none && has_word(words, "mm")));
     only(&[
         (Insulation::None, none),
         (Insulation::Limited, limited),
@@ -238,8 +244,9 @@ pub fn solid_walls(walls: &[Wall]) -> SolidWalls {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Roof {
     pub description: String,
-    /// `None` for a roof with another dwelling above: there is nothing to
-    /// insulate. (Told apart in [`Roof::other_dwelling_above`].)
+    /// [`Unknown`](Insulation::Unknown) for a roof with another dwelling
+    /// above: there is nothing to insulate, which
+    /// [`Roof::other_dwelling_above`] says.
     pub insulation: Insulation,
     pub thickness_mm: Option<u16>,
     /// `(another dwelling above)` or `(other premises above)`.
@@ -429,6 +436,13 @@ mod tests {
         );
         let w = wall("System built, as built, no insulation (assumed)");
         assert_eq!(w.construction, Construction::SystemBuilt);
+        for text in [
+            "Solid brick, partially insulated",
+            "Solid brick, partly insulated",
+            "Solid brick, as built, partial insulation (assumed)",
+        ] {
+            assert_eq!(wall(text).insulation, Insulation::Limited, "{text}");
+        }
         let w = wall("SOLID BRICK, WITH EXTERNAL INSULATION");
         assert_eq!(
             (w.construction, w.insulation),
@@ -533,6 +547,13 @@ mod tests {
             Insulation::Unknown
         );
         assert_eq!(roof("Pitched").insulation, Insulation::Unknown);
+        // No loft insulation at all is not insulation.
+        let r = roof("Pitched, 0 mm loft insulation");
+        assert_eq!((r.insulation, r.thickness_mm), (Insulation::None, Some(0)));
+        assert_eq!(
+            roof("Pitched, 12 mm loft insulation").insulation,
+            Insulation::Present
+        );
     }
 
     #[test]
