@@ -151,6 +151,7 @@ impl UpstreamClient {
         let mut rng = fastrand::Rng::new();
         let mut request = request;
         let mut retries = 0;
+        let mut previous: Option<UpstreamError> = None;
         loop {
             // Requests with in-memory bodies always clone; if one ever doesn't,
             // it simply isn't retried.
@@ -163,6 +164,14 @@ impl UpstreamClient {
                 Ok(response) => return Ok(response),
                 Err(failed) => failed,
             };
+            // A retry that the caller's deadline cut short says nothing new:
+            // report the failure that led to it, not a generic timeout.
+            if let Some(previous) = previous.take()
+                && matches!(failed.error, UpstreamError::Timeout)
+                && Instant::now() >= deadline
+            {
+                return Err(previous);
+            }
             let Some(spare) = spare.filter(|_| failed.retryable) else {
                 return Err(failed.error);
             };
@@ -185,11 +194,13 @@ impl UpstreamClient {
             sleep(wait).await;
             retries += 1;
             request = spare;
+            previous = Some(failed.error);
         }
     }
 
     /// Sends one attempt, bounded by the policy's timeout and the deadline, once
-    /// the circuit breaker, the rate limit and the concurrency limit allow it.
+    /// the circuit breaker, the concurrency limit and then the rate limit allow
+    /// it.
     async fn attempt(
         &self,
         request: reqwest::Request,
@@ -211,13 +222,17 @@ impl UpstreamClient {
             .breaker
             .try_acquire()
             .ok_or(Failed::permanent(UpstreamError::CircuitOpen))?;
-        if let Some(bucket) = &self.inner.bucket {
-            bucket.acquire(deadline).await.map_err(Failed::permanent)?;
-        }
+        // The slot first, then the token: a token taken while queueing for a
+        // slot would be spent on a request that may never be sent, and
+        // queued requests holding tokens would all fire at once when slots
+        // free up.
         let _slot = timeout_at(deadline, self.inner.slots.acquire())
             .await
             .map_err(|_| Failed::permanent(UpstreamError::Timeout))?
             .expect("the semaphore is never closed");
+        if let Some(bucket) = &self.inner.bucket {
+            bucket.acquire(deadline).await.map_err(Failed::permanent)?;
+        }
 
         let started = Instant::now();
         let policy_deadline = deadline::after(self.inner.policy.timeout);

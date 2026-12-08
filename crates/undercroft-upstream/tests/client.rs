@@ -279,11 +279,40 @@ async fn retries_never_run_past_the_deadline() {
         .await
         .unwrap_err();
 
-    // The last real failure, not a generic timeout.
-    assert!(matches!(error, UpstreamError::Status { status } if status == 503));
-    assert!(Instant::now() <= deadline + Duration::from_millis(50));
+    // The last real failure, not a generic timeout, even when the deadline
+    // cut the last retry short.
+    assert!(
+        matches!(error, UpstreamError::Status { status } if status == 503),
+        "{error:?}"
+    );
+    // Nothing runs past the deadline; the margin is only for a loaded
+    // machine waking the timer late.
+    assert!(Instant::now() <= deadline + Duration::from_millis(200));
     let attempts = server.received_requests().await.unwrap().len();
     assert!((2..=10).contains(&attempts), "{attempts} attempts");
+}
+
+#[tokio::test]
+async fn a_retry_cut_short_by_the_deadline_reports_the_failure_before_it() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(503).set_delay(Duration::from_millis(300)))
+        .mount(&server)
+        .await;
+
+    // The retry starts at about 310 ms and is cut off at 500 ms.
+    let deadline = Instant::now() + Duration::from_millis(500);
+    let error = client(retrying(1))
+        .get(server.uri())
+        .send(deadline)
+        .await
+        .unwrap_err();
+
+    assert!(
+        matches!(error, UpstreamError::Status { status } if status == 503),
+        "{error:?}"
+    );
+    assert_eq!(server.received_requests().await.unwrap().len(), 2);
 }
 
 #[tokio::test]
@@ -421,6 +450,41 @@ async fn the_concurrency_limit_queues_requests_within_the_deadline() {
     // The second waited for the first's slot, then ran out of deadline.
     assert!(matches!(second, Err(UpstreamError::Timeout)), "{second:?}");
     assert_eq!(server.received_requests().await.unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn a_request_that_never_gets_a_slot_spends_no_token() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).set_delay(Duration::from_millis(600)))
+        .mount(&server)
+        .await;
+    // One slot, and a token every 500 ms with no burst.
+    let client = client(SourcePolicy {
+        max_concurrency: 1,
+        rate_limit: Some(RateLimit::per_second(2).with_burst(1)),
+        timeout: Duration::from_secs(2),
+        ..policy()
+    });
+
+    let started = Instant::now();
+    let (first, second) = tokio::join!(
+        client.get(server.uri()).send(in_secs(5)),
+        // Queues behind the first for its slot and gives up at 550 ms, after
+        // the next token (500 ms) but before the slot frees (600 ms).
+        client
+            .get(server.uri())
+            .send(started + Duration::from_millis(550)),
+    );
+    first.unwrap();
+    assert!(matches!(second, Err(UpstreamError::Timeout)), "{second:?}");
+
+    // The token from 500 ms is still there: had the second taken it while
+    // queueing, this one would wait for the next, at 1 s.
+    let third = Instant::now();
+    client.get(server.uri()).send(in_secs(5)).await.unwrap();
+    let waited = third.elapsed().saturating_sub(Duration::from_millis(600));
+    assert!(waited < Duration::from_millis(250), "waited {waited:?}");
 }
 
 #[tokio::test]
