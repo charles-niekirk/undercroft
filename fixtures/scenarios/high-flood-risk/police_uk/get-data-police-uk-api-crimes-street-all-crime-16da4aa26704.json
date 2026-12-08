@@ -1,0 +1,181 @@
+{
+  "key": "GET https://data.police.uk/api/crimes-street/all-crime?date=2025-11&lat=51.991875&lng=-2.159388",
+  "recorded_at": "2026-12-08T15:23:30.541093Z",
+  "request": {
+    "method": "GET",
+    "url": "https://data.police.uk/api/crimes-street/all-crime?date=2025-11&lat=51.991875&lng=-2.159388"
+  },
+  "response": {
+    "body": {
+      "json": [
+        {
+          "category": "anti-social-behaviour",
+          "month": "2025-11",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2025-11",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2025-11",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2025-11",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2025-11",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2025-11",
+          "outcome_status": null
+        },
+        {
+          "category": "criminal-damage-arson",
+          "month": "2025-11",
+          "outcome_status": {
+            "category": "Unable to prosecute suspect"
+          }
+        },
+        {
+          "category": "drugs",
+          "month": "2025-11",
+          "outcome_status": {
+            "category": "Status update unavailable"
+          }
+        },
+        {
+          "category": "other-theft",
+          "month": "2025-11",
+          "outcome_status": {
+            "category": "Further action is not in the public interest"
+          }
+        },
+        {
+          "category": "public-order",
+          "month": "2025-11",
+          "outcome_status": {
+            "category": "Investigation complete; no suspect identified"
+          }
+        },
+        {
+          "category": "public-order",
+          "month": "2025-11",
+          "outcome_status": {
+            "category": "Unable to prosecute suspect"
+          }
+        },
+        {
+          "category": "shoplifting",
+          "month": "2025-11",
+          "outcome_status": {
+            "category": "Investigation complete; no suspect identified"
+          }
+        },
+        {
+          "category": "vehicle-crime",
+          "month": "2025-11",
+          "outcome_status": {
+            "category": "Investigation complete; no suspect identified"
+          }
+        },
+        {
+          "category": "vehicle-crime",
+          "month": "2025-11",
+          "outcome_status": {
+            "category": "Investigation complete; no suspect identified"
+          }
+        },
+        {
+          "category": "violent-crime",
+          "month": "2025-11",
+          "outcome_status": {
+            "category": "Status update unavailable"
+          }
+        },
+        {
+          "category": "violent-crime",
+          "month": "2025-11",
+          "outcome_status": {
+            "category": "Unable to prosecute suspect"
+          }
+        },
+        {
+          "category": "violent-crime",
+          "month": "2025-11",
+          "outcome_status": {
+            "category": "Unable to prosecute suspect"
+          }
+        },
+        {
+          "category": "violent-crime",
+          "month": "2025-11",
+          "outcome_status": {
+            "category": "Investigation complete; no suspect identified"
+          }
+        },
+        {
+          "category": "violent-crime",
+          "month": "2025-11",
+          "outcome_status": {
+            "category": "Unable to prosecute suspect"
+          }
+        },
+        {
+          "category": "violent-crime",
+          "month": "2025-11",
+          "outcome_status": {
+            "category": "Status update unavailable"
+          }
+        },
+        {
+          "category": "violent-crime",
+          "month": "2025-11",
+          "outcome_status": {
+            "category": "Unable to prosecute suspect"
+          }
+        },
+        {
+          "category": "violent-crime",
+          "month": "2025-11",
+          "outcome_status": {
+            "category": "Unable to prosecute suspect"
+          }
+        },
+        {
+          "category": "violent-crime",
+          "month": "2025-11",
+          "outcome_status": {
+            "category": "Status update unavailable"
+          }
+        },
+        {
+          "category": "violent-crime",
+          "month": "2025-11",
+          "outcome_status": {
+            "category": "Unable to prosecute suspect"
+          }
+        },
+        {
+          "category": "violent-crime",
+          "month": "2025-11",
+          "outcome_status": {
+            "category": "Investigation complete; no suspect identified"
+          }
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  }
+}

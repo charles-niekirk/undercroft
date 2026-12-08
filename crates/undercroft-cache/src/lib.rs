@@ -22,6 +22,7 @@
 //! [`Freshness::Stale`]: undercroft_core::Freshness::Stale
 
 mod cache;
+mod clock;
 mod l2;
 mod policy;
 
@@ -29,4 +30,5 @@ pub use cache::{
     Cache, CacheBuilder, CacheError, Cached, DEFAULT_L1_CAPACITY, DEFAULT_L2_TIMEOUT,
     DEFAULT_MAX_FLIGHT, Fetched,
 };
+pub use clock::Clock;
 pub use policy::{DEFAULT_MAX_TTLS, DEFAULT_STALE_WINDOW};

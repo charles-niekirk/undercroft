@@ -1,0 +1,262 @@
+---
+source: crates/undercroft-api/tests/scenarios.rs
+expression: stable(report)
+---
+{
+  "attributions": [
+    {
+      "text": "Contains OS data © Crown copyright and database right [year]. Contains Royal Mail data © Royal Mail copyright and database right [year]. Source: Office for National Statistics licensed under the Open Government Licence v3.0.",
+      "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
+    },
+    {
+      "text": "Contains public sector information from data.police.uk licensed under the Open Government Licence v3.0.",
+      "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
+    }
+  ],
+  "cards": [
+    {
+      "category": "NEIGHBOURHOOD",
+      "caveats": [
+        "This counts crimes the police recorded within about a mile of the middle of the 250 m grid square the property is in, not at the property itself, and busy town centres, shops and stations raise it. Locations are rounded to the nearest street, and not every crime is reported or recorded.",
+        "Shown for context, not rated: Undercroft does not yet compare this count with other neighbourhoods, so it cannot say whether it is high or low.",
+        "This uses the centre of the postcode, not the property. A property elsewhere in the postcode will see a different area."
+      ],
+      "details": {
+        "area": {
+          "centre": {
+            "latitude": 51.481125,
+            "longitude": -3.180452
+          },
+          "centre_offset_metres": 145.0,
+          "grid_cell": "g250v1:22880:-882",
+          "radius_metres": 1609
+        },
+        "by_category": [
+          {
+            "category": "violent-crime",
+            "count": 87,
+            "label": "Violence and sexual offences"
+          },
+          {
+            "category": "shoplifting",
+            "count": 44,
+            "label": "Shoplifting"
+          },
+          {
+            "category": "anti-social-behaviour",
+            "count": 36,
+            "label": "Anti-social behaviour"
+          },
+          {
+            "category": "public-order",
+            "count": 30,
+            "label": "Public order"
+          },
+          {
+            "category": "vehicle-crime",
+            "count": 28,
+            "label": "Vehicle crime"
+          },
+          {
+            "category": "other-theft",
+            "count": 19,
+            "label": "Other theft"
+          },
+          {
+            "category": "criminal-damage-arson",
+            "count": 18,
+            "label": "Criminal damage and arson"
+          },
+          {
+            "category": "bicycle-theft",
+            "count": 10,
+            "label": "Bicycle theft"
+          },
+          {
+            "category": "burglary",
+            "count": 9,
+            "label": "Burglary"
+          },
+          {
+            "category": "robbery",
+            "count": 8,
+            "label": "Robbery"
+          },
+          {
+            "category": "drugs",
+            "count": 7,
+            "label": "Drugs"
+          },
+          {
+            "category": "theft-from-the-person",
+            "count": 4,
+            "label": "Theft from the person"
+          }
+        ],
+        "by_month": [
+          {
+            "count": 25,
+            "month": "2025-10"
+          },
+          {
+            "count": 25,
+            "month": "2025-11"
+          },
+          {
+            "count": 25,
+            "month": "2025-12"
+          },
+          {
+            "count": 25,
+            "month": "2026-01"
+          },
+          {
+            "count": 25,
+            "month": "2026-02"
+          },
+          {
+            "count": 25,
+            "month": "2026-03"
+          },
+          {
+            "count": 25,
+            "month": "2026-04"
+          },
+          {
+            "count": 25,
+            "month": "2026-05"
+          },
+          {
+            "count": 25,
+            "month": "2026-06"
+          },
+          {
+            "count": 25,
+            "month": "2026-07"
+          },
+          {
+            "count": 25,
+            "month": "2026-08"
+          },
+          {
+            "count": 25,
+            "month": "2026-09"
+          }
+        ],
+        "outcomes": {
+          "concluded": 193,
+          "no_further_action": 185,
+          "no_further_action_share": 0.9585492227979274,
+          "recorded": 264,
+          "unknown": 21
+        },
+        "period": {
+          "from": "2025-10",
+          "months_covered": 12,
+          "months_expected": 12,
+          "months_missing": [],
+          "months_unpublished": [],
+          "to": "2026-09"
+        },
+        "total": 300
+      },
+      "id": "crime.street",
+      "provenance": {
+        "cached": false,
+        "data_as_of": "2026-09-01",
+        "licence": "OGL-UK-3.0",
+        "match_type": "AREA_STATISTIC",
+        "retrieved_at": "[timestamp]",
+        "source_dataset": "Street-level crime (data.police.uk)",
+        "source_id": "POLICE_UK",
+        "source_url": "https://data.police.uk/docs/method/crime-street/",
+        "stale": false
+      },
+      "severity": "INFO",
+      "summary": "300 crimes recorded by the police in the area around the centre of CF10 3RB (within about a mile, 1.6 km, of the middle of its 250 m grid square) in the 12 months to Sep 2026. Most common: violence and sexual offences (87).",
+      "title": "Crime nearby"
+    },
+    {
+      "category": "FLOOD_RISK",
+      "caveats": [],
+      "id": "flood.live",
+      "provenance": {
+        "cached": false,
+        "licence": "OGL-UK-3.0",
+        "source_dataset": "Environment Agency real-time flood warnings and alerts",
+        "source_id": "EA_FLOOD_WARNINGS",
+        "source_url": "https://environment.data.gov.uk/flood-monitoring/doc/reference",
+        "stale": false
+      },
+      "severity": "UNAVAILABLE",
+      "summary": "This source does not cover Wales, so this check was not made.",
+      "title": "Live flood warnings",
+      "unavailable_reason": "OUT_OF_JURISDICTION"
+    },
+    {
+      "category": "FLOOD_RISK",
+      "caveats": [],
+      "id": "flood.zone",
+      "provenance": {
+        "cached": false,
+        "licence": "OGL-UK-3.0",
+        "source_dataset": "Flood Map for Planning and NaFRA2 (rivers and sea, surface water)",
+        "source_id": "EA_FLOOD_RISK",
+        "source_url": "https://environment.data.gov.uk/dataset/04532375-a198-476e-985e-0579a0a11b47",
+        "stale": false
+      },
+      "severity": "UNAVAILABLE",
+      "summary": "This source does not cover Wales, so this check was not made.",
+      "title": "Long-term flood risk",
+      "unavailable_reason": "OUT_OF_JURISDICTION"
+    },
+    {
+      "category": "RENOVATION_RESTRICTIONS",
+      "caveats": [],
+      "id": "planning.constraints",
+      "provenance": {
+        "cached": false,
+        "licence": "OGL-UK-3.0",
+        "source_dataset": "planning.data.gov.uk entities",
+        "source_id": "PLANNING_DATA",
+        "source_url": "https://www.planning.data.gov.uk/",
+        "stale": false
+      },
+      "severity": "UNAVAILABLE",
+      "summary": "This source does not cover Wales, so this check was not made.",
+      "title": "Planning constraints",
+      "unavailable_reason": "OUT_OF_JURISDICTION"
+    }
+  ],
+  "coordinates": {
+    "bng": {
+      "easting": 318052.0,
+      "northing": 176583.0
+    },
+    "wgs84": {
+      "latitude": 51.482242,
+      "longitude": -3.181516
+    }
+  },
+  "generated_at": "[timestamp]",
+  "jurisdiction": {
+    "banner_message": "Coverage in Wales is partial. Several national datasets used here cover England only, so their checks are marked out of jurisdiction. Check planning constraints with the local council and flood risk with Natural Resources Wales.",
+    "country": "WALES",
+    "unsupported_sources": [
+      "PLANNING_DATA",
+      "EA_FLOOD_WARNINGS",
+      "EA_FLOOD_RISK"
+    ]
+  },
+  "precision": "POSTCODE_CENTROID_ONLY",
+  "query": {
+    "postcode": "CF10 3RB"
+  },
+  "summary": {
+    "amber": 0,
+    "clear": 0,
+    "info": 1,
+    "red": 0,
+    "unavailable": 3
+  }
+}

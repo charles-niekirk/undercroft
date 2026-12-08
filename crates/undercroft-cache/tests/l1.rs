@@ -6,9 +6,9 @@ mod common;
 use std::{sync::Arc, time::Duration};
 
 use common::{Boom, Counter, DAY, Payload, assert_fetch_error};
-use time::macros::date;
+use time::macros::{date, datetime};
 use tokio::sync::{Barrier, Notify};
-use undercroft_cache::{Cache, CacheError, Fetched};
+use undercroft_cache::{Cache, CacheError, Clock, Fetched};
 use undercroft_core::{Freshness, SourceId};
 
 const SOURCE: SourceId = SourceId::PlanningData;
@@ -37,6 +37,37 @@ async fn second_call_is_served_from_cache() {
     assert_eq!(second.value, Payload { n: 1 });
     assert_eq!(second.retrieved_at, first.retrieved_at);
     assert_eq!(second.data_as_of, Some(date!(2026 - 11 - 01)));
+}
+
+#[tokio::test]
+async fn entries_are_timed_by_the_cache_clock() {
+    let clock = Clock::manual(datetime!(2026-12-08 12:00 UTC));
+    let cache = Cache::builder().clock(clock.clone()).build();
+    let fetches = Counter::default();
+    let ttl = Duration::from_mins(15);
+
+    let first = cache
+        .get_or_fetch(SOURCE, "k", ttl, fetches.ok(1))
+        .await
+        .unwrap();
+    clock.advance(Duration::from_secs(15 * 60 - 1));
+    let within = cache
+        .get_or_fetch(SOURCE, "k", ttl, fetches.ok(2))
+        .await
+        .unwrap();
+    clock.advance(Duration::from_secs(1));
+    let after = cache
+        .get_or_fetch(SOURCE, "k", ttl, fetches.ok(3))
+        .await
+        .unwrap();
+
+    assert_eq!(first.retrieved_at, datetime!(2026-12-08 12:00 UTC));
+    assert_eq!(within.freshness, Freshness::Cached);
+    assert_eq!(within.value, Payload { n: 1 });
+    assert_eq!(after.freshness, Freshness::Live);
+    assert_eq!(after.value, Payload { n: 3 });
+    assert_eq!(after.retrieved_at, datetime!(2026-12-08 12:15 UTC));
+    assert_eq!(fetches.get(), 2);
 }
 
 #[tokio::test]

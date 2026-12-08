@@ -1,0 +1,183 @@
+{
+  "key": "GET https://data.police.uk/api/crimes-street/all-crime?date=2026-06&lat=51.499125&lng=-0.128084",
+  "recorded_at": "2026-12-08T15:23:15.704347Z",
+  "request": {
+    "method": "GET",
+    "url": "https://data.police.uk/api/crimes-street/all-crime?date=2026-06&lat=51.499125&lng=-0.128084"
+  },
+  "response": {
+    "body": {
+      "json": [
+        {
+          "category": "anti-social-behaviour",
+          "month": "2026-06",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2026-06",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2026-06",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2026-06",
+          "outcome_status": null
+        },
+        {
+          "category": "anti-social-behaviour",
+          "month": "2026-06",
+          "outcome_status": null
+        },
+        {
+          "category": "burglary",
+          "month": "2026-06",
+          "outcome_status": {
+            "category": "Investigation complete; no suspect identified"
+          }
+        },
+        {
+          "category": "drugs",
+          "month": "2026-06",
+          "outcome_status": {
+            "category": "Local resolution"
+          }
+        },
+        {
+          "category": "other-theft",
+          "month": "2026-06",
+          "outcome_status": {
+            "category": "Under investigation"
+          }
+        },
+        {
+          "category": "other-theft",
+          "month": "2026-06",
+          "outcome_status": {
+            "category": "Investigation complete; no suspect identified"
+          }
+        },
+        {
+          "category": "other-theft",
+          "month": "2026-06",
+          "outcome_status": {
+            "category": "Investigation complete; no suspect identified"
+          }
+        },
+        {
+          "category": "other-theft",
+          "month": "2026-06",
+          "outcome_status": {
+            "category": "Investigation complete; no suspect identified"
+          }
+        },
+        {
+          "category": "public-order",
+          "month": "2026-06",
+          "outcome_status": {
+            "category": "Under investigation"
+          }
+        },
+        {
+          "category": "public-order",
+          "month": "2026-06",
+          "outcome_status": {
+            "category": "Unable to prosecute suspect"
+          }
+        },
+        {
+          "category": "robbery",
+          "month": "2026-06",
+          "outcome_status": {
+            "category": "Under investigation"
+          }
+        },
+        {
+          "category": "shoplifting",
+          "month": "2026-06",
+          "outcome_status": {
+            "category": "Investigation complete; no suspect identified"
+          }
+        },
+        {
+          "category": "shoplifting",
+          "month": "2026-06",
+          "outcome_status": {
+            "category": "Investigation complete; no suspect identified"
+          }
+        },
+        {
+          "category": "theft-from-the-person",
+          "month": "2026-06",
+          "outcome_status": {
+            "category": "Investigation complete; no suspect identified"
+          }
+        },
+        {
+          "category": "theft-from-the-person",
+          "month": "2026-06",
+          "outcome_status": {
+            "category": "Investigation complete; no suspect identified"
+          }
+        },
+        {
+          "category": "theft-from-the-person",
+          "month": "2026-06",
+          "outcome_status": {
+            "category": "Under investigation"
+          }
+        },
+        {
+          "category": "theft-from-the-person",
+          "month": "2026-06",
+          "outcome_status": {
+            "category": "Investigation complete; no suspect identified"
+          }
+        },
+        {
+          "category": "vehicle-crime",
+          "month": "2026-06",
+          "outcome_status": {
+            "category": "Investigation complete; no suspect identified"
+          }
+        },
+        {
+          "category": "violent-crime",
+          "month": "2026-06",
+          "outcome_status": {
+            "category": "Unable to prosecute suspect"
+          }
+        },
+        {
+          "category": "violent-crime",
+          "month": "2026-06",
+          "outcome_status": {
+            "category": "Unable to prosecute suspect"
+          }
+        },
+        {
+          "category": "violent-crime",
+          "month": "2026-06",
+          "outcome_status": {
+            "category": "Awaiting court outcome"
+          }
+        },
+        {
+          "category": "violent-crime",
+          "month": "2026-06",
+          "outcome_status": {
+            "category": "Under investigation"
+          }
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  }
+}

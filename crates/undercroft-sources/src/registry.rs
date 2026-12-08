@@ -1,7 +1,9 @@
 //! The source registry: every source module, added to the engine's builder.
 
+use std::net::IpAddr;
+
 use undercroft_engine::EngineBuilder;
-use undercroft_upstream::BuildError;
+use undercroft_upstream::{BuildError, FixtureMode, UpstreamConfig, Url};
 
 use crate::SourcesConfig;
 
@@ -11,6 +13,24 @@ pub enum SourcesError {
     /// An upstream client could not be built.
     #[error(transparent)]
     Client(#[from] BuildError),
+    /// An [`Overrides`](crate::Overrides) URL is not on this machine.
+    /// Overrides bypass fixtures, rate limits aside, and are for tests
+    /// against a local mock server only.
+    #[error("the override {0} is not a loopback address; overrides are for local mock servers")]
+    NotLoopback(Url),
+}
+
+/// Whether `url` points at this machine: `localhost`, or a loopback IP.
+fn is_loopback(url: &Url) -> bool {
+    match url.host_str() {
+        Some("localhost") => true,
+        Some(host) => host
+            .trim_start_matches('[')
+            .trim_end_matches(']')
+            .parse::<IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback()),
+        None => false,
+    }
 }
 
 /// Adds every source module to `builder`.
@@ -29,29 +49,52 @@ pub fn register(
     tracing::debug!(fixtures = ?config.upstream.fixtures, "registering sources");
 
     let urls = &config.overrides;
+    for url in [
+        &urls.planning_url,
+        &urls.flood_live_url,
+        &urls.flood_risk_url,
+        &urls.police_url,
+    ]
+    .into_iter()
+    .flatten()
+    {
+        if !is_loopback(url) {
+            return Err(SourcesError::NotLoopback(url.clone()));
+        }
+    }
+    // A source pointed at a mock server talks to it directly, whatever the
+    // fixture mode: fixtures are keyed by the real upstream's URL, so this is
+    // how a test replays some sources and mocks others.
+    let mocked = SourcesConfig {
+        upstream: UpstreamConfig {
+            fixtures: FixtureMode::Off,
+            ..config.upstream.clone()
+        },
+        ..config.clone()
+    };
 
     // 2.2 planning constraints
     let builder = builder.source(match &urls.planning_url {
-        Some(url) => crate::planning::PlanningData::with_base_url(&config.upstream, url.as_str())?,
+        Some(url) => crate::planning::PlanningData::with_base_url(&mocked.upstream, url.as_str())?,
         None => crate::planning::PlanningData::new(&config.upstream)?,
     });
 
     // 2.3 live flood warnings
     let builder = builder.source(match &urls.flood_live_url {
-        Some(url) => crate::flood_live::FloodLive::with_base_url(config, url)?,
+        Some(url) => crate::flood_live::FloodLive::with_base_url(&mocked, url)?,
         None => crate::flood_live::FloodLive::new(config)?,
     });
 
     // 2.4 flood risk
     let builder = builder.source(match &urls.flood_risk_url {
-        Some(url) => crate::flood_risk::FloodRisk::with_base_url(&config.upstream, url)?,
+        Some(url) => crate::flood_risk::FloodRisk::with_base_url(&mocked.upstream, url)?,
         None => crate::flood_risk::FloodRisk::new(&config.upstream)?,
     });
 
     // 2.5 crime
     let builder = builder.source(match &urls.police_url {
         Some(url) => crate::crime::PoliceUk::with_base_url_and_rate_limit(
-            &config.upstream,
+            &mocked.upstream,
             url,
             urls.police_rate_limit
                 .unwrap_or(crate::crime::DEFAULT_RATE_LIMIT),
@@ -81,5 +124,35 @@ mod tests {
         .expect("sources register");
 
         builder.build().expect("registered sources fit together");
+    }
+
+    #[test]
+    fn overrides_must_be_loopback() {
+        for local in [
+            "http://localhost:1234",
+            "http://127.0.0.1:1234",
+            "http://[::1]:1234",
+        ] {
+            assert!(is_loopback(&Url::parse(local).unwrap()), "{local}");
+        }
+        for remote in [
+            "https://data.police.uk",
+            "http://10.0.0.1",
+            "http://[2001:db8::1]",
+        ] {
+            assert!(!is_loopback(&Url::parse(remote).unwrap()), "{remote}");
+        }
+
+        let config = SourcesConfig {
+            overrides: crate::Overrides {
+                police_url: Some(Url::parse("https://data.police.uk").unwrap()),
+                ..crate::Overrides::default()
+            },
+            ..SourcesConfig::default()
+        };
+        let Err(err) = register(Engine::builder(Cache::builder().build()), &config) else {
+            panic!("a remote override is refused");
+        };
+        assert!(matches!(err, SourcesError::NotLoopback(_)), "{err}");
     }
 }

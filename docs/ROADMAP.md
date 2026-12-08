@@ -291,7 +291,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
     - `undercroft-upstream`'s `retries_never_run_past_the_deadline` failed once
       locally under full-workspace load (it passed on rerun). Check it for timing
       flakiness.
-- [ ] **2.7 Contract tests and live smoke** — `test/2.7-contract-suite`
+- [x] **2.7 Contract tests and live smoke** — `test/2.7-contract-suite`
   - Depends on: 2.6
   - Model: **Opus 5.5** (fixture recording design and the contract scenarios)
   - `cargo xtask fixtures record <scenario>` records live responses into

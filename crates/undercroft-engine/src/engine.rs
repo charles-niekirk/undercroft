@@ -7,14 +7,13 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
-use time::OffsetDateTime;
 use tokio::task::JoinSet;
-use undercroft_cache::Cache;
+use undercroft_cache::{Cache, Clock};
 use undercroft_core::{
     Attribution, CardId, CatchCard, CircuitState, Country, Freshness, PropertyReport, SourceId,
     SourceInfo, UnavailableReason,
 };
-use undercroft_upstream::{BreakerState, Instant};
+use undercroft_upstream::{BreakerState, ErrorChain, Instant};
 
 use crate::assemble::{SourcedCard, assemble};
 use crate::source::DynSource;
@@ -285,6 +284,12 @@ impl Engine {
         self.inner.deadline
     }
 
+    /// The cache's clock, which dates reports and times their TTL
+    /// ([`Run::cache_for`]).
+    pub fn clock(&self) -> &Clock {
+        self.inner.cache.clock()
+    }
+
     /// Which registered source covers which country.
     pub fn capabilities(&self) -> &CapabilityMap {
         &self.inner.capabilities
@@ -423,7 +428,7 @@ impl Engine {
             }));
         }
 
-        let now = OffsetDateTime::now_utc();
+        let now = self.inner.cache.clock().now();
         let geocode_stale = ctx
             .geocode
             .is_some_and(|geocode| geocode.freshness == Freshness::Stale);
@@ -497,7 +502,11 @@ impl Engine {
                     (task, Outcome::Cards(cards, incomplete))
                 }
                 Ok((task, Ok(Err(err)))) => {
-                    tracing::warn!(source = %sources[running[&task]].id, error = %err, "source failed");
+                    tracing::warn!(
+                        source = %sources[running[&task]].id,
+                        error = %ErrorChain(&err),
+                        "source failed",
+                    );
                     (task, Outcome::Unavailable(err.unavailable_reason()))
                 }
                 Ok((task, Err(_elapsed))) => {

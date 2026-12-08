@@ -14,7 +14,7 @@ use undercroft_core::{
     Attribution, CardId, CatchCard, Category, Country, Freshness, MatchType, Provenance, SourceId,
     SourceRef, UnavailableReason,
 };
-use undercroft_upstream::{BreakerState, Instant, UpstreamError};
+use undercroft_upstream::{BreakerState, ErrorChain, Instant, UpstreamError};
 
 use crate::ReportContext;
 
@@ -532,11 +532,26 @@ impl Fetcher {
         Fut: Future<Output = Result<Fetched<T>, SourceError>> + Send + 'static,
     {
         let flight_timeout = self.flight_timeout;
+        let (source, flight_key) = (self.source, key.to_owned());
         let cached = self
             .cache
             .get_or_fetch_until(self.source, key, ttl, self.deadline, move || {
                 // The flight's deadline, from when it starts: not this report's.
-                fetch(crate::engine::after(flight_timeout))
+                let fetching = fetch(crate::engine::after(flight_timeout));
+                async move {
+                    let fetched = fetching.await;
+                    // Logged here, with every cause, because a flight can
+                    // fail after the report that started it stopped waiting.
+                    if let Err(err) = &fetched {
+                        tracing::warn!(
+                            %source,
+                            key = %flight_key,
+                            error = %ErrorChain(err),
+                            "upstream fetch failed",
+                        );
+                    }
+                    fetched
+                }
             })
             .await?;
         let retrieval = Retrieval {

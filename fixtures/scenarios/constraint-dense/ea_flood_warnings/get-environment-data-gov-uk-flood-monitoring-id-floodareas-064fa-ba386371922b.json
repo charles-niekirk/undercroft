@@ -1,0 +1,48 @@
+{
+  "key": "GET https://environment.data.gov.uk/flood-monitoring/id/floodAreas/064FAG99SElondon/polygon",
+  "recorded_at": "2026-12-08T15:23:14.56134Z",
+  "request": {
+    "method": "GET",
+    "url": "https://environment.data.gov.uk/flood-monitoring/id/floodAreas/064FAG99SElondon/polygon"
+  },
+  "response": {
+    "body": {
+      "json": {
+        "features": [
+          {
+            "geometry": {
+              "coordinates": [
+                [
+                  [
+                    [0.20925, 51.45582],
+                    [0.20926, 51.45582],
+                    [0.20925, 51.45583],
+                    [0.20925, 51.45582]
+                  ]
+                ]
+              ],
+              "type": "MultiPolygon"
+            },
+            "properties": {
+              "AREA": "Kent S London and E Sussex",
+              "DESCRIP": "Areas at risk from Groundwater flooding including Caterham Bourne, Coulsdon Bourne, Beddington, Carshalton, Coulsdon, Kenley, Purley, South Croydon, Whyteleafe, Bromley, Bexley, Lewisham, Greenwich, Epsom and Ewell.",
+              "FWS_TACODE": "064FAG99SElondon",
+              "LA_NAME": "Bexley, Bromley, Croydon, Greater London, Greenwich, Kent, Lewisham, Surrey, Sutton",
+              "QDIAL": "217001",
+              "RIVER_SEA": "Groundwater",
+              "TA_NAME": "Groundwater flooding in South East London"
+            },
+            "type": "Feature"
+          }
+        ],
+        "type": "FeatureCollection"
+      }
+    },
+    "headers": {
+      "content-type": "application/json",
+      "etag": "W/\"6afd7d0d-4ca2a\"",
+      "last-modified": "Wed, 18 Nov 2026 10:25:17 GMT"
+    },
+    "status": 200
+  }
+}

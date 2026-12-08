@@ -2,21 +2,20 @@
 //! geocoder, the engine and every source, with each upstream on one wiremock
 //! server.
 
+mod common;
+
 use std::time::Duration;
 
 use axum::{
-    Router,
-    body::{Body, to_bytes},
-    http::{Request, Response, StatusCode, header},
+    body::Body,
+    http::{Response, StatusCode, header},
 };
+use common::{Setup, body, card, get, reports_from, stable};
 use serde_json::{Value, json};
 use time::OffsetDateTime;
-use tower::ServiceExt as _;
-use undercroft_api::{AppState, Config, PROBLEM_JSON, Reports, router};
-use undercroft_cache::Cache;
-use undercroft_core::SourceId;
-use undercroft_engine::Engine;
-use undercroft_sources::{Overrides, SourcesConfig, postcodes::Geocoder, register};
+use undercroft_api::{PROBLEM_JSON, Reports};
+use undercroft_cache::{Cache, Clock};
+use undercroft_sources::{Overrides, SourcesConfig};
 use undercroft_upstream::{RateLimit, Url};
 use wiremock::{
     Mock, MockServer, ResponseTemplate,
@@ -164,17 +163,6 @@ fn burglaries(month: &str, n: usize) -> Value {
     Value::Array(vec![burglary; n])
 }
 
-/// How a test's reports differ from production's.
-#[derive(Default)]
-struct Setup {
-    /// The cache, e.g. with a source's TTL capped.
-    cache: Option<Cache>,
-    /// The report deadline, in place of the engine's 6 s.
-    deadline: Option<Duration>,
-    /// How long postcodes are kept, in place of 30 days.
-    postcode_ttl: Option<Duration>,
-}
-
 /// Every registered source and postcodes.io, as `serve` builds them, with
 /// their upstreams on `server`.
 fn reports(server: &MockServer) -> Reports {
@@ -195,39 +183,10 @@ fn reports_with(server: &MockServer, setup: Setup) -> Reports {
         },
         ..SourcesConfig::default()
     };
-    let cache = setup.cache.unwrap_or_else(|| Cache::builder().build());
-    let mut builder = Engine::builder(cache.clone());
-    if let Some(deadline) = setup.deadline {
-        builder = builder.deadline(deadline);
-    }
-    let engine = register(builder, &config).unwrap().build().unwrap();
-    let mut geocoder = Geocoder::new(cache, &config).unwrap();
-    if let Some(ttl) = setup.postcode_ttl {
-        geocoder = geocoder.with_ttl(ttl);
-    }
-    Reports::new(engine, geocoder)
-}
-
-fn app(reports: &Reports) -> Router {
-    router(
-        AppState::new(None).with_reports(reports.clone()),
-        &Config::default(),
-    )
+    reports_from(&config, setup)
 }
 
 // --- the client side -------------------------------------------------------------
-
-async fn get(reports: &Reports, uri: &str) -> Response<Body> {
-    app(reports)
-        .oneshot(Request::get(uri).body(Body::empty()).unwrap())
-        .await
-        .unwrap()
-}
-
-async fn body(response: Response<Body>) -> Value {
-    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
-    serde_json::from_slice(&bytes).unwrap()
-}
 
 async fn problem(response: Response<Body>, status: StatusCode) -> String {
     assert_eq!(response.status(), status);
@@ -237,45 +196,6 @@ async fn problem(response: Response<Body>, status: StatusCode) -> String {
         .unwrap()
         .trim_start_matches("urn:undercroft:problem:")
         .to_owned()
-}
-
-fn card<'a>(report: &'a Value, id: &str) -> &'a Value {
-    report["cards"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|card| card["id"] == id)
-        .unwrap_or_else(|| panic!("no {id} card in {report:#}"))
-}
-
-/// The report with what changes from run to run replaced: when it was
-/// generated and retrieved (or the warnings fetched), and the current year in
-/// the attributions.
-fn stable(mut report: Value) -> Value {
-    fn walk(value: &mut Value) {
-        match value {
-            Value::Object(fields) => {
-                for (key, field) in fields.iter_mut() {
-                    match key.as_str() {
-                        "generated_at" | "retrieved_at" | "warnings_as_of" => {
-                            *field = json!("[timestamp]");
-                        }
-                        _ => walk(field),
-                    }
-                }
-            }
-            Value::Array(items) => items.iter_mut().for_each(walk),
-            _ => {}
-        }
-    }
-    walk(&mut report);
-    let year = OffsetDateTime::now_utc().year().to_string();
-    for attribution in report["attributions"].as_array_mut().unwrap() {
-        if let Some(Value::String(text)) = attribution.get_mut("text") {
-            *text = text.replace(&year, "[year]");
-        }
-    }
-    report
 }
 
 async fn requests_to(server: &MockServer, prefix: &str) -> usize {
@@ -396,20 +316,19 @@ async fn a_report_expires_with_its_shortest_source_ttl() {
     let server = MockServer::start().await;
     serve_postcode(&server).await;
     serve_sources(&server).await;
-    // Live flood warnings, the shortest-lived source, last 1 s here.
-    let cache = Cache::builder()
-        .max_ttl(SourceId::EaFloodWarnings, Duration::from_secs(1))
-        .build();
+    // Live flood warnings, the shortest-lived source, last 15 minutes.
+    let clock = Clock::manual(OffsetDateTime::now_utc());
     let reports = reports_with(
         &server,
         Setup {
-            cache: Some(cache),
+            cache: Some(Cache::builder().clock(clock.clone()).build()),
             ..Setup::default()
         },
     );
     let generated = |report: &Value| report["generated_at"].clone();
 
     let first = body(get(&reports, "/v1/report?postcode=BA1%201LN").await).await;
+    clock.advance(Duration::from_secs(15 * 60 - 1));
     let again = body(get(&reports, "/v1/report?postcode=BA1%201LN").await).await;
     assert_eq!(
         generated(&again),
@@ -418,7 +337,7 @@ async fn a_report_expires_with_its_shortest_source_ttl() {
     );
     assert_eq!(requests_to(&server, "/id/floods").await, 1);
 
-    tokio::time::sleep(Duration::from_millis(1_200)).await;
+    clock.advance(Duration::from_secs(1));
     let later = body(get(&reports, "/v1/report?postcode=BA1%201LN").await).await;
 
     assert_ne!(generated(&later), generated(&first), "assembled again");

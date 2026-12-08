@@ -34,7 +34,7 @@ The work is split into phases and small PRs, tracked in [docs/ROADMAP.md](docs/R
 | `crates/undercroft-ingest` | `undercroft-ingest` | Bulk dataset loaders into PostGIS (staging, then atomic swap), `datasets` table. |
 | `crates/undercroft-api` | `undercroft-api` | axum router, handlers, problem+json errors, OpenAPI, middleware. |
 | `apps/undercroft` | `undercroft` | The binary: `serve` and `ingest <dataset>` subcommands. |
-| `xtask` | `xtask` | Dev tasks: `fixtures record`, `openapi` snapshot. |
+| `xtask` | `xtask` | Dev tasks: `fixtures record`, `smoke` (nightly live check), `openapi` snapshot. |
 
 Dependency direction: `core` ← `geo`, `upstream`, `cache` ← `engine` ← `sources` ←
 `api` ← `apps/undercroft`. The engine defines the `Source` trait and runs whatever
@@ -75,6 +75,7 @@ cargo run -p undercroft -- serve           # API on :8080
 cargo run -p undercroft -- ingest <name>   # bulk dataset loaders (from PR 3.1)
 cargo test --workspace
 cargo xtask fixtures record <scenario>     # re-record HTTP fixtures (from PR 2.7)
+cargo xtask smoke                          # check live upstream responses still decode (nightly)
 ```
 
 ## Conventions

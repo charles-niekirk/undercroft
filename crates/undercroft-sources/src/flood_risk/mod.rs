@@ -26,7 +26,7 @@ use undercroft_core::{Attribution, CatchCard, Category, Country, SourceId, Sourc
 use undercroft_engine::{
     Fetcher, ReportContext, Retrieval, Source, SourceError, StandIn, coverage,
 };
-use undercroft_upstream::{BuildError, UpstreamConfig, Url};
+use undercroft_upstream::{BuildError, ErrorChain, UpstreamConfig, Url};
 
 pub use classify::{
     Findings, INDIVIDUAL_PROPERTY_CAVEAT, RIVERS_AND_SEA, SURFACE_WATER, ZONE,
@@ -181,7 +181,7 @@ impl Source for FloodRisk {
                 tracing::warn!(
                     source = %SourceId::EaFloodRisk,
                     collection,
-                    error = %err,
+                    error = %ErrorChain(err),
                     "flood risk collection failed",
                 );
             }

@@ -20,7 +20,7 @@ use time::{Date, OffsetDateTime};
 use undercroft_core::{Freshness, SourceId};
 
 use crate::{
-    l2,
+    Clock, l2,
     policy::{Age, Policy, Timing},
 };
 
@@ -171,11 +171,11 @@ pub(crate) struct Key {
 
 /// Keeps each L1 entry until its stale window closes; freshness is checked on
 /// read.
-struct UntilStale;
+struct UntilStale(Clock);
 
 impl moka::Expiry<Key, Arc<Entry>> for UntilStale {
     fn expire_after_create(&self, _: &Key, entry: &Arc<Entry>, _: Instant) -> Option<Duration> {
-        let left = entry.timing.stale_until - OffsetDateTime::now_utc();
+        let left = entry.timing.stale_until - self.0.now();
         Some(left.try_into().unwrap_or(Duration::ZERO))
     }
 
@@ -252,6 +252,7 @@ pub(crate) struct Inner {
     l2_timeout: Duration,
     max_flight: Duration,
     policy: Policy,
+    clock: Clock,
     inflight: Mutex<HashMap<Key, Box<dyn Slot>>>,
     next_flight: AtomicU64,
 }
@@ -291,7 +292,7 @@ impl Inner {
     /// miss.
     async fn l2_get(&self, key: &Key) -> Option<Arc<Entry>> {
         let pool = self.l2.as_ref()?;
-        let now = OffsetDateTime::now_utc();
+        let now = self.clock.now();
         let Ok(read) = tokio::time::timeout(self.l2_timeout, l2::get(pool, key, now)).await else {
             tracing::warn!(source = %key.source, key = %key.key, timeout = ?self.l2_timeout, "L2 cache read timed out");
             return None;
@@ -342,7 +343,7 @@ impl Inner {
     /// that stopped waiting on a flight.
     async fn l1_fallback<T: DeserializeOwned>(&self, key: &Key) -> Option<Hit<T>> {
         let entry = self.l1.get(key).await?;
-        match entry.timing.age(OffsetDateTime::now_utc()) {
+        match entry.timing.age(self.clock.now()) {
             Age::Fresh => entry.hit(Freshness::Cached),
             Age::Stale => entry.hit(Freshness::Stale),
             Age::Dead => None,
@@ -380,6 +381,7 @@ pub struct CacheBuilder {
     l2: Option<PgPool>,
     l2_timeout: Option<Duration>,
     max_flight: Option<Duration>,
+    clock: Clock,
 }
 
 impl CacheBuilder {
@@ -431,10 +433,18 @@ impl CacheBuilder {
         self
     }
 
+    /// The clock entries are timed by. Default [`Clock::system`]; a
+    /// [`Clock::manual`] lets tests cross a TTL without waiting.
+    #[must_use]
+    pub fn clock(mut self, clock: Clock) -> Self {
+        self.clock = clock;
+        self
+    }
+
     pub fn build(self) -> Cache {
         let l1 = moka::future::Cache::builder()
             .max_capacity(self.l1_capacity.unwrap_or(DEFAULT_L1_CAPACITY))
-            .expire_after(UntilStale)
+            .expire_after(UntilStale(self.clock.clone()))
             .build();
         Cache {
             inner: Arc::new(Inner {
@@ -443,6 +453,7 @@ impl CacheBuilder {
                 l2_timeout: self.l2_timeout.unwrap_or(DEFAULT_L2_TIMEOUT),
                 max_flight: self.max_flight.unwrap_or(DEFAULT_MAX_FLIGHT),
                 policy: self.policy,
+                clock: self.clock,
                 inflight: Mutex::default(),
                 next_flight: AtomicU64::new(0),
             }),
@@ -453,6 +464,11 @@ impl CacheBuilder {
 impl Cache {
     pub fn builder() -> CacheBuilder {
         CacheBuilder::default()
+    }
+
+    /// The clock entries are timed by.
+    pub fn clock(&self) -> &Clock {
+        &self.inner.clock
     }
 
     /// The TTL an entry for `source` actually gets when `requested` is asked
@@ -468,12 +484,7 @@ impl Cache {
         let Some(pool) = &self.inner.l2 else {
             return Ok(0);
         };
-        l2::purge(
-            pool,
-            OffsetDateTime::now_utc(),
-            self.inner.policy.ceilings(),
-        )
-        .await
+        l2::purge(pool, self.inner.clock.now(), self.inner.policy.ceilings()).await
     }
 
     /// How many fetches are in flight now.
@@ -603,7 +614,7 @@ impl Cache {
         };
 
         if let Some(entry) = self.inner.l1.get(&key).await
-            && entry.timing.age(OffsetDateTime::now_utc()) == Age::Fresh
+            && entry.timing.age(self.inner.clock.now()) == Age::Fresh
             && let Some(hit) = entry.hit::<T>(Freshness::Cached)
         {
             return Ok(hit.into_cached());
@@ -707,7 +718,7 @@ where
     // may have just filled it.
     let l1 = inner.l1.get(&key).await;
     if let Some(entry) = &l1
-        && entry.timing.age(OffsetDateTime::now_utc()) == Age::Fresh
+        && entry.timing.age(inner.clock.now()) == Age::Fresh
         && let Some(hit) = entry.hit(Freshness::Cached)
     {
         return Ok(hit);
@@ -715,7 +726,7 @@ where
 
     let l2 = inner.l2_get(&key).await;
     if let Some(entry) = &l2
-        && entry.timing.age(OffsetDateTime::now_utc()) == Age::Fresh
+        && entry.timing.age(inner.clock.now()) == Age::Fresh
         && let Some(hit) = entry.hit(Freshness::Cached)
     {
         inner.l1.insert(key, Arc::clone(entry)).await;
@@ -755,7 +766,7 @@ where
     match fetched {
         Ok(Fetched { value, data_as_of }) => {
             // Postgres keeps microseconds; truncate so L1 and L2 agree.
-            let now = OffsetDateTime::now_utc();
+            let now = inner.clock.now();
             let fetched_at = now
                 .replace_nanosecond(now.nanosecond() / 1_000 * 1_000)
                 .expect("truncating keeps the nanosecond in range");
@@ -772,7 +783,7 @@ where
             })
         }
         Err(failure) => {
-            let now = OffsetDateTime::now_utc();
+            let now = inner.clock.now();
             let mut candidates: Vec<_> = l1
                 .into_iter()
                 .chain(l2)

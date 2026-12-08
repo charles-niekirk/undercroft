@@ -1,0 +1,59 @@
+{
+  "key": "GET https://www.planning.data.gov.uk/entity.json?dataset=brownfield-land&field=dataset&field=documentation-url&field=end_date&field=entity&field=entry_date&field=geometry&field=listed-building-grade&field=name&field=point&field=reference&field=site-address&field=start_date&geometry=POLYGON%28%28-0.128082+51.501022%2C-0.128788+51.500978%2C-0.129467+51.50085%2C-0.130093+51.500641%2C-0.130641+51.50036%2C-0.131091+51.500018%2C-0.131426+51.499627%2C-0.131631+51.499204%2C-0.131701+51.498763%2C-0.131631+51.498322%2C-0.131425+51.497899%2C-0.131091+51.497508%2C-0.130641+51.497166%2C-0.130093+51.496885%2C-0.129467+51.496676%2C-0.128788+51.496548%2C-0.128082+51.496504%2C-0.127376+51.496548%2C-0.126697+51.496676%2C-0.126071+51.496885%2C-0.125523+51.497166%2C-0.125073+51.497508%2C-0.124739+51.497899%2C-0.124533+51.498322%2C-0.124463+51.498763%2C-0.124533+51.499204%2C-0.124738+51.499627%2C-0.125073+51.500018%2C-0.125523+51.50036%2C-0.126071+51.500641%2C-0.126697+51.50085%2C-0.127376+51.500978%2C-0.128082+51.501022%29%29&geometry_relation=intersects&limit=500",
+  "recorded_at": "2026-12-08T15:23:14.384051Z",
+  "request": {
+    "method": "GET",
+    "url": "https://www.planning.data.gov.uk/entity.json?dataset=brownfield-land&field=dataset&field=documentation-url&field=end_date&field=entity&field=entry_date&field=geometry&field=listed-building-grade&field=name&field=point&field=reference&field=site-address&field=start_date&geometry=POLYGON%28%28-0.128082+51.501022%2C-0.128788+51.500978%2C-0.129467+51.50085%2C-0.130093+51.500641%2C-0.130641+51.50036%2C-0.131091+51.500018%2C-0.131426+51.499627%2C-0.131631+51.499204%2C-0.131701+51.498763%2C-0.131631+51.498322%2C-0.131425+51.497899%2C-0.131091+51.497508%2C-0.130641+51.497166%2C-0.130093+51.496885%2C-0.129467+51.496676%2C-0.128788+51.496548%2C-0.128082+51.496504%2C-0.127376+51.496548%2C-0.126697+51.496676%2C-0.126071+51.496885%2C-0.125523+51.497166%2C-0.125073+51.497508%2C-0.124739+51.497899%2C-0.124533+51.498322%2C-0.124463+51.498763%2C-0.124533+51.499204%2C-0.124738+51.499627%2C-0.125073+51.500018%2C-0.125523+51.50036%2C-0.126071+51.500641%2C-0.126697+51.50085%2C-0.127376+51.500978%2C-0.128082+51.501022%29%29&geometry_relation=intersects&limit=500"
+  },
+  "response": {
+    "body": {
+      "json": {
+        "count": 3,
+        "count_is_capped": false,
+        "entities": [
+          {
+            "dataset": "brownfield-land",
+            "end-date": "",
+            "entity": 1713758,
+            "entry-date": "2017-11-30",
+            "geometry": "",
+            "name": "13/10511/FULL",
+            "point": "POINT (-0.128533 51.500974)",
+            "reference": "13/10511/FULL",
+            "site-address": "8-10 Great George Street, London, SW1P 3AE",
+            "start-date": "2017-11-30"
+          },
+          {
+            "dataset": "brownfield-land",
+            "end-date": "",
+            "entity": 1728129,
+            "entry-date": "2020-07-23",
+            "geometry": "",
+            "name": "15/07819/FULL",
+            "point": "POINT (-0.127865 51.496692)",
+            "reference": "15/07819/FULL",
+            "site-address": "Gaywood House 29 Great Peter Street London SW1P 3LW",
+            "start-date": "2020-07-23"
+          },
+          {
+            "dataset": "brownfield-land",
+            "end-date": "",
+            "entity": 1743460,
+            "entry-date": "2017-11-30",
+            "geometry": "",
+            "name": "13/10511/FU",
+            "point": "POINT (-0.128533 51.500974)",
+            "reference": "13/10511/FU",
+            "site-address": "8-10 Great George Street, London, SW1P 3AE",
+            "start-date": "2017-11-30"
+          }
+        ],
+        "links": {}
+      }
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  }
+}

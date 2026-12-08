@@ -14,6 +14,9 @@ live APIs. Each source has a directory named after its lowercased `SourceId`, e.
 
 Record by hand, never in CI, then trim each file to what the test needs.
 
+The contract scenarios in [`scenarios/`](scenarios/README.md) are recorded,
+trimmed and checked by `cargo xtask fixtures record <scenario>`.
+
 ## Keys and file names
 
 A request's key is its method, its normalised URL and, if it has a body, the

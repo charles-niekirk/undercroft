@@ -1,0 +1,71 @@
+name: Live smoke
+
+# Nightly: three postcodes through the real pipeline against the live
+# upstreams, checking only that every response still decodes (see
+# xtask/src/smoke.rs). A slow or failing upstream passes; drift fails the
+# smoke step, and opens or updates one issue labelled `live-smoke`. Any other
+# failed step (checkout, toolchain, build) fails the run like CI, with no
+# issue. Never runs on PRs.
+
+on:
+  schedule:
+    # 04:17 UTC: off the hour, when the upstreams are quiet.
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  smoke:
+    name: live smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build
+        run: cargo build --locked --package xtask
+
+      - name: Check the live upstreams
+        id: smoke
+        run: |
+          status=0
+          cargo xtask smoke > smoke.md || status=$?
+          cat smoke.md
+          cat smoke.md >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+      - name: Open or update the live-smoke issue
+        # Only for the smoke step itself, not for a broken checkout or build.
+        if: failure() && steps.smoke.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            echo "The nightly live smoke check failed: [run $GITHUB_RUN_ID]($RUN_URL)."
+            echo
+            if [ -s smoke.md ]; then cat smoke.md; else echo "The smoke check stopped before printing a summary; see the run log."; fi
+          } > body.md
+          gh label create live-smoke --color B60205 \
+            --description "The nightly live smoke check found upstream drift" --force
+          number=$(gh issue list --label live-smoke --state open --limit 1 --json number --jq '.[0].number // empty')
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body-file body.md
+          else
+            gh issue create --title "Live smoke: upstream drift" --label live-smoke --body-file body.md
+          fi

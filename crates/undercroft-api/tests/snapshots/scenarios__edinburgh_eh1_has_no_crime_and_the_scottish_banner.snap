@@ -1,0 +1,114 @@
+---
+source: crates/undercroft-api/tests/scenarios.rs
+expression: stable(report)
+---
+{
+  "attributions": [
+    {
+      "text": "Contains OS data © Crown copyright and database right [year]. Contains Royal Mail data © Royal Mail copyright and database right [year]. Source: Office for National Statistics licensed under the Open Government Licence v3.0.",
+      "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
+    }
+  ],
+  "cards": [
+    {
+      "category": "NEIGHBOURHOOD",
+      "caveats": [],
+      "id": "crime.street",
+      "provenance": {
+        "cached": false,
+        "licence": "OGL-UK-3.0",
+        "source_dataset": "Street-level crime (data.police.uk)",
+        "source_id": "POLICE_UK",
+        "source_url": "https://data.police.uk/docs/method/crime-street/",
+        "stale": false
+      },
+      "severity": "UNAVAILABLE",
+      "summary": "This source does not cover Scotland, so this check was not made.",
+      "title": "Crime nearby",
+      "unavailable_reason": "OUT_OF_JURISDICTION"
+    },
+    {
+      "category": "FLOOD_RISK",
+      "caveats": [],
+      "id": "flood.live",
+      "provenance": {
+        "cached": false,
+        "licence": "OGL-UK-3.0",
+        "source_dataset": "Environment Agency real-time flood warnings and alerts",
+        "source_id": "EA_FLOOD_WARNINGS",
+        "source_url": "https://environment.data.gov.uk/flood-monitoring/doc/reference",
+        "stale": false
+      },
+      "severity": "UNAVAILABLE",
+      "summary": "This source does not cover Scotland, so this check was not made.",
+      "title": "Live flood warnings",
+      "unavailable_reason": "OUT_OF_JURISDICTION"
+    },
+    {
+      "category": "FLOOD_RISK",
+      "caveats": [],
+      "id": "flood.zone",
+      "provenance": {
+        "cached": false,
+        "licence": "OGL-UK-3.0",
+        "source_dataset": "Flood Map for Planning and NaFRA2 (rivers and sea, surface water)",
+        "source_id": "EA_FLOOD_RISK",
+        "source_url": "https://environment.data.gov.uk/dataset/04532375-a198-476e-985e-0579a0a11b47",
+        "stale": false
+      },
+      "severity": "UNAVAILABLE",
+      "summary": "This source does not cover Scotland, so this check was not made.",
+      "title": "Long-term flood risk",
+      "unavailable_reason": "OUT_OF_JURISDICTION"
+    },
+    {
+      "category": "RENOVATION_RESTRICTIONS",
+      "caveats": [],
+      "id": "planning.constraints",
+      "provenance": {
+        "cached": false,
+        "licence": "OGL-UK-3.0",
+        "source_dataset": "planning.data.gov.uk entities",
+        "source_id": "PLANNING_DATA",
+        "source_url": "https://www.planning.data.gov.uk/",
+        "stale": false
+      },
+      "severity": "UNAVAILABLE",
+      "summary": "This source does not cover Scotland, so this check was not made.",
+      "title": "Planning constraints",
+      "unavailable_reason": "OUT_OF_JURISDICTION"
+    }
+  ],
+  "coordinates": {
+    "bng": {
+      "easting": 325728.0,
+      "northing": 673590.0
+    },
+    "wgs84": {
+      "latitude": 55.949575,
+      "longitude": -3.190897
+    }
+  },
+  "generated_at": "[timestamp]",
+  "jurisdiction": {
+    "banner_message": "Coverage in Scotland is limited. Many national datasets used here cover England, or England and Wales, only, so their checks are marked out of jurisdiction. Check planning constraints with the local council, flood risk with SEPA, and the energy certificate on the Scottish EPC register.",
+    "country": "SCOTLAND",
+    "unsupported_sources": [
+      "PLANNING_DATA",
+      "EA_FLOOD_WARNINGS",
+      "EA_FLOOD_RISK",
+      "POLICE_UK"
+    ]
+  },
+  "precision": "POSTCODE_CENTROID_ONLY",
+  "query": {
+    "postcode": "EH1 1RE"
+  },
+  "summary": {
+    "amber": 0,
+    "clear": 0,
+    "info": 0,
+    "red": 0,
+    "unavailable": 4
+  }
+}

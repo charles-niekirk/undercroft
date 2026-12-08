@@ -1,0 +1,25 @@
+{
+  "key": "GET https://data.police.uk/api/crimes-street/all-crime?date=2026-02&lat=51.991875&lng=-2.159388",
+  "recorded_at": "2026-12-08T15:23:29.492574Z",
+  "request": {
+    "method": "GET",
+    "url": "https://data.police.uk/api/crimes-street/all-crime?date=2026-02&lat=51.991875&lng=-2.159388"
+  },
+  "response": {
+    "body": {
+      "json": [
+        {
+          "category": "other-theft",
+          "month": "2026-02",
+          "outcome_status": {
+            "category": "Investigation complete; no suspect identified"
+          }
+        }
+      ]
+    },
+    "headers": {
+      "content-type": "application/json"
+    },
+    "status": 200
+  }
+}

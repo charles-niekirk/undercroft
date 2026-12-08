@@ -46,7 +46,7 @@ use undercroft_engine::{
 };
 use undercroft_geo::grid::{GridKey, grid_key};
 use undercroft_geo::{convert, simplify};
-use undercroft_upstream::{UpstreamError, Url};
+use undercroft_upstream::{ErrorChain, UpstreamError, Url};
 
 use crate::{SourcesConfig, SourcesError};
 use check::{Candidate, Checked, MAX_BOUNDARIES, Payload, Status};
@@ -205,7 +205,7 @@ impl FloodLive {
                 (Checked::new(candidate, status), stale, error)
             }
             Err(error) => {
-                tracing::warn!(area = %candidate.notation, %error, "flood area boundary not checked");
+                tracing::warn!(area = %candidate.notation, error = %ErrorChain(&error), "flood area boundary not checked");
                 (
                     Checked::new(candidate, Status::Unchecked),
                     false,
@@ -336,7 +336,7 @@ impl Source for FloodLive {
             match display.await {
                 Ok(Ok(display)) => payload.display = display,
                 Ok(Err(error)) => {
-                    tracing::warn!(area = %notation, %error, "flood area boundary left off the card");
+                    tracing::warn!(area = %notation, error = %ErrorChain(&error), "flood area boundary left off the card");
                 }
                 Err(_) => {
                     tracing::warn!(area = %notation, "flood area boundary left off the card: out of time");

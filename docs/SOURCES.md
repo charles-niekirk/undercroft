@@ -226,6 +226,14 @@ The default licence is the
   - **The EA asks for common request patterns** (`/id/floods` with no filter) for
     the best cache hits. Undercroft uses `lat`, `long` and `dist` instead, which
     the reference documents as supported, and shares entries through the 250 m grid.
+- **Verified 2026-12-08 (recording the 2.7 contract scenarios):**
+  - **A filtered list can be very slow on a miss in the EA's own cache.**
+    `/id/floods?lat=&long=&dist=5` took 4.6 s for Westminster and 27 s for Bath on
+    first asking, then about 0.1 s for the same URL. The client's 3 s request
+    timeout turns such a miss into `UNAVAILABLE` / `TIMEOUT`: our client gives up,
+    but the EA's own cache still warms, so the same URL usually answers quickly a
+    little later. Seen twice in one afternoon, once by the live smoke check, which
+    is why the smoke check runs twice, 30 s apart, and judges the second pass.
 - **Caveats:**
   - A beta or trial service with no SLA, and not for safety-critical use. It does
     not replace the EA's own warnings.
@@ -359,6 +367,19 @@ Data Services Platform, under
   tokens than one report's deadline allows, so a report shows the months it counted
   (named, and never as a 12-month figure) instead of failing. After a 429, every report
   stays away until its `Retry-After` (30 s).
+- **3 a second is not always clean when sustained (verified 2026-12-08).** Recording
+  the 2.7 scenarios one postcode after another sent 60 requests in 21 s (about 2.9 a
+  second, no burst, nothing else running) and drew one **429** at about the 45th. So
+  the limit is likely a window quota as well as a rate, though its size is unknown.
+  One report's 13 requests stay well inside it; `cargo xtask fixtures record` pauses
+  20 s between postcodes and refuses to save any 429.
+- **Some forces leave months empty or nearly so (verified 2026-12-08).** Around
+  Tewkesbury (GL20 5SL, Gloucestershire Constabulary), Oct 2025 to Jan 2026 each had
+  dozens of crimes, then Mar, Jun, Aug and Sep 2026 returned `[]` and Feb, Apr, May
+  and Jul 2026 one or two crimes each: an upstream publishing gap, not a quiet town.
+  The card's empty-month caveat names the four empty months; the near-empty ones are
+  not flagged, so the 12-month total reads lower than the area's crime. A force or
+  LSOA baseline (4.3) is the better check.
 - **Month data is cached per 250 m grid cell**, with the API asked at the cell's centre.
   The 1-mile circle is therefore centred up to about 180 m from the property.
 - **Attribution:** none is stated beyond the OGL; Undercroft shows "Contains public sector
