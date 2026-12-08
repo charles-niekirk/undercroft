@@ -127,6 +127,9 @@ enum Behaviour {
     /// hangs until the deadline it was given, then times out, as
     /// `UpstreamClient` does.
     AnswerThenHang(Vec<Answer>),
+    /// Answers through the cache after the upstream takes this long, or times
+    /// out at the deadline it was given if that comes first.
+    SlowUpstream(Duration, Vec<Answer>),
     /// Answers without the cache, like a read of a bulk dataset, recording
     /// this retrieval if there is one.
     Bulk(Vec<Answer>, Option<Retrieval>),
@@ -260,6 +263,18 @@ impl Source for Fake {
                         tokio::time::sleep_until(deadline).await;
                         Err(UpstreamError::Timeout.into())
                     }
+                })
+                .await
+            }
+            Behaviour::SlowUpstream(takes, answers) => {
+                let (takes, answers) = (*takes, answers.clone());
+                fx.cached("key", move |deadline| async move {
+                    if Instant::now() + takes > deadline {
+                        tokio::time::sleep_until(deadline).await;
+                        return Err(UpstreamError::Timeout.into());
+                    }
+                    tokio::time::sleep(takes).await;
+                    Ok(Fetched::new(answers))
                 })
                 .await
             }
@@ -691,6 +706,69 @@ async fn report_until_honours_a_deadline_already_part_spent() {
         reason(&report, SourceId::PoliceUk),
         Some(UnavailableReason::Timeout)
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_slow_upstream_warms_the_cache_for_the_next_report() {
+    // The upstream takes 3 s and the source may take 5 s, but this report has
+    // only 2 s left.
+    let police = Fake::new(
+        SourceId::PoliceUk,
+        Behaviour::SlowUpstream(
+            Duration::from_secs(3),
+            vec![answer("police-uk.main", Rating::Amber)],
+        ),
+    );
+    let engine = engine([police.clone()]);
+
+    let start = Instant::now();
+    let first = engine
+        .report_until(context(Country::England), start + Duration::from_secs(2))
+        .await;
+    assert_eq!(
+        reason(&first, SourceId::PoliceUk),
+        Some(UnavailableReason::Timeout)
+    );
+
+    // The fetch finished after the first report gave up, and was cached.
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    let (second, took) = timed_report(&engine, context(Country::England)).await;
+    assert_eq!(took, Duration::ZERO);
+    let card = card(&second, "police-uk.main");
+    assert_eq!(card.severity(), Severity::Amber);
+    assert_eq!(card.provenance().unwrap().freshness, Freshness::Cached);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_report_with_time_left_is_not_failed_by_a_flight_from_one_without() {
+    let police = Fake::new(
+        SourceId::PoliceUk,
+        Behaviour::SlowUpstream(
+            Duration::from_secs(3),
+            vec![answer("police-uk.main", Rating::Amber)],
+        ),
+    );
+    let engine = engine([police]);
+
+    // A report with 1 s left starts the flight; one with the full 6 s joins
+    // it. The flight has the source's own 5 s, so the second report gets the
+    // answer rather than the first report's timeout.
+    let start = Instant::now();
+    let (hurried, patient) = tokio::join!(
+        engine.report_until(context(Country::England), start + Duration::from_secs(1)),
+        async {
+            tokio::task::yield_now().await;
+            engine.report(context(Country::England)).await
+        },
+    );
+    assert_eq!(
+        reason(&hurried, SourceId::PoliceUk),
+        Some(UnavailableReason::Timeout)
+    );
+    let card = card(&patient, "police-uk.main");
+    assert_eq!(card.severity(), Severity::Amber);
+    assert_eq!(card.provenance().unwrap().freshness, Freshness::Live);
+    assert_eq!(start.elapsed(), Duration::from_secs(3));
 }
 
 #[tokio::test(start_paused = true)]

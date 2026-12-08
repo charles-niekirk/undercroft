@@ -350,6 +350,7 @@ impl Engine {
                 registered.id,
                 self.inner.cache.clone(),
                 registered.ttl,
+                registered.timeout,
                 fetch_by,
             );
             let source = Arc::clone(&registered.source);
@@ -423,7 +424,7 @@ impl Registered {
 }
 
 /// `now + wait`, saturating at a year from now.
-fn after(wait: Duration) -> Instant {
+pub(crate) fn after(wait: Duration) -> Instant {
     const FAR: Duration = Duration::from_hours(365 * 24);
     let now = Instant::now();
     now.checked_add(wait.min(FAR)).unwrap_or(now)

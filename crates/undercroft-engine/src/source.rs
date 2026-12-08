@@ -411,6 +411,7 @@ pub struct Fetcher {
     source: SourceId,
     cache: Cache,
     ttl: Duration,
+    timeout: Duration,
     deadline: Instant,
     retrieval: Mutex<Option<Retrieval>>,
 }
@@ -426,25 +427,42 @@ impl fmt::Debug for Fetcher {
 }
 
 impl Fetcher {
-    pub(crate) fn new(source: SourceId, cache: Cache, ttl: Duration, deadline: Instant) -> Self {
+    pub(crate) fn new(
+        source: SourceId,
+        cache: Cache,
+        ttl: Duration,
+        timeout: Duration,
+        deadline: Instant,
+    ) -> Self {
         Self {
             source,
             cache,
             ttl,
+            timeout,
             deadline,
             retrieval: Mutex::new(None),
         }
     }
 
-    /// When the source's upstream calls must stop: its own timeout or the
-    /// report's deadline less the grace period, whichever is sooner. Pass it
-    /// to every upstream request.
+    /// When the source must stop waiting on upstream work: its own timeout or
+    /// the report's deadline less the grace period, whichever is sooner. Pass
+    /// it to any upstream request made outside [`cached`](Self::cached), and
+    /// bound any other wait by it.
     pub fn deadline(&self) -> Instant {
         self.deadline
     }
 
     /// The payload cached under `key`, or fetched with `fetch` and cached for
-    /// the source's [`ttl`](Source::ttl). `fetch` is given the deadline.
+    /// the source's [`ttl`](Source::ttl).
+    ///
+    /// The fetch runs as a cache flight, shared with any other report asking
+    /// for `key` at the same time, and detached from this report: `fetch` is
+    /// given the flight's own deadline (the source's
+    /// [`timeout`](Source::timeout) from when the flight starts), not the
+    /// report's. This call waits for it only until [`deadline`](Self::deadline);
+    /// then it serves the entry the cache still holds, stale if need be, or
+    /// fails with `TIMEOUT`. The flight carries on and caches its result, so a
+    /// slow upstream still warms the cache for the next report.
     ///
     /// Put everything that changes the request into `key` (the point, the
     /// postcode, the UPRN); the source is already part of it. A key must always
@@ -471,10 +489,13 @@ impl Fetcher {
         F: FnOnce(Instant) -> Fut + Send + 'static,
         Fut: Future<Output = Result<Fetched<T>, SourceError>> + Send + 'static,
     {
-        let deadline = self.deadline;
+        let timeout = self.timeout;
         let cached = self
             .cache
-            .get_or_fetch(self.source, key, ttl, move || fetch(deadline))
+            .get_or_fetch_until(self.source, key, ttl, self.deadline, move || {
+                // The flight's deadline, from when it starts: not this report's.
+                fetch(crate::engine::after(timeout))
+            })
             .await?;
         self.record(Retrieval {
             retrieved_at: cached.retrieved_at,

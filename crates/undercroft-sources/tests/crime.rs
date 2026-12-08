@@ -571,29 +571,33 @@ fn hurried(server: &MockServer) -> Engine {
         .unwrap()
 }
 
+/// How long the slow month below takes: past the hurried report's 2 s
+/// deadline, inside the source's own 6 s timeout, which bounds the flight.
+const SLOW_MONTH: Duration = Duration::from_secs(3);
+
+/// Waits until the slow month's flight, which the first report left running,
+/// has landed in the cache.
+async fn let_the_slow_month_land() {
+    tokio::time::sleep(SLOW_MONTH).await;
+}
+
+/// A cold cell warms up across reports: the month still in flight at the
+/// first report's deadline is named as missing there, finishes on its own,
+/// and is counted by the next report without being asked for again.
 #[tokio::test]
-async fn a_month_still_in_flight_at_the_deadline_is_named_and_the_rest_are_kept() {
+async fn a_month_still_in_flight_at_the_deadline_is_named_then_warms_the_next_report() {
     let server = MockServer::start().await;
     serve_dates(&server, 12).await;
-    // The oldest month hangs the first time it is asked, then answers.
-    Mock::given(method("GET"))
-        .and(path(CRIME_PATH))
-        .and(query_param("date", "2025-10"))
-        .respond_with(json_body(&burglaries("2025-10", 5)).set_delay(Duration::from_secs(30)))
-        .up_to_n_times(1)
-        .with_priority(1)
-        .mount(&server)
-        .await;
-    Mock::given(method("GET"))
-        .and(path(CRIME_PATH))
-        .and(query_param("date", "2025-10"))
-        .respond_with(json_body(&burglaries("2025-10", 5)))
-        .mount(&server)
-        .await;
-    // Every other month is asked once across both reports: what the first
-    // counted before its deadline is cached.
-    for month in WINDOW.into_iter().filter(|m| *m != "2025-10") {
-        serve_month(&server, month, json_body(&burglaries(month, 5)), 1).await;
+    // The oldest month is slow; every month, it included, is asked once
+    // across both reports.
+    for month in WINDOW {
+        let response = json_body(&burglaries(month, 5));
+        let response = if month == "2025-10" {
+            response.set_delay(SLOW_MONTH)
+        } else {
+            response
+        };
+        serve_month(&server, month, response, 1).await;
     }
     let engine = hurried(&server);
 
@@ -601,7 +605,7 @@ async fn a_month_still_in_flight_at_the_deadline_is_named_and_the_rest_are_kept(
     let first = engine.report(bath()).await;
 
     assert!(
-        started.elapsed() < Duration::from_secs(4),
+        started.elapsed() < Duration::from_secs(3),
         "{:?}",
         started.elapsed()
     );
@@ -628,34 +632,26 @@ async fn a_month_still_in_flight_at_the_deadline_is_named_and_the_rest_are_kept(
         card.caveats()
     );
 
-    // The repeat asks for just the month that was missing.
+    let_the_slow_month_land().await;
     let second = engine.report(bath()).await;
     let card = crime_card(&second);
     assert_eq!(card.details().unwrap()["total"], 60);
     assert_eq!(card.details().unwrap()["period"]["months_covered"], 12);
-    assert_eq!(asked_for(&server, "2025-10").await, 2);
+    assert_eq!(asked_for(&server, "2025-10").await, 1);
 }
 
 #[tokio::test]
-async fn a_latest_month_that_misses_the_deadline_fails_the_source() {
+async fn a_latest_month_that_misses_the_deadline_fails_the_source_then_warms_the_next() {
     let server = MockServer::start().await;
     serve_dates(&server, 12).await;
-    Mock::given(method("GET"))
-        .and(path(CRIME_PATH))
-        .and(query_param("date", LATEST))
-        .respond_with(json_body(&burglaries(LATEST, 5)).set_delay(Duration::from_secs(30)))
-        .up_to_n_times(1)
-        .with_priority(1)
-        .mount(&server)
-        .await;
-    Mock::given(method("GET"))
-        .and(path(CRIME_PATH))
-        .and(query_param("date", LATEST))
-        .respond_with(json_body(&burglaries(LATEST, 5)))
-        .mount(&server)
-        .await;
-    for month in WINDOW.into_iter().filter(|m| *m != LATEST) {
-        serve_month(&server, month, json_body(&burglaries(month, 5)), 1).await;
+    for month in WINDOW {
+        let response = json_body(&burglaries(month, 5));
+        let response = if month == LATEST {
+            response.set_delay(SLOW_MONTH)
+        } else {
+            response
+        };
+        serve_month(&server, month, response, 1).await;
     }
     let engine = hurried(&server);
 
@@ -663,10 +659,12 @@ async fn a_latest_month_that_misses_the_deadline_fails_the_source() {
     let first = engine.report(bath()).await;
     assert_eq!(unavailable(&first), Some(UnavailableReason::Timeout));
 
-    // The eleven the first report did count were kept.
+    // Every month the first report started was kept, the slow one included.
+    let_the_slow_month_land().await;
     let second = engine.report(bath()).await;
     let card = crime_card(&second);
     assert_eq!(card.details().unwrap()["total"], 60);
+    assert_eq!(asked_for(&server, LATEST).await, 1);
 }
 
 #[tokio::test]
