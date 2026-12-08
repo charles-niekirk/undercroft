@@ -463,13 +463,24 @@ impl Epc {
 #[derive(Debug, Clone)]
 pub struct EpcCertificates {
     epc: Epc,
+    /// The date a certificate's age is judged against; today when `None`.
+    today: Option<time::Date>,
 }
 
 impl EpcCertificates {
     /// The source on `epc`, which should be the deployment's one
     /// [`Epc::new`].
     pub fn new(epc: Epc) -> Self {
-        Self { epc }
+        Self { epc, today: None }
+    }
+
+    /// Judges whether a certificate has expired against `today` instead of
+    /// the date of the report. For tests, so that they do not start failing
+    /// when their fixtures' certificates age.
+    #[must_use]
+    pub fn with_today(mut self, today: time::Date) -> Self {
+        self.today = Some(today);
+        self
     }
 }
 
@@ -532,12 +543,17 @@ impl Source for EpcCertificates {
             return Err(SourceError::NoPropertyMatch);
         }
         // The full record of the latest, for its fabric and the pre-2030
-        // catches. A failure here fails the source: the search is cached, so
-        // the retry is cheap.
+        // catches. If it cannot be had, the search still stands: the band
+        // card is built from it, and the cards that need the full record say
+        // why they could not be checked (3.3's band card must survive).
         let latest = &results.certificates[0];
-        let detail = match self.epc.certificate(fx, &latest.certificate_number).await? {
-            Some(certificate) => Detail::Read(Box::new(certificate)),
-            None => Detail::NotFound,
+        let detail = match self.epc.certificate(fx, &latest.certificate_number).await {
+            Ok(Some(certificate)) => Detail::Read(Box::new(certificate)),
+            Ok(None) => Detail::NotFound,
+            Err(err) => {
+                tracing::warn!(error = %err, "the EPC full certificate could not be fetched");
+                Detail::Failed(err.unavailable_reason())
+            }
         };
         Ok(Property { results, detail })
     }
@@ -553,7 +569,8 @@ impl Source for EpcCertificates {
             &property.detail,
             ctx.uprn,
             retrieval,
-            time::OffsetDateTime::now_utc().date(),
+            self.today
+                .unwrap_or_else(|| time::OffsetDateTime::now_utc().date()),
         )
     }
 }

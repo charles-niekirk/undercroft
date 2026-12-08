@@ -6,6 +6,7 @@
 //! wiremock; never the live register.
 
 use serde_json::{Value, json};
+use time::macros::date;
 use undercroft_cache::Cache;
 use undercroft_core::{
     Coordinates, Country, Precision, PropertyReport, ReportQuery, UnavailableReason, Uprn, Wgs84,
@@ -18,6 +19,10 @@ use wiremock::matchers::{method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 const TOKEN: &str = "test-token-0123456789";
+
+/// The day the tests judge a certificate's age on, so that they do not start
+/// failing as their fixtures age.
+const TODAY: time::Date = date!(2026 - 12 - 08);
 
 fn config(token: Option<&str>, fixtures: FixtureMode) -> SourcesConfig {
     SourcesConfig {
@@ -59,7 +64,7 @@ fn ctx(country: Country, uprn: Option<u64>) -> ReportContext {
 
 async fn run(epc: Epc, ctx: ReportContext) -> PropertyReport {
     Engine::builder(Cache::builder().build())
-        .source(EpcCertificates::new(epc))
+        .source(EpcCertificates::new(epc).with_today(TODAY))
         .build()
         .unwrap()
         .report(ctx)
@@ -423,7 +428,7 @@ async fn the_latest_certificates_full_record_is_read_once_and_cached() {
     let epc = mocked(&server);
     let cache = Cache::builder().build();
     let engine = Engine::builder(cache)
-        .source(EpcCertificates::new(epc))
+        .source(EpcCertificates::new(epc).with_today(TODAY))
         .build()
         .unwrap();
     for _ in 0..2 {
@@ -436,36 +441,63 @@ async fn the_latest_certificates_full_record_is_read_once_and_cached() {
 }
 
 #[tokio::test]
-async fn a_failing_full_record_makes_the_source_unavailable_not_a_card_without_it() {
-    for (response, reason) in [
-        (ResponseTemplate::new(500), UnavailableReason::UpstreamError),
-        (
-            ResponseTemplate::new(200).set_body_json(json!({ "data": { "nonsense": true } })),
-            UnavailableReason::UpstreamError,
-        ),
+async fn a_failing_full_record_keeps_the_band_card_and_says_the_rest_could_not_be_checked() {
+    for response in [
+        ResponseTemplate::new(500),
+        ResponseTemplate::new(200).set_body_json(json!({ "data": { "nonsense": true } })),
     ] {
         // The client retries a failure, so there is no call count to expect.
         let server = MockServer::start().await;
-        search_answers(
-            &server,
-            "010000000001",
-            page(&json!([summary(
-                "1111-1111-1111-1111-0001",
-                10_000_000_001,
-                "2024-01-02",
-                "1 Example Street"
-            )])),
-        )
-        .await;
+        let mut listed = summary(
+            "1111-1111-1111-1111-0001",
+            10_000_000_001,
+            "2024-01-02",
+            "1 Example Street",
+        );
+        listed["currentEnergyEfficiencyBand"] = json!("G");
+        search_answers(&server, "010000000001", page(&json!([listed]))).await;
         Mock::given(method("GET"))
             .and(path("/api/certificate"))
             .respond_with(response)
             .mount(&server)
             .await;
         let report = report_for(&server).await;
-        assert_eq!(report.cards.len(), 1, "{report:#?}");
-        assert_eq!(report.cards[0].id().as_str(), "epc.certificate");
-        assert_eq!(report.cards[0].unavailable_reason(), Some(reason));
+
+        // Every card is there; none is UNAVAILABLE and none CLEAR.
+        assert_eq!(report.cards.len(), 4, "{report:#?}");
+        for card in &report.cards {
+            assert_eq!(card.unavailable_reason(), None, "{card:#?}");
+            let card = serde_json::to_value(card).unwrap();
+            assert_ne!(card["severity"], "CLEAR");
+            assert!(
+                card["caveats"].to_string().contains("full certificate"),
+                "{card:#}"
+            );
+        }
+        // The band card of 3.3, from the search alone.
+        let certificate = card_with(&report, "epc.certificate");
+        assert_eq!(certificate["severity"], "INFO");
+        assert_eq!(certificate["details"]["band"], "G");
+        assert_eq!(card_with(&report, "epc.rental-minimum")["severity"], "RED");
+        // The cards that need the full record say so. At band G the walls
+        // cannot be ruled out.
+        let walls = card_with(&report, "epc.solid-walls");
+        assert_eq!(walls["severity"], "AMBER");
+        assert!(
+            walls["summary"]
+                .as_str()
+                .unwrap()
+                .starts_with("Could not tell")
+        );
+        let fabric = card_with(&report, "epc.fabric");
+        assert_eq!(fabric["severity"], "INFO");
+        assert!(
+            fabric["summary"]
+                .as_str()
+                .unwrap()
+                .starts_with("Could not tell")
+        );
+        assert!(fabric["caveats"].to_string().contains("Try again later"));
     }
 }
 
@@ -514,8 +546,9 @@ async fn walls_in_welsh_or_as_a_u_value_are_could_not_tell_not_all_clear() {
         )
         .await;
         let report = report_for(&server).await;
+        // At band F uninsulated solid walls cannot be ruled out.
         let walls = card_with(&report, "epc.solid-walls");
-        assert_eq!(walls["severity"], "INFO", "{description}");
+        assert_eq!(walls["severity"], "AMBER", "{description}");
         assert!(
             walls["summary"]
                 .as_str()

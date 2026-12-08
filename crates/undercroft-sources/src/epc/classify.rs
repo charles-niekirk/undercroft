@@ -46,7 +46,7 @@ use std::fmt::Write;
 
 use serde_json::{Map, Value, json};
 use time::{Date, Month};
-use undercroft_core::{CardId, CatchCard, Category, MatchType, Rating, Uprn};
+use undercroft_core::{CardId, CatchCard, Category, MatchType, Rating, UnavailableReason, Uprn};
 use undercroft_engine::Retrieval;
 
 use super::fabric::{self, Fuel, Glazing, Insulation, Roof, SolidWalls, Wall};
@@ -135,18 +135,33 @@ enum Gap {
     NotFound,
     /// It is for a different UPRN than the report's.
     OtherUprn,
+    /// The register would not give it: the request failed.
+    Failed(UnavailableReason),
 }
 
 impl Gap {
-    fn sentence(self) -> &'static str {
+    fn sentence(self) -> String {
         match self {
             Self::NotFound => {
                 "The full certificate could not be read from the register, so its energy and \
                  fabric details are not available."
+                    .to_owned()
             }
             Self::OtherUprn => {
                 "The full certificate is for a different UPRN than this property's, so its \
                  energy and fabric details are not used."
+                    .to_owned()
+            }
+            Self::Failed(reason) => {
+                let why = match reason {
+                    UnavailableReason::Timeout => "timed out",
+                    UnavailableReason::RateLimited => "was refused by a rate limit",
+                    _ => "failed",
+                };
+                format!(
+                    "The request for the full certificate {why}, so its energy and fabric \
+                     details are not available. Try again later."
+                )
             }
         }
     }
@@ -177,6 +192,7 @@ impl<'a> Evidence<'a> {
     ) -> Self {
         let certificate = match detail {
             Detail::NotFound => Err(Gap::NotFound),
+            Detail::Failed(reason) => Err(Gap::Failed(*reason)),
             Detail::Read(certificate) => match (certificate.uprn, requested) {
                 (Some(on_certificate), Some(wanted)) if on_certificate != wanted => {
                     Err(Gap::OtherUprn)
@@ -519,6 +535,13 @@ fn legacy_rating(evidence: &Evidence<'_>, certificate: Option<&Certificate>) -> 
 
 // -- epc.solid-walls --------------------------------------------------------
 
+/// The band, when it is E, F or G: where a wall finding that is not a clean
+/// pass is `AMBER`, not `INFO`. (`None` when it is better, or not known: an
+/// unknown band is no reason to raise a finding that could not be read.)
+fn poor_band(band: Option<EnergyBand>) -> Option<EnergyBand> {
+    band.filter(|band| *band >= EnergyBand::E)
+}
+
 /// The rating and wording for the walls' verdict at the certificate's band.
 fn walls_finding(
     verdict: SolidWalls,
@@ -571,17 +594,37 @@ fn walls_finding(
                 ),
             }
         }
-        SolidWalls::CannotTell => (
-            Rating::Info,
-            "Could not tell whether the walls are solid or insulated: the certificate's wall \
-             descriptions are missing or not in a form this service can read. That is not a \
-             finding that they are fine."
-                .to_owned(),
-        ),
-        SolidWalls::PartlyInsulated => (
-            Rating::Info,
-            "The certificate records solid walls that are only partly insulated.".to_owned(),
-        ),
+        SolidWalls::CannotTell => match poor_band(band) {
+            Some(band) => (
+                Rating::Amber,
+                format!(
+                    "Could not tell whether the walls are solid or insulated: the certificate's \
+                     wall descriptions are missing or not in a form this service can read. The \
+                     property is band {band}, so uninsulated solid walls cannot be ruled out."
+                ),
+            ),
+            None => (
+                Rating::Info,
+                "Could not tell whether the walls are solid or insulated: the certificate's wall \
+                 descriptions are missing or not in a form this service can read. That is not a \
+                 finding that they are fine."
+                    .to_owned(),
+            ),
+        },
+        SolidWalls::PartlyInsulated => match poor_band(band) {
+            Some(band) => (
+                Rating::Amber,
+                format!(
+                    "The certificate records solid walls that are only partly insulated, and the \
+                     property is band {band}: more insulation may be needed to reach the EPC C \
+                     planned for private rentals from 1 October 2030."
+                ),
+            ),
+            None => (
+                Rating::Info,
+                "The certificate records solid walls that are only partly insulated.".to_owned(),
+            ),
+        },
         SolidWalls::Insulated => (
             Rating::Info,
             "The certificate records solid walls with insulation.".to_owned(),
@@ -595,13 +638,29 @@ fn walls_finding(
 
 fn solid_walls(evidence: &Evidence<'_>, retrieval: &Retrieval) -> CatchCard {
     let Ok(certificate) = evidence.certificate else {
+        // As for walls that cannot be read: at band E, F or G the finding
+        // cannot be ruled out.
+        let (rating, summary) = match poor_band(evidence.band) {
+            Some(band) => (
+                Rating::Amber,
+                format!(
+                    "Could not tell whether the walls are solid or insulated: the certificate's \
+                     details are not available. The property is band {band}, so uninsulated \
+                     solid walls cannot be ruled out."
+                ),
+            ),
+            None => (
+                Rating::Info,
+                "Could not tell whether the walls are solid or insulated: the certificate's \
+                 details are not available."
+                    .to_owned(),
+            ),
+        };
         return evidence.card(
             SOLID_WALLS_CARD,
-            Rating::Info,
+            rating,
             SOLID_WALLS_TITLE,
-            "Could not tell whether the walls are solid or insulated: the certificate's details \
-             are not available."
-                .to_owned(),
+            summary,
             retrieval,
         );
     };
@@ -1109,14 +1168,61 @@ mod tests {
                 certificate(&json!({ "walls": walls, "current_energy_efficiency_band": "F" }));
             let cards = build("2024-01-02", "F", &detail);
             let card = by_id(&cards, &SOLID_WALLS_CARD);
-            assert_eq!(severity(card), "INFO", "{walls}");
+            // Band F: uninsulated solid walls cannot be ruled out.
+            assert_eq!(severity(card), "AMBER", "{walls}");
             assert!(
                 card.summary().starts_with("Could not tell"),
                 "{walls}: {}",
                 card.summary()
             );
             assert_eq!(card.details().unwrap()["verdict"], "cannot_tell");
+
+            // At D or better there is no such reason to raise it.
+            let detail =
+                certificate(&json!({ "walls": walls, "current_energy_efficiency_band": "D" }));
+            let cards = build("2024-01-02", "D", &detail);
+            assert_eq!(
+                severity(by_id(&cards, &SOLID_WALLS_CARD)),
+                "INFO",
+                "{walls}"
+            );
         }
+    }
+
+    #[test]
+    fn solid_walls_that_are_not_clearly_insulated_are_amber_at_e_f_and_g() {
+        let rating = |band: &str, walls: &str| {
+            let detail = certificate(&json!({
+                "walls": [{ "description": walls }],
+                "current_energy_efficiency_band": band,
+            }));
+            let cards = build("2024-01-02", band, &detail);
+            severity(by_id(&cards, &SOLID_WALLS_CARD))
+        };
+        // The review's three cases.
+        assert_eq!(rating("G", "Solid brick, as built"), "AMBER");
+        assert_eq!(
+            rating(
+                "F",
+                "Briciau solet, fel yr adeiladwyd, dim inswleiddio (rhagdybiaeth)"
+            ),
+            "AMBER"
+        );
+        assert_eq!(
+            rating("G", "Sandstone, as built, partial insulation (assumed)"),
+            "AMBER"
+        );
+        assert_eq!(
+            rating("E", "Sandstone, as built, partial insulation (assumed)"),
+            "AMBER"
+        );
+        // At D or better, and when fully insulated, it is a fact only.
+        assert_eq!(
+            rating("D", "Sandstone, as built, partial insulation (assumed)"),
+            "INFO"
+        );
+        assert_eq!(rating("G", "Solid brick, with internal insulation"), "INFO");
+        assert_eq!(rating("G", "Cavity wall, filled cavity"), "INFO");
     }
 
     #[test]
@@ -1189,9 +1295,10 @@ mod tests {
         assert_eq!(cards.len(), 4);
         // The band from the summary still gives a rental finding.
         assert_eq!(severity(by_id(&cards, &RENTAL_MINIMUM_CARD)), "RED");
-        for id in [&SOLID_WALLS_CARD, &FABRIC_CARD] {
+        for (id, expected) in [(&SOLID_WALLS_CARD, "AMBER"), (&FABRIC_CARD, "INFO")] {
             let card = by_id(&cards, id);
-            assert_eq!(severity(card), "INFO");
+            // Band F: the walls cannot be ruled out.
+            assert_eq!(severity(card), expected);
             assert!(
                 card.summary().starts_with("Could not tell"),
                 "{}",
@@ -1206,6 +1313,36 @@ mod tests {
                 "{}",
                 card.id()
             );
+        }
+    }
+
+    #[test]
+    fn a_failed_request_for_the_full_certificate_says_so_on_every_card() {
+        for (reason, said) in [
+            (UnavailableReason::UpstreamError, "failed"),
+            (UnavailableReason::Timeout, "timed out"),
+            (UnavailableReason::RateLimited, "rate limit"),
+        ] {
+            let cards = build("2024-01-02", "F", &Detail::Failed(reason));
+            assert_eq!(cards.len(), 4);
+            for card in &cards {
+                assert_ne!(severity(card), "CLEAR");
+                assert_eq!(card.unavailable_reason(), None);
+                assert!(
+                    card.caveats()
+                        .iter()
+                        .any(|c| c.contains(said) && c.contains("Try again later")),
+                    "{}: {:?}",
+                    card.id(),
+                    card.caveats()
+                );
+            }
+            // The band card survives from the search.
+            assert_eq!(
+                by_id(&cards, &CERTIFICATE_CARD).details().unwrap()["band"],
+                "F"
+            );
+            assert_eq!(severity(by_id(&cards, &RENTAL_MINIMUM_CARD)), "RED");
         }
     }
 

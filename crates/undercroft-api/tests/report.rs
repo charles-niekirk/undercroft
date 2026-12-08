@@ -182,6 +182,9 @@ fn reports_with(server: &MockServer, setup: Setup) -> Reports {
             // A cold report in milliseconds, not the 4 s the real pace takes.
             police_rate_limit: Some(RateLimit::per_second(1_000)),
             epc_url: Some(base),
+            // Certificates are judged against this day, so the fixtures'
+            // ages (and the snapshots) do not change as time passes.
+            epc_today: Some(time::macros::date!(2026 - 12 - 08)),
         },
         epc_token: Some(EpcToken::new("test-token").unwrap()),
         ..SourcesConfig::default()

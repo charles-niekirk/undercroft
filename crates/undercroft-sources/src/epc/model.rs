@@ -452,7 +452,14 @@ pub fn latest_per_address(summaries: Vec<CertificateSummary>) -> Vec<Certificate
 
 /// The order the search results are most useful in: newest first.
 fn newest_first(summaries: &mut [CertificateSummary]) {
-    summaries.sort_by_key(|s| (Reverse(s.registration_date), s.certificate_number.clone()));
+    // Newest date first and, on the same day, the higher number first: the
+    // certificate `latest_per_uprn` and `latest_per_address` would pick.
+    summaries.sort_by_key(|s| {
+        (
+            Reverse(s.registration_date),
+            Reverse(s.certificate_number.clone()),
+        )
+    });
 }
 
 /// The paging block of a search. Both fields matter: the total says how many
@@ -719,6 +726,9 @@ pub enum Detail {
     /// The register listed the certificate in the search but no longer has
     /// it (a certificate can be withdrawn between the two requests).
     NotFound,
+    /// The request for it failed (or was refused by the rate limit, or timed
+    /// out). The search still stands: the cards built from it say so.
+    Failed(undercroft_core::UnavailableReason),
 }
 
 /// The body of an error: `{ "data": { "error": "..." } }`.
@@ -748,6 +758,62 @@ mod tests {
         }))
         .unwrap();
         raw.into()
+    }
+
+    #[test]
+    fn a_search_lists_the_certificate_latest_per_uprn_would_keep_first() {
+        let low = summary(
+            "1111-1111-1111-1111-0001",
+            Some(5),
+            "2026-01-01",
+            "1 A Street",
+        );
+        let high = summary(
+            "1111-1111-1111-1111-0002",
+            Some(5),
+            "2026-01-01",
+            "1 A Street",
+        );
+        let old = summary(
+            "1111-1111-1111-1111-0009",
+            Some(5),
+            "2020-01-01",
+            "1 A Street",
+        );
+        for order in [
+            vec![&low, &high, &old],
+            vec![&old, &high, &low],
+            vec![&high, &old, &low],
+        ] {
+            let raw: RawSearch = serde_json::from_value(json!({
+                "found": order.iter().map(|s| json!({
+                    "certificateNumber": s.certificate_number.as_str(),
+                    "registrationDate": s.registration_date.to_string(),
+                    "uprn": 5,
+                })).collect::<Vec<_>>(),
+                "skipped": 0,
+            }))
+            .unwrap();
+            let results = SearchResults::from(raw);
+            let numbers: Vec<_> = results
+                .certificates
+                .iter()
+                .map(|c| c.certificate_number.as_str())
+                .collect();
+            assert_eq!(
+                numbers,
+                [
+                    "1111-1111-1111-1111-0002",
+                    "1111-1111-1111-1111-0001",
+                    "1111-1111-1111-1111-0009"
+                ]
+            );
+            // The report takes the first; the picker's reduction agrees.
+            assert_eq!(
+                latest_per_uprn(results.certificates.clone()),
+                vec![results.certificates[0].clone()]
+            );
+        }
     }
 
     #[test]
