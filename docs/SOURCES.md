@@ -519,12 +519,30 @@ Loaded by `undercroft ingest os-open-uprn` and `undercroft ingest onsud` (PR 3.1
   - **EPC reform:** four new headline metrics (energy cost, fabric, heating system,
     smart readiness), with the old band kept for comparison. Launch was pushed back
     to **the second half of 2027**. Design the model so these can be added.
-- **Policy context:**
-  - The private rented sector minimum **EPC C** was confirmed in Jan 2026 for **all
-    tenancies from 1 Oct 2030**, with a £10k cost cap.
-  - A C on the old rating, lodged before 1 Oct 2029, counts until that certificate
-    expires.
-  - The rule is still subject to parliamentary approval, so word it that way.
+- **Policy context** (checked against GOV.UK on 8 Dec 2026, PR 3.4):
+  - Source: "Improving the energy performance of privately rented homes: government
+    response", published 21 Jan 2026
+    (https://www.gov.uk/government/consultations/improving-the-energy-performance-of-privately-rented-homes-2025-update/outcome/improving-the-energy-performance-of-privately-rented-homes-government-response-html).
+    It applies to **England and Wales** (the power is reserved to the UK Government).
+  - The private rented sector minimum becomes **EPC C for all tenancies from
+    1 Oct 2030** (the 2020 proposal's earlier date for new tenancies was dropped), with a
+    landlord spending cap of **£10,000** per property over 10 years.
+  - **It is not law yet.** The response says the changes "will be subject to
+    Parliamentary approval" (an Act, then a statutory instrument, aiming to come into
+    force in 2027). Cards word it as planned and subject to parliamentary approval.
+  - **Until then the minimum is still EPC E** (landlord guidance, last updated
+    5 May 2026, still gives E and a £3,500 cap). Band F and G are below it today
+    (exemptions exist).
+  - **The planned test is on the reformed metrics**, not the old band: a fabric
+    performance standard first, then a second on either smart readiness or the heating
+    system. So a certificate's old band is only an indication.
+  - **Transition:** a property rated C or above on the old rating (`EER`) before
+    1 Oct 2029 is treated as compliant until that certificate expires or is replaced.
+    From 1 Oct 2029 a new certificate on the new metrics is needed.
+  - **Validity** stays 10 years after reform.
+  - **Not confirmed on GOV.UK pages:** the "second half of 2027" reform date above
+    (the pages read give no date, only that a full response on the EPC reforms "will be
+    published in 2026"), and the band boundaries of the new metrics.
 - **Licence:**
   - OGL for everything **except address and postcode fields**. Those come under an
     OS/Royal Mail notice that allows **energy-efficiency-related purposes only**;
@@ -564,11 +582,39 @@ Loaded by `undercroft ingest os-open-uprn` and `undercroft ingest onsud` (PR 3.1
     when the API is down, an expired entry is not served.
   - One `Epc` for the deployment (`Epc::new(&config)` hands out clones of one), because
     it holds the rate limit.
-- **Use (3.3):**
-  - `epc.certificate` (`EpcCertificates`): with a UPRN, `search_uprn` and the latest
-    certificate's band as an `INFO` card, `UPRN_MATCH`. No certificates is
-    `NO_PROPERTY_MATCH`, never `CLEAR`. An unknown UPRN returns 404 like a UPRN with no
-    certificates.
+- **Use (3.3, 3.4):**
+  - `EpcCertificates` (one source, England and Wales, UPRN required): `search_uprn`
+    for the latest certificate, then its full record (`Epc::certificate`, cached 30
+    days), and four cards, all `RUNNING_COSTS`, `UPRN_MATCH`, never `CLEAR` and
+    never carrying the address. No certificates is `NO_PROPERTY_MATCH`, never `CLEAR`.
+    An unknown UPRN returns 404 like a UPRN with no certificates. If the full record
+    fails to load, the source is `UNAVAILABLE` (one `epc.certificate` card). If the
+    register no longer has it (404), or it is for a different UPRN, all four cards
+    stay and the energy and fabric ones say they could not be checked.
+    - `epc.certificate`: `INFO` with the latest band and date; **`AMBER`** once the
+      certificate is more than 10 years old (registration date plus 10 years).
+    - `epc.rental-minimum`: the current band against EPC C from 1 Oct 2030, with the
+      potential band, the transition rule (`counts_until`) and the policy text in
+      `details.standard`. `A`–`C` `INFO` (a pass on today's band, not a guarantee);
+      `D`, `E` `AMBER`; `F`, `G` `RED` (below today's E too); no recognised band
+      `INFO` "could not tell". An expired certificate is at least `AMBER`.
+    - `epc.solid-walls`: solid walls (`solid`, stone, `cob`) with no insulation:
+      band E/F/G `RED`, D `AMBER`, C or better `INFO`, no recognised band `AMBER`.
+      Insulated, partly insulated, no solid walls: `INFO`. **Unreadable** (no walls,
+      Welsh or U-value text, a solid wall that does not say, contradictions): `INFO`
+      "could not tell", never "no solid walls".
+    - `epc.fabric`: `INFO` summary of roof insulation, glazing, main heating fuel and
+      floor area, each "could not be read" or "not recorded" when it is.
+    - Shown on every card, not only the first: several addresses under the UPRN,
+      skipped records, an address-matched UPRN (from the full record's
+      `uprn_source`), and an expired certificate.
+    - Descriptions are the register's free text (`Solid brick, as built, no insulation
+      (assumed)`, `Pitched, 100 mm loft insulation`, `Boiler and radiators, mains gas`).
+      They are read by whole words and phrases (`epc/fabric.rs`); anything not
+      recognised is unknown. Some certificates send them as
+      `{ "value": ..., "language": "1" }`; these are handled.
+    - The band is under `details.legacy_rating` and the rule under
+      `details.standard.basis`, so the reformed metrics can be added beside them.
   - The address picker: `search_postcode`, `latest_per_address` (one entry per
     address, so flats sharing an address-matched UPRN both appear, and an address
     whose certificates differ in having a UPRN appears once, with the newest), and
