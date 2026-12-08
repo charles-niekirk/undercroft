@@ -18,37 +18,45 @@
 //! | Request | Key | TTL |
 //! | --- | --- | --- |
 //! | `crimes-street-dates` | one for everyone | 24 hours |
-//! | `crimes-street/all-crime` | 250 m grid cell and month | 30 days |
+//! | `crimes-street/all-crime` | 250 m grid cell and month | 30 days (24 hours for the newest month, which forces fill in late) |
 //!
 //! The requests are paced at 3 a second for the whole service (the API's real
 //! limit is far below the 15 it documents, see SOURCES.md), so a cold report
-//! takes about 4 s. One that runs out of time fails whole, but the months it
-//! did finish stay cached, so a repeat finishes the rest.
+//! takes about 4 s. One that runs out of time shows the months it did finish
+//! (see below), and they stay cached, so a repeat finishes the rest.
 //!
 //! What is cached for a month is its tally by category and outcome, not its
 //! crimes: a busy cell has thousands a month.
 //!
-//! # Never a lower total than the truth
+//! # Never a lower total that looks like a full one
 //!
-//! The total is only worth showing if every month in it was counted, so a
-//! report that fails to count any one of its months fails as a whole: the
-//! engine shows `UNAVAILABLE` with the reason (timeout, rate limit or upstream
-//! error). Months that did succeed stay cached, so asking again only repeats
-//! the ones that failed. That covers a 503 (the API's answer to more than
-//! 10,000 crimes, and to outages), a truncated body, a response for the wrong
-//! month, and a month that did not finish before the deadline. The one case
-//! where fewer than 12 months are shown is when data.police.uk's own list of
-//! months does not have them; the card then names them and says it is not a
-//! full year.
+//! A total with a month missing is lower than the truth, so the card never
+//! shows one without saying so:
+//!
+//! - **A month that is wrong fails the source.** A 503 (the API's answer to
+//!   more than 10,000 crimes, and to outages), a 404, a truncated or misshapen
+//!   body, a response for the wrong month: the engine shows `UNAVAILABLE`.
+//! - **A month that ran out of time is named.** If the deadline arrives, our
+//!   own rate limit holds a request back, or the API has answered 429, the
+//!   months already counted are shown with `months_missing`, a caveat, and a
+//!   summary that says it is `k` of 12 months, never "the 12 months". Months
+//!   are fetched newest first and stop being started at the first such
+//!   failure; the latest month must be counted, or the source fails.
+//! - **A month the API does not list** is named the same way (`unpublished`).
+//!
+//! Every month that finishes is cached on its own, so a repeat report asks only
+//! for the ones that did not.
+//!
 
 mod classify;
 mod client;
 mod model;
 
 use std::collections::HashSet;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use futures_util::stream::{self, StreamExt, TryStreamExt};
+use futures_util::stream::{self, StreamExt};
 use geo::Point;
 use undercroft_cache::Fetched;
 use undercroft_core::{
@@ -143,13 +151,14 @@ impl PoliceUk {
         cell: GridKey,
         centre: Point<f64>,
         month: YearMonth,
+        ttl: Duration,
     ) -> Result<MonthTally, SourceError> {
         // Everything that changes the answer: the query shape (all crime in
         // the API's radius around a point, not a polygon or a category), the
         // cell, the month, and a version for the shape of what is stored.
         let key = format!("street/all-crime/radius/v1/{cell}/{month}");
         let client = self.client.clone();
-        fx.cached(&key, move |deadline| async move {
+        fx.cached_for(&key, ttl, move |deadline| async move {
             Ok(Fetched::new(client.month(centre, month, deadline).await?))
         })
         .await
@@ -211,31 +220,79 @@ impl Source for PoliceUk {
         let latest = listed[0];
         let listed: HashSet<YearMonth> = listed.into_iter().collect();
 
-        // The 12 calendar months ending at the latest, oldest first.
+        // The 12 calendar months ending at the latest, newest first.
         let mut window = vec![latest];
         while window.len() < MONTHS {
             let previous = window[window.len() - 1].previous();
             window.push(previous);
         }
-        window.reverse();
-        let (months, unpublished): (Vec<_>, Vec<_>) =
+        let (months, mut unpublished): (Vec<_>, Vec<_>) =
             window.into_iter().partition(|month| listed.contains(month));
+        unpublished.reverse();
 
-        // Bounded concurrency; the client's token bucket paces the requests
-        // and every one is cut off at the fetcher's deadline. The first
-        // failure ends the report's crime work: there is no partial answer to
-        // keep, and what the other months have already cached stays cached.
-        let mut counted: Vec<MonthTally> = stream::iter(months)
-            .map(|month| self.read_month(fx, cell, centre, month))
-            .buffer_unordered(client::CONCURRENCY)
-            .try_collect()
-            .await?;
+        // Newest first, at most `CONCURRENCY` at a time for this report; the
+        // client's token bucket paces them and every request is cut off at
+        // the fetcher's deadline.
+        //
+        // A month that is wrong (503, 404, unreadable, wrong month) ends the
+        // work at once: its answer is not one to count around. A month that
+        // only ran out of time or tokens (our bucket, a 429, the deadline) is
+        // `missing`: no more months are started, but those already in flight
+        // are waited for, and every month that finishes is cached for the
+        // next report.
+        let out_of_time = AtomicBool::new(false);
+        let mut fetches = stream::iter(months)
+            .map(|month| {
+                let out_of_time = &out_of_time;
+                async move {
+                    if out_of_time.load(Ordering::Relaxed) {
+                        return (month, Ok(None));
+                    }
+                    let ttl = if month == latest {
+                        self.ttl.min(DATES_TTL)
+                    } else {
+                        self.ttl
+                    };
+                    match self.read_month(fx, cell, centre, month, ttl).await {
+                        Ok(tally) => (month, Ok(Some(tally))),
+                        Err(error) => {
+                            if ran_out_of_time(&error) {
+                                out_of_time.store(true, Ordering::Relaxed);
+                            }
+                            (month, Err(error))
+                        }
+                    }
+                }
+            })
+            .buffer_unordered(client::CONCURRENCY);
+
+        let mut counted = Vec::new();
+        let mut missing = Vec::new();
+        let mut first_shortfall = None;
+        while let Some((month, result)) = fetches.next().await {
+            match result {
+                Ok(Some(tally)) => counted.push(tally),
+                Ok(None) => missing.push(month),
+                Err(error) if ran_out_of_time(&error) => {
+                    missing.push(month);
+                    first_shortfall.get_or_insert(error);
+                }
+                Err(error) => return Err(error),
+            }
+        }
         counted.sort_by_key(|tally| tally.month);
+        missing.sort_unstable();
 
+        // The latest month is the one the card is dated by, and is started
+        // first: without it there is nothing to show.
+        if counted.last().is_none_or(|tally| tally.month != latest) {
+            return Err(first_shortfall.unwrap_or_else(|| UpstreamError::Timeout.into()));
+        }
         Ok(Crimes {
             latest,
             months: counted,
             unpublished,
+            missing,
         })
     }
 
@@ -247,6 +304,17 @@ impl Source for PoliceUk {
     ) -> Vec<CatchCard> {
         classify::classify(ctx, &crimes, retrieval, &source_ref())
     }
+}
+
+/// Whether a month failed only because time or tokens ran out: the deadline,
+/// our own rate limit holding a request back, or the API's 429. Anything else
+/// is a month that came back wrong, which no total can be shown around.
+fn ran_out_of_time(error: &SourceError) -> bool {
+    matches!(
+        error,
+        SourceError::Upstream(error)
+            if matches!(**error, UpstreamError::Timeout | UpstreamError::RateLimited { .. })
+    )
 }
 
 fn source_ref() -> SourceRef {

@@ -185,11 +185,16 @@ impl MonthTally {
 pub struct Crimes {
     /// The most recent month data.police.uk has.
     pub latest: YearMonth,
-    /// Oldest first. Every month here was fetched; a month the upstream does
-    /// not list is in `unpublished` instead, never counted as zero.
+    /// Oldest first. Every month here was fetched and counted, and always
+    /// includes `latest`. A month that was not is in one of the lists below,
+    /// never counted as zero.
     pub months: Vec<MonthTally>,
-    /// Months inside the window that the upstream does not have.
+    /// Months inside the window that the upstream does not have. Oldest first.
     pub unpublished: Vec<YearMonth>,
+    /// Months the upstream has but that could not be fetched before the
+    /// deadline, or that our own rate limit held back. Oldest first. They stay
+    /// out of the total, and the card says so.
+    pub missing: Vec<YearMonth>,
 }
 
 #[cfg(test)]

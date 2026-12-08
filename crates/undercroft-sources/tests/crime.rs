@@ -412,11 +412,11 @@ async fn a_failing_month_ends_the_work_early() {
 
     against(&server).report(bath()).await;
 
-    // Six in flight at most when the first failure comes back; the rest of
-    // the twelve are never sent. (It stops the breaker opening for everyone
+    // Three in flight at most (a report's own bound) when the first failure
+    // comes back; the rest of the twelve are never sent. (It stops the breaker opening for everyone
     // on one dense cell, too.)
     let asked = requests(&server, CRIME_PATH).await;
-    assert!((1..=6).contains(&asked), "{asked} month requests");
+    assert!((1..=3).contains(&asked), "{asked} month requests");
 }
 
 #[tokio::test]
@@ -550,7 +550,7 @@ async fn months_the_api_does_not_list_are_named_not_counted_as_zero() {
     );
     assert!(
         card.summary()
-            .contains("the 10 months from Dec 2025 to Sep 2026 (not a full 12)")
+            .contains("in 10 of the 12 months to Sep 2026.")
     );
     assert!(
         card.caveats()
@@ -562,39 +562,266 @@ async fn months_the_api_does_not_list_are_named_not_counted_as_zero() {
 
 // --- limits and deadlines ------------------------------------------------------
 
+/// An engine with a short report deadline, over the mock server.
+fn hurried(server: &MockServer) -> Engine {
+    Engine::builder(Cache::builder().build())
+        .deadline(Duration::from_secs(2))
+        .source(source(server))
+        .build()
+        .unwrap()
+}
+
 #[tokio::test]
-async fn a_slow_month_times_out_the_source_instead_of_dropping_the_month() {
+async fn a_month_still_in_flight_at_the_deadline_is_named_and_the_rest_are_kept() {
     let server = MockServer::start().await;
     serve_dates(&server, 12).await;
-    for month in WINDOW {
-        let response = json_body(&burglaries(month, 2));
-        let response = if month == "2026-01" {
-            response.set_delay(Duration::from_secs(30))
-        } else {
-            response
-        };
-        Mock::given(method("GET"))
-            .and(path(CRIME_PATH))
-            .and(query_param("date", month))
-            .respond_with(response)
-            .mount(&server)
-            .await;
+    // The oldest month hangs the first time it is asked, then answers.
+    Mock::given(method("GET"))
+        .and(path(CRIME_PATH))
+        .and(query_param("date", "2025-10"))
+        .respond_with(json_body(&burglaries("2025-10", 5)).set_delay(Duration::from_secs(30)))
+        .up_to_n_times(1)
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(CRIME_PATH))
+        .and(query_param("date", "2025-10"))
+        .respond_with(json_body(&burglaries("2025-10", 5)))
+        .mount(&server)
+        .await;
+    // Every other month is asked once across both reports: what the first
+    // counted before its deadline is cached.
+    for month in WINDOW.into_iter().filter(|m| *m != "2025-10") {
+        serve_month(&server, month, json_body(&burglaries(month, 5)), 1).await;
     }
-    let engine = Engine::builder(Cache::builder().build())
-        .deadline(Duration::from_secs(2))
-        .source(source(&server))
-        .build()
-        .unwrap();
+    let engine = hurried(&server);
 
     let started = Instant::now();
-    let report = engine.report(bath()).await;
+    let first = engine.report(bath()).await;
 
     assert!(
         started.elapsed() < Duration::from_secs(4),
         "{:?}",
         started.elapsed()
     );
-    assert_eq!(unavailable(&report), Some(UnavailableReason::Timeout));
+    let card = crime_card(&first);
+    assert_eq!(card.severity(), Severity::Info, "{card:#?}");
+    let details = card.details().unwrap();
+    assert_eq!(details["total"], 55);
+    assert_eq!(details["period"]["months_covered"], 11);
+    assert_eq!(details["period"]["months_missing"], json!(["2025-10"]));
+    // Never reads as the 12-month figure it is not.
+    assert!(
+        card.summary()
+            .contains("in 11 of the 12 months to Sep 2026."),
+        "{}",
+        card.summary()
+    );
+    assert!(card.summary().contains("less than a full year's total"));
+    assert!(
+        card.caveats().iter().any(
+            |c| c.starts_with("1 of 12 months could not be fetched in time")
+                && c.contains("covers only 11 months")
+        ),
+        "{:#?}",
+        card.caveats()
+    );
+
+    // The repeat asks for just the month that was missing.
+    let second = engine.report(bath()).await;
+    let card = crime_card(&second);
+    assert_eq!(card.details().unwrap()["total"], 60);
+    assert_eq!(card.details().unwrap()["period"]["months_covered"], 12);
+    assert_eq!(asked_for(&server, "2025-10").await, 2);
+}
+
+#[tokio::test]
+async fn a_latest_month_that_misses_the_deadline_fails_the_source() {
+    let server = MockServer::start().await;
+    serve_dates(&server, 12).await;
+    Mock::given(method("GET"))
+        .and(path(CRIME_PATH))
+        .and(query_param("date", LATEST))
+        .respond_with(json_body(&burglaries(LATEST, 5)).set_delay(Duration::from_secs(30)))
+        .up_to_n_times(1)
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(CRIME_PATH))
+        .and(query_param("date", LATEST))
+        .respond_with(json_body(&burglaries(LATEST, 5)))
+        .mount(&server)
+        .await;
+    for month in WINDOW.into_iter().filter(|m| *m != LATEST) {
+        serve_month(&server, month, json_body(&burglaries(month, 5)), 1).await;
+    }
+    let engine = hurried(&server);
+
+    // Without the month the card is dated by, there is nothing to show.
+    let first = engine.report(bath()).await;
+    assert_eq!(unavailable(&first), Some(UnavailableReason::Timeout));
+
+    // The eleven the first report did count were kept.
+    let second = engine.report(bath()).await;
+    let card = crime_card(&second);
+    assert_eq!(card.details().unwrap()["total"], 60);
+}
+
+#[tokio::test]
+async fn a_429_is_honoured_by_every_report_until_its_retry_after() {
+    let server = MockServer::start().await;
+    serve_dates(&server, 12).await;
+    Mock::given(method("GET"))
+        .and(path(CRIME_PATH))
+        .and(query_param("date", "2026-03"))
+        .respond_with(
+            ResponseTemplate::new(429)
+                .insert_header("retry-after", "30")
+                .set_body_json(json!({ "error": "too_many_requests", "retry_after": 30 })),
+        )
+        .mount(&server)
+        .await;
+    for month in WINDOW.into_iter().filter(|m| *m != "2026-03") {
+        Mock::given(method("GET"))
+            .and(path(CRIME_PATH))
+            .and(query_param("date", month))
+            .respond_with(json_body(&burglaries(month, 2)))
+            .mount(&server)
+            .await;
+    }
+    let engine = against(&server);
+
+    // Months already counted are shown; the 429's month and those not yet
+    // started are named, and the summary says how many months it is.
+    let first = engine.report(bath()).await;
+    let card = crime_card(&first);
+    assert_eq!(card.severity(), Severity::Info, "{card:#?}");
+    let period = &card.details().unwrap()["period"];
+    let covered = period["months_covered"].as_u64().unwrap();
+    assert!((1..12).contains(&covered), "{period}");
+    assert!(
+        period["months_missing"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("2026-03"))
+    );
+    assert!(
+        card.summary()
+            .contains(&format!("in {covered} of the 12 months"))
+    );
+    assert!(
+        card.caveats()
+            .iter()
+            .any(|c| c.contains("could not be fetched in time"))
+    );
+
+    // Nobody else goes into the penalty: a different property's report (its
+    // own cell, so nothing cached) sends nothing at all until the 30 s are up.
+    let sent = requests(&server, CRIME_PATH).await;
+    let other = engine.report(bath_station()).await;
+    assert_eq!(requests(&server, CRIME_PATH).await, sent);
+    assert_eq!(unavailable(&other), Some(UnavailableReason::RateLimited));
+}
+
+#[tokio::test]
+async fn a_429_on_the_latest_month_is_rate_limited_and_asks_nothing_more() {
+    let server = MockServer::start().await;
+    serve_dates(&server, 12).await;
+    Mock::given(method("GET"))
+        .and(path(CRIME_PATH))
+        .respond_with(ResponseTemplate::new(429).insert_header("retry-after", "30"))
+        .mount(&server)
+        .await;
+    let engine = against(&server);
+
+    let first = engine.report(bath()).await;
+    assert_eq!(unavailable(&first), Some(UnavailableReason::RateLimited));
+    let sent = requests(&server, CRIME_PATH).await;
+    assert!((1..=3).contains(&sent), "{sent}");
+
+    let second = engine.report(bath()).await;
+    assert_eq!(unavailable(&second), Some(UnavailableReason::RateLimited));
+    assert_eq!(requests(&server, CRIME_PATH).await, sent);
+}
+
+#[tokio::test]
+async fn a_slow_dense_area_does_not_starve_another_reports_months() {
+    let server = MockServer::start().await;
+    serve_dates(&server, 12).await;
+    let slow_cell = grid_key(Point::new(-2.359_001, 51.381_134))
+        .unwrap()
+        .centre();
+    // Every month of the first property's cell hangs, as central London's
+    // can for seconds each; every other cell answers at once.
+    Mock::given(method("GET"))
+        .and(path(CRIME_PATH))
+        .and(query_param("lat", format!("{:.6}", slow_cell.y())))
+        .respond_with(json_body(&json!([])).set_delay(Duration::from_secs(30)))
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    for month in WINDOW {
+        Mock::given(method("GET"))
+            .and(path(CRIME_PATH))
+            .and(query_param("date", month))
+            .respond_with(json_body(&burglaries(month, 1)))
+            .mount(&server)
+            .await;
+    }
+    let engine = hurried(&server);
+
+    let (slow, quick) = tokio::join!(engine.report(bath()), engine.report(bath_station()));
+
+    // The first holds its three slots until the deadline; the second still
+    // gets its own, and all twelve of its months.
+    assert_eq!(unavailable(&slow), Some(UnavailableReason::Timeout));
+    let card = crime_card(&quick);
+    assert_eq!(card.severity(), Severity::Info, "{card:#?}");
+    assert_eq!(card.details().unwrap()["period"]["months_covered"], 12);
+}
+
+#[tokio::test]
+async fn two_cold_reports_at_the_real_rate_limit_each_show_what_they_counted() {
+    let server = MockServer::start().await;
+    serve_dates(&server, 12).await;
+    for month in WINDOW {
+        Mock::given(method("GET"))
+            .and(path(CRIME_PATH))
+            .and(query_param("date", month))
+            .respond_with(json_body(&burglaries(month, 1)))
+            .mount(&server)
+            .await;
+    }
+    // The real limit: 3 a second, so 24 months and the list want about 8 s of
+    // tokens, and the report deadline is 6 s.
+    let engine = engine(
+        PoliceUk::with_base_url(
+            &UpstreamConfig::default(),
+            &Url::parse(&server.uri()).unwrap(),
+        )
+        .unwrap(),
+    );
+
+    let (a, b) = tokio::join!(engine.report(bath()), engine.report(bath_station()));
+
+    for report in [&a, &b] {
+        let card = crime_card(report);
+        // Not a hard failure, and not a year it did not count.
+        assert_eq!(card.severity(), Severity::Info, "{card:#?}");
+        let period = &card.details().unwrap()["period"];
+        let covered = period["months_covered"].as_u64().unwrap();
+        assert!((1..=12).contains(&covered), "{period}");
+        if covered < 12 {
+            assert!(!card.summary().contains("in the 12 months"));
+            assert!(
+                card.caveats()
+                    .iter()
+                    .any(|c| c.contains("could not be fetched in time"))
+            );
+        }
+    }
 }
 
 #[tokio::test]
@@ -751,7 +978,23 @@ async fn recorded_bath_is_one_info_card() {
         .map(|m| m["count"].as_u64().unwrap())
         .sum();
     assert_eq!(trend, details["total"].as_u64().unwrap());
-    assert!(details["outcomes"]["no_further_action_share"].is_number());
+    // The recording has outcomes the force did not send ("Status update
+    // unavailable"): they are reported, and left out of the share.
+    let outcomes = &details["outcomes"];
+    let (recorded, unknown, concluded, nfa) = (
+        outcomes["recorded"].as_u64().unwrap(),
+        outcomes["unknown"].as_u64().unwrap(),
+        outcomes["concluded"].as_u64().unwrap(),
+        outcomes["no_further_action"].as_u64().unwrap(),
+    );
+    assert!(unknown > 0, "{outcomes}");
+    assert!(
+        concluded + unknown < recorded,
+        "in-progress cases are left out too"
+    );
+    #[allow(clippy::cast_precision_loss)]
+    let share = nfa as f64 / concluded as f64;
+    assert!((outcomes["no_further_action_share"].as_f64().unwrap() - share).abs() < 1e-9);
     let provenance = card.provenance().unwrap();
     assert_eq!(provenance.match_type, MatchType::AreaStatistic);
     assert_eq!(provenance.data_as_of.unwrap().to_string(), "2026-09-01");

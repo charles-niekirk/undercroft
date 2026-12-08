@@ -269,8 +269,9 @@ impl StandIn {
                  Try again later."
             }
             UnavailableReason::RateLimited => {
-                "The source is busy and turned the request away, so this check could \
-                 not be made. Try again later."
+                "The source is busy, or this service is holding requests back to stay \
+                 within the source's limits, so this check could not be made. Try \
+                 again later."
             }
             UnavailableReason::UpstreamError => {
                 "The source failed or sent a response that could not be read, so this \

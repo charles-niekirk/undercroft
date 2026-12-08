@@ -19,8 +19,9 @@ use super::{CARD_TITLE, CRIME_CARD, MONTHS, RADIUS_METRES};
 
 /// What a count of crimes around a point is, and is not.
 pub const AREA_CAVEAT: &str = "This counts crimes the police recorded within about a mile of \
-     here, not at the property itself, and busy town centres, shops and stations raise it. \
-     Locations are rounded to the nearest street, and not every crime is reported or recorded.";
+     the middle of the 250 m grid square the property is in, not at the property itself, and \
+     busy town centres, shops and stations raise it. Locations are rounded to the nearest \
+     street, and not every crime is reported or recorded.";
 
 /// Why the card has no severity.
 pub const UNRATED_CAVEAT: &str = "Shown for context, not rated: Undercroft does not yet compare \
@@ -29,6 +30,18 @@ pub const UNRATED_CAVEAT: &str = "Shown for context, not rated: Undercroft does 
 /// Outcomes that are still in progress. A crime with one of these has no
 /// result yet, so it counts neither for nor against "no further action".
 const IN_PROGRESS: [&str; 2] = ["Under investigation", "Awaiting court outcome"];
+
+/// Outcomes that say nothing about how the case went: the force did not (or
+/// could not) send the result. They count neither for nor against "no further
+/// action", and the card reports how many there were, so that a share of the
+/// known outcomes is never presented as a share of all.
+const UNKNOWN: [&str; 2] = ["Status update unavailable", "Court result unavailable"];
+
+/// Whether an outcome is one of the [`UNKNOWN`] ones, or reads like one the
+/// police have added since ("… unavailable").
+fn is_unknown(outcome: &str) -> bool {
+    UNKNOWN.contains(&outcome) || outcome.to_ascii_lowercase().contains("unavailable")
+}
 
 /// Outcomes that end a case with no action against anyone. data.police.uk has
 /// no category with this name; these are the ones that mean it.
@@ -76,6 +89,16 @@ pub fn classify(
             if quiet.len() == 1 { "shows" } else { "show" },
         ));
     }
+    if !crimes.missing.is_empty() {
+        card = card.with_caveat(format!(
+            "{} of {MONTHS} months could not be fetched in time ({}), so the total covers only \
+             {} months and is lower than a full year's. The months that were fetched are kept: \
+             ask again shortly to fill in the rest.",
+            crimes.missing.len(),
+            list(&crimes.missing),
+            crimes.months.len(),
+        ));
+    }
     if !crimes.unpublished.is_empty() {
         card = card.with_caveat(format!(
             "{} {} not published by data.police.uk, so the total covers {} of the last {MONTHS} \
@@ -104,6 +127,9 @@ struct Stats {
     /// Busiest first; ties in category order.
     by_category: Vec<(String, u32)>,
     with_outcome: u32,
+    /// Outcomes that say nothing: see [`UNKNOWN`].
+    unknown: u32,
+    /// Outcomes that are a result (not in progress, not unknown).
     concluded: u32,
     no_further_action: u32,
 }
@@ -111,7 +137,8 @@ struct Stats {
 impl Stats {
     fn of(crimes: &Crimes) -> Self {
         let mut by_category: BTreeMap<&str, u32> = BTreeMap::new();
-        let (mut total, mut with_outcome, mut concluded, mut no_further_action) = (0, 0, 0, 0);
+        let (mut total, mut with_outcome, mut unknown, mut concluded, mut no_further_action) =
+            (0, 0, 0, 0, 0);
         for tally in crimes.months.iter().flat_map(|m| &m.tallies) {
             total += tally.count;
             *by_category.entry(&tally.category).or_default() += tally.count;
@@ -120,6 +147,10 @@ impl Stats {
             };
             with_outcome += tally.count;
             if IN_PROGRESS.contains(&outcome) {
+                continue;
+            }
+            if is_unknown(outcome) {
+                unknown += tally.count;
                 continue;
             }
             concluded += tally.count;
@@ -136,12 +167,15 @@ impl Stats {
             total,
             by_category,
             with_outcome,
+            unknown,
             concluded,
             no_further_action,
         }
     }
 
-    /// The share of concluded cases that ended with no further action.
+    /// The share of cases with a known result that ended with no further
+    /// action. Cases still in progress and cases whose outcome is not known
+    /// are in neither number.
     fn no_further_action_share(&self) -> Option<f64> {
         (self.concluded > 0).then(|| f64::from(self.no_further_action) / f64::from(self.concluded))
     }
@@ -165,22 +199,25 @@ fn summary(ctx: &ReportContext, crimes: &Crimes, stats: &Stats) -> String {
         }
     };
     let months = crimes.months.len();
-    let period = if months == MONTHS {
+    let complete = months == MONTHS;
+    let period = if complete {
         format!("the {MONTHS} months to {}", crimes.latest.label())
     } else {
-        // Said as it is: not a year.
-        let first = crimes.months.first().map_or(crimes.latest, |m| m.month);
+        // Never reads as a year: it says how many months it is.
         format!(
-            "the {months} months from {} to {} (not a full {MONTHS})",
-            first.label(),
+            "{months} of the {MONTHS} months to {}",
             crimes.latest.label()
         )
     };
     let noun = if stats.total == 1 { "crime" } else { "crimes" };
     let mut text = format!(
-        "{} {noun} recorded by the police within about a mile of {place} in {period}.",
+        "{} {noun} recorded by the police in the area around {place} (within about a mile, \
+         1.6 km, of the middle of its 250 m grid square) in {period}.",
         stats.total
     );
+    if !complete {
+        text.push_str(" This is less than a full year's total.");
+    }
     if let Some((category, count)) = stats.by_category.first() {
         let _ = write!(
             text,
@@ -211,12 +248,14 @@ fn details(ctx: &ReportContext, crimes: &Crimes, stats: &Stats) -> Map<String, V
             "months_covered": crimes.months.len(),
             "months_expected": MONTHS,
             "months_unpublished": crimes.unpublished,
+            "months_missing": crimes.missing,
         },
         "by_category": by_category,
         "by_month": by_month,
         "outcomes": {
             "recorded": stats.with_outcome,
             "concluded": stats.concluded,
+            "unknown": stats.unknown,
             "no_further_action": stats.no_further_action,
             "no_further_action_share": stats.no_further_action_share(),
         },
@@ -348,6 +387,7 @@ mod tests {
             latest: "2026-09".parse().unwrap(),
             months,
             unpublished: Vec::new(),
+            missing: Vec::new(),
         }
     }
 
@@ -364,8 +404,9 @@ mod tests {
         assert_eq!(card.severity(), Severity::Info);
         assert_eq!(
             card.summary(),
-            "120 crimes recorded by the police within about a mile of this property in the 12 \
-             months to Sep 2026. Most common: burglary (120)."
+            "120 crimes recorded by the police in the area around this property (within about a \
+             mile, 1.6 km, of the middle of its 250 m grid square) in the 12 months to Sep \
+             2026. Most common: burglary (120)."
         );
         let details = card.details().unwrap();
         assert_eq!(details["total"], 120);
@@ -430,15 +471,16 @@ mod tests {
     #[test]
     fn unpublished_months_are_named_and_the_period_is_not_called_a_year() {
         let mut crimes = year(10);
-        let missing = crimes.months.remove(0);
-        crimes.unpublished.push(missing.month);
+        let absent = crimes.months.remove(0);
+        crimes.unpublished.push(absent.month);
         let card = card(&ctx(Precision::BuildingUprn), &crimes);
         assert!(
             card.summary()
-                .contains("the 11 months from Nov 2025 to Sep 2026 (not a full 12)"),
+                .contains("in 11 of the 12 months to Sep 2026."),
             "{}",
             card.summary()
         );
+        assert!(card.summary().contains("less than a full year's total"));
         assert_eq!(card.details().unwrap()["period"]["months_covered"], 11);
         assert_eq!(
             card.details().unwrap()["period"]["months_unpublished"],
@@ -453,9 +495,42 @@ mod tests {
     }
 
     #[test]
+    fn months_that_could_not_be_fetched_in_time_are_named_and_not_a_year() {
+        let mut crimes = year(10);
+        let late: Vec<YearMonth> = crimes.months.drain(..5).map(|m| m.month).collect();
+        crimes.missing = late;
+        let card = card(&ctx(Precision::BuildingUprn), &crimes);
+        assert!(
+            card.summary()
+                .contains("in 7 of the 12 months to Sep 2026."),
+            "{}",
+            card.summary()
+        );
+        assert!(card.summary().contains("less than a full year's total"));
+        assert!(!card.summary().contains("in the 12 months"));
+        let details = card.details().unwrap();
+        assert_eq!(details["total"], 70);
+        assert_eq!(details["period"]["months_covered"], 7);
+        assert_eq!(
+            details["period"]["months_missing"],
+            json!(["2025-10", "2025-11", "2025-12", "2026-01", "2026-02"])
+        );
+        let caveat = card
+            .caveats()
+            .iter()
+            .find(|c| c.contains("could not be fetched in time"))
+            .expect("a caveat about the missing months");
+        assert!(
+            caveat.starts_with("5 of 12 months could not be fetched in time")
+                && caveat.contains("covers only 7 months"),
+            "{caveat}"
+        );
+    }
+
+    #[test]
     fn a_postcode_centroid_says_so() {
         let card = card(&ctx(Precision::PostcodeCentroidOnly), &year(10));
-        assert!(card.summary().contains("of the centre of BA1 1LN"));
+        assert!(card.summary().contains("around the centre of BA1 1LN"));
         assert!(
             card.caveats()
                 .iter()
@@ -503,11 +578,13 @@ mod tests {
     }
 
     #[test]
-    fn no_further_action_is_a_share_of_concluded_cases_only() {
+    fn no_further_action_is_a_share_of_cases_with_a_known_result_only() {
         let mut crimes = year(0);
         crimes.months[11].tallies = vec![
             tally("burglary", Some("Under investigation"), 50),
             tally("burglary", Some("Awaiting court outcome"), 10),
+            tally("burglary", Some("Status update unavailable"), 40),
+            tally("burglary", Some("Court result unavailable"), 5),
             tally(
                 "burglary",
                 Some("Investigation complete; no suspect identified"),
@@ -519,10 +596,26 @@ mod tests {
         ];
         let card = card(&ctx(Precision::BuildingUprn), &crimes);
         let outcomes = &card.details().unwrap()["outcomes"];
-        assert_eq!(outcomes["recorded"], 70);
+        assert_eq!(outcomes["recorded"], 115);
+        // Unknown outcomes are in neither the numerator nor the denominator,
+        // and are reported, so 8 of 10 known results, not 8 of 55.
+        assert_eq!(outcomes["unknown"], 45);
         assert_eq!(outcomes["concluded"], 10);
         assert_eq!(outcomes["no_further_action"], 8);
         assert_eq!(outcomes["no_further_action_share"], 0.8);
+    }
+
+    #[test]
+    fn an_outcome_the_police_add_that_reads_as_unavailable_is_unknown() {
+        let mut crimes = year(0);
+        crimes.months[11].tallies = vec![
+            tally("burglary", Some("Appeal result unavailable"), 9),
+            tally("burglary", Some("Unable to prosecute suspect"), 1),
+        ];
+        let card = card(&ctx(Precision::BuildingUprn), &crimes);
+        let outcomes = &card.details().unwrap()["outcomes"];
+        assert_eq!(outcomes["unknown"], 9);
+        assert_eq!(outcomes["no_further_action_share"], 1.0);
     }
 
     #[test]
