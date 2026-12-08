@@ -226,6 +226,13 @@ The default licence is the
   - **The EA asks for common request patterns** (`/id/floods` with no filter) for
     the best cache hits. Undercroft uses `lat`, `long` and `dist` instead, which
     the reference documents as supported, and shares entries through the 250 m grid.
+- **Verified 2026-12-08 (recording the 2.7 contract scenarios):**
+  - **A filtered list can be very slow on a miss in the EA's own cache.**
+    `/id/floods?lat=&long=&dist=5` took 4.6 s for Westminster and 27 s for Bath on
+    first asking, then about 0.1 s for the same URL. The client's 3 s request
+    timeout turns such a miss into `UNAVAILABLE` / `TIMEOUT` (the fetch carries on
+    and warms the cache for the next report). Seen twice in one afternoon, once
+    by the live smoke check.
 - **Caveats:**
   - A beta or trial service with no SLA, and not for safety-critical use. It does
     not replace the EA's own warnings.
