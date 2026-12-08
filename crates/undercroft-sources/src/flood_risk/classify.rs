@@ -33,12 +33,14 @@ pub const ZONES_IGNORE_DEFENCES: &str = "Flood zones ignore flood defences and a
 
 /// What the three point queries found. A dataset whose query failed is
 /// shown as its own `UNAVAILABLE` card, so one slow layer does not hide the
-/// others' findings.
+/// others' findings. Each answer comes with its own [`Retrieval`], so each
+/// card says how its own dataset was fetched: one served stale does not mark
+/// the others stale.
 #[derive(Debug, Clone)]
 pub struct Findings {
-    pub zones: Result<Vec<ZoneMatch>, SourceError>,
-    pub rivers_and_sea: Result<Vec<BandMatch>, SourceError>,
-    pub surface_water: Result<Vec<BandMatch>, SourceError>,
+    pub zones: Result<(Vec<ZoneMatch>, Retrieval), SourceError>,
+    pub rivers_and_sea: Result<(Vec<BandMatch>, Retrieval), SourceError>,
+    pub surface_water: Result<(Vec<BandMatch>, Retrieval), SourceError>,
 }
 
 /// The two NaFRA2 layers.
@@ -91,18 +93,38 @@ pub fn zones_source() -> SourceRef {
     )
 }
 
-/// Three cards, one per dataset, in a fixed order.
-pub fn cards(ctx: &ReportContext, findings: &Findings, retrieval: &Retrieval) -> Vec<CatchCard> {
+/// Three cards, one per dataset, in a fixed order, each stamped with its own
+/// dataset's retrieval.
+pub fn cards(ctx: &ReportContext, findings: &Findings) -> Vec<CatchCard> {
+    let (zones, zones_retrieval) = split(&findings.zones);
+    let (rivers_and_sea, rivers_and_sea_retrieval) = split(&findings.rivers_and_sea);
+    let (surface_water, surface_water_retrieval) = split(&findings.surface_water);
     vec![
-        zone_card(ctx, &findings.zones, retrieval),
+        zone_card(ctx, &zones, &zones_retrieval),
         band_card(
             ctx,
             Layer::RiversAndSea,
-            &findings.rivers_and_sea,
-            retrieval,
+            &rivers_and_sea,
+            &rivers_and_sea_retrieval,
         ),
-        band_card(ctx, Layer::SurfaceWater, &findings.surface_water, retrieval),
+        band_card(
+            ctx,
+            Layer::SurfaceWater,
+            &surface_water,
+            &surface_water_retrieval,
+        ),
     ]
+}
+
+/// One dataset's answer and its retrieval. A failed query has no retrieval;
+/// its card is `UNAVAILABLE` and carries no provenance, so any will do.
+fn split<T: Clone>(
+    read: &Result<(T, Retrieval), SourceError>,
+) -> (Result<T, SourceError>, Retrieval) {
+    match read {
+        Ok((value, retrieval)) => (Ok(value.clone()), *retrieval),
+        Err(err) => (Err(err.clone()), Retrieval::live_now()),
+    }
 }
 
 /// Where the check was made, in words that stay true at the report's
@@ -577,18 +599,17 @@ mod tests {
     #[test]
     fn a_failed_dataset_is_its_own_unavailable_card() {
         let findings = Findings {
-            zones: Ok(vec![zone(FloodZone::Zone3, "river", "modelled")]),
+            zones: Ok((
+                vec![zone(FloodZone::Zone3, "river", "modelled")],
+                retrieval(),
+            )),
             rivers_and_sea: Err(upstream(UpstreamError::Timeout)),
             surface_water: Err(upstream(UpstreamError::decode(
                 "feature has no `risk_band`",
             ))),
         };
 
-        let cards = cards(
-            &ctx(Precision::PostcodeCentroidOnly),
-            &findings,
-            &retrieval(),
-        );
+        let cards = cards(&ctx(Precision::PostcodeCentroidOnly), &findings);
 
         let ids: Vec<&str> = cards.iter().map(|c| c.id().as_str()).collect();
         assert_eq!(
@@ -620,17 +641,45 @@ mod tests {
     }
 
     #[test]
+    fn each_card_is_stamped_with_its_own_datasets_retrieval() {
+        let stale = Retrieval {
+            retrieved_at: datetime!(2026-12-01 09:00 UTC),
+            freshness: Freshness::Stale,
+            data_as_of: None,
+        };
+        let findings = Findings {
+            zones: Ok((vec![], retrieval())),
+            rivers_and_sea: Ok((vec![], retrieval())),
+            surface_water: Ok((vec![band(RiskBand::High)], stale)),
+        };
+
+        let cards = cards(&ctx(Precision::PostcodeCentroidOnly), &findings);
+
+        let stamps: Vec<_> = cards
+            .iter()
+            .map(|card| {
+                let provenance = card.provenance().unwrap();
+                (provenance.freshness, provenance.retrieved_at)
+            })
+            .collect();
+        assert_eq!(
+            stamps,
+            [
+                (Freshness::Live, retrieval().retrieved_at),
+                (Freshness::Live, retrieval().retrieved_at),
+                (Freshness::Stale, stale.retrieved_at),
+            ]
+        );
+    }
+
+    #[test]
     fn cards_survive_the_wire_rules() {
         let findings = Findings {
-            zones: Ok(vec![]),
-            rivers_and_sea: Ok(vec![band(RiskBand::Medium)]),
+            zones: Ok((vec![], retrieval())),
+            rivers_and_sea: Ok((vec![band(RiskBand::Medium)], retrieval())),
             surface_water: Err(upstream(UpstreamError::Timeout)),
         };
-        for card in cards(
-            &ctx(Precision::PostcodeCentroidOnly),
-            &findings,
-            &retrieval(),
-        ) {
+        for card in cards(&ctx(Precision::PostcodeCentroidOnly), &findings) {
             let json = serde_json::to_value(&card).unwrap();
             let back: CatchCard = serde_json::from_value(json).unwrap();
             assert_eq!(back, card);

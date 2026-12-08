@@ -127,6 +127,10 @@ enum Behaviour {
     /// hangs until the deadline it was given, then times out, as
     /// `UpstreamClient` does.
     AnswerThenHang(Vec<Answer>),
+    /// Answers through the cache, every time live (its TTL is zero), after a
+    /// supporting read that does not stamp the cards: it answers the first
+    /// time, then fails, so it is served stale.
+    WithSideRead(Vec<Answer>),
     /// Answers through the cache after the upstream takes this long, or times
     /// out at the deadline it was given if that comes first.
     SlowUpstream(Duration, Vec<Answer>),
@@ -263,6 +267,23 @@ impl Source for Fake {
                         tokio::time::sleep_until(deadline).await;
                         Err(UpstreamError::Timeout.into())
                     }
+                })
+                .await
+            }
+            Behaviour::WithSideRead(answers) => {
+                let (side, _retrieval) = fx
+                    .cached_with_retrieval("side", Duration::ZERO, move |_| async move {
+                        if call == 0 {
+                            Ok(Fetched::new(1_u8))
+                        } else {
+                            Err(UpstreamError::Timeout.into())
+                        }
+                    })
+                    .await?;
+                assert_eq!(side, 1);
+                let answers = answers.clone();
+                fx.cached_for("key", Duration::ZERO, move |_| async move {
+                    Ok(Fetched::new(answers))
                 })
                 .await
             }
@@ -806,6 +827,25 @@ async fn the_engine_stamps_stale_data_after_an_upstream_failure() {
     let provenance = stale.provenance().unwrap();
     assert_eq!(provenance.freshness, Freshness::Stale);
     assert_eq!(provenance.retrieved_at, live.retrieved_at);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_read_with_its_own_retrieval_is_not_stamped_on_the_cards() {
+    let flood = Fake::new(
+        SourceId::EaFloodWarnings,
+        Behaviour::WithSideRead(vec![answer("ea-flood-warnings.main", Rating::Info)]),
+    );
+    let engine = engine([flood]);
+
+    timed_report(&engine, context(Country::England)).await;
+    let (second, _) = timed_report(&engine, context(Country::England)).await;
+
+    // The side read was served stale the second time; the card is dated by
+    // the recorded read alone, which was fetched live.
+    let provenance = card(&second, "ea-flood-warnings.main")
+        .provenance()
+        .unwrap();
+    assert_eq!(provenance.freshness, Freshness::Live);
 }
 
 #[tokio::test(start_paused = true)]

@@ -34,8 +34,9 @@ use crate::ReportContext;
 /// - set freshness: when the source reads through [`Fetcher::cached`] (or
 ///   reports a retrieval with [`Fetcher::record`]), the engine restamps every
 ///   card with how its data was retrieved ([`Retrieval`]). A source that does
-///   neither, such as one reading a bulk dataset it does not record, keeps
-///   the provenance it built.
+///   neither, such as one reading a bulk dataset it does not record, or one
+///   stamping each card from its own read
+///   ([`Fetcher::cached_with_retrieval`]), keeps the provenance it built.
 ///
 /// A source is constructed once at startup, with its
 /// [`UpstreamClient`](undercroft_upstream::UpstreamClient) and any key, and
@@ -489,6 +490,32 @@ impl Fetcher {
         F: FnOnce(Instant) -> Fut + Send + 'static,
         Fut: Future<Output = Result<Fetched<T>, SourceError>> + Send + 'static,
     {
+        let (value, retrieval) = self.cached_with_retrieval(key, ttl, fetch).await?;
+        self.record(retrieval);
+        Ok(value)
+    }
+
+    /// Like [`cached_for`](Self::cached_for), but returns how this one read
+    /// was retrieved instead of recording it, so the engine does not stamp it
+    /// on the source's cards.
+    ///
+    /// For a source whose cards come from different reads: it builds each
+    /// card's provenance from that card's own retrieval (one stale dataset
+    /// must not mark the others' cards stale), or reads supporting data this
+    /// way so that only the data a card reports dates it (a live warnings
+    /// list, not the boundary it was tested against). A source that reads
+    /// only this way keeps the provenance its `classify` builds.
+    pub async fn cached_with_retrieval<T, F, Fut>(
+        &self,
+        key: &str,
+        ttl: Duration,
+        fetch: F,
+    ) -> Result<(T, Retrieval), SourceError>
+    where
+        T: Serialize + DeserializeOwned + Clone + Send + Sync + 'static,
+        F: FnOnce(Instant) -> Fut + Send + 'static,
+        Fut: Future<Output = Result<Fetched<T>, SourceError>> + Send + 'static,
+    {
         let timeout = self.timeout;
         let cached = self
             .cache
@@ -497,12 +524,12 @@ impl Fetcher {
                 fetch(crate::engine::after(timeout))
             })
             .await?;
-        self.record(Retrieval {
+        let retrieval = Retrieval {
             retrieved_at: cached.retrieved_at,
             freshness: cached.freshness,
             data_as_of: cached.data_as_of,
-        });
-        Ok(cached.value)
+        };
+        Ok((cached.value, retrieval))
     }
 
     /// Records a retrieval made without [`cached`](Self::cached), e.g. a

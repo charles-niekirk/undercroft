@@ -585,13 +585,16 @@ async fn one_collection_served_stale_while_the_others_are_live() {
     assert_eq!(surface.severity(), Severity::Red);
     assert_eq!(surface.provenance().unwrap().freshness, Freshness::Stale);
     assert_eq!(card(&second, "flood.zone").severity(), Severity::Clear);
-    // The engine stamps one freshness per source, the stalest of its
-    // fetches, so the live cards are marked stale too. That is
-    // conservative; per-card freshness is a follow-up for the engine.
-    assert_eq!(
-        card(&second, "flood.zone").provenance().unwrap().freshness,
-        Freshness::Stale
-    );
+    // Each card carries its own dataset's freshness: the stale surface
+    // water answer does not mark the live ones stale.
+    for live in ["flood.zone", "flood.rivers-sea"] {
+        let provenance = card(&second, live).provenance().unwrap();
+        assert_eq!(provenance.freshness, Freshness::Live, "{live}");
+        assert!(
+            provenance.retrieved_at > surface.provenance().unwrap().retrieved_at,
+            "{live}"
+        );
+    }
 }
 
 #[tokio::test]

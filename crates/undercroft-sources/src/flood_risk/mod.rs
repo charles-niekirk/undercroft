@@ -85,12 +85,15 @@ impl FloodRisk {
         self
     }
 
-    /// One dataset's matches for `point`, through the cache.
+    /// One dataset's matches for `point`, through the cache, with how they
+    /// were retrieved. Not recorded with the engine: each card is stamped
+    /// with its own dataset's retrieval.
     async fn read<M>(
+        &self,
         fx: &Fetcher,
         client: &FloodRiskClient,
         point: Point<f64>,
-    ) -> Result<Vec<M>, SourceError>
+    ) -> Result<(Vec<M>, Retrieval), SourceError>
     where
         M: Matched + Serialize + DeserializeOwned + Clone + Send + Sync + 'static,
     {
@@ -102,7 +105,7 @@ impl FloodRisk {
             point.x(),
             point.y()
         );
-        fx.cached(&key, move |deadline| async move {
+        fx.cached_with_retrieval(&key, self.ttl, move |deadline| async move {
             let matches = client.contained::<M>(point, deadline).await?;
             Ok(Fetched::new(matches))
         })
@@ -152,9 +155,9 @@ impl Source for FloodRisk {
         let wgs84 = ctx.coordinates.wgs84;
         let point = Point::new(wgs84.longitude, wgs84.latitude);
         let (zones, rivers_and_sea, surface_water) = join3(
-            Self::read::<ZoneMatch>(fx, &self.zones, point),
-            Self::read::<BandMatch>(fx, &self.rivers_and_sea, point),
-            Self::read::<BandMatch>(fx, &self.surface_water, point),
+            self.read::<ZoneMatch>(fx, &self.zones, point),
+            self.read::<BandMatch>(fx, &self.rivers_and_sea, point),
+            self.read::<BandMatch>(fx, &self.surface_water, point),
         )
         .await;
         // The engine logs only a source that fails outright, so say which
@@ -188,8 +191,10 @@ impl Source for FloodRisk {
         &self,
         ctx: &ReportContext,
         findings: Findings,
-        retrieval: &Retrieval,
+        _retrieval: &Retrieval,
     ) -> Vec<CatchCard> {
-        classify::cards(ctx, &findings, retrieval)
+        // Nothing was recorded with the engine: each card carries its own
+        // dataset's retrieval (see `read`).
+        classify::cards(ctx, &findings)
     }
 }

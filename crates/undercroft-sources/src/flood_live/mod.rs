@@ -115,20 +115,26 @@ impl FloodLive {
     async fn areas(&self, fx: &Fetcher, cell: GridKey) -> Result<Areas, SourceError> {
         let client = self.client.clone();
         let key = format!("areas/d{AREAS_RADIUS_KM}/{cell}");
-        fx.cached_for(&key, AREAS_TTL, move |deadline| async move {
-            Ok(Fetched::new(client.areas(cell.centre(), deadline).await?))
-        })
-        .await
+        // Not stamped on the card: see `fetch`.
+        let (areas, _) = fx
+            .cached_with_retrieval(&key, AREAS_TTL, move |deadline| async move {
+                Ok(Fetched::new(client.areas(cell.centre(), deadline).await?))
+            })
+            .await?;
+        Ok(areas)
     }
 
     async fn boundary(&self, fx: &Fetcher, notation: &str) -> Result<Boundary, SourceError> {
         let client = self.client.clone();
         let owned = notation.to_owned();
         let key = format!("boundary/{notation}");
-        fx.cached_for(&key, AREAS_TTL, move |deadline| async move {
-            Ok(Fetched::new(client.boundary(&owned, deadline).await?))
-        })
-        .await
+        // Not stamped on the card: see `fetch`.
+        let (boundary, _) = fx
+            .cached_with_retrieval(&key, AREAS_TTL, move |deadline| async move {
+                Ok(Fetched::new(client.boundary(&owned, deadline).await?))
+            })
+            .await?;
+        Ok(boundary)
     }
 
     /// `boundary`, simplified to fit on a card (`None` if it cannot be).
@@ -144,8 +150,8 @@ impl FloodLive {
         boundary: Value,
     ) -> Result<Option<Value>, SourceError> {
         let key = format!("display/b{GEOMETRY_BUDGET_BYTES}/{notation}");
-        let display: Display = fx
-            .cached_for(&key, AREAS_TTL, move |_| async move {
+        let (display, _): (Display, _) = fx
+            .cached_with_retrieval(&key, AREAS_TTL, move |_| async move {
                 let simplified = tokio::task::spawn_blocking(move || {
                     convert::from_geojson(&boundary)
                         .and_then(|g| simplify::to_geojson_within_budget(&g, GEOMETRY_BUDGET_BYTES))
@@ -220,6 +226,11 @@ impl Source for FloodLive {
         }]
     }
 
+    /// Only the warnings list is read with [`Fetcher::cached_for`], so only
+    /// its retrieval is stamped on the card: the card reports what is in
+    /// force, and when that was fetched. The areas and their boundaries,
+    /// cached for a week, are read without stamping; their age says nothing
+    /// about how current the warnings are.
     async fn fetch(&self, ctx: &ReportContext, fx: &Fetcher) -> Result<Payload, SourceError> {
         let wgs84 = ctx.coordinates.wgs84;
         let point = Point::new(wgs84.longitude, wgs84.latitude);
