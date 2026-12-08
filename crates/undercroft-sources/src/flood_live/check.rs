@@ -137,6 +137,9 @@ pub struct Payload {
     pub areas: Vec<Checked>,
     /// [`Payload::shown_area`]'s boundary, simplified to fit on the card.
     pub display: Option<Value>,
+    /// Whether the list of nearby areas, or a boundary tested, was served
+    /// stale because the EA could not be reached to refresh it.
+    pub areas_stale: bool,
 }
 
 impl Payload {
@@ -343,6 +346,7 @@ mod tests {
             warnings,
             areas,
             display: None,
+            areas_stale: false,
         }
     }
 

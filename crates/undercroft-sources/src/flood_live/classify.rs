@@ -19,6 +19,11 @@ pub const BETA_CAVEAT: &str = "The Environment Agency's real-time flood data is 
 
 /// What live warnings do not say. A report with no warning in force is not a
 /// report of no flood risk.
+/// Shown when the warning areas or their boundaries could not be refreshed.
+pub const STALE_AREAS_CAVEAT: &str = "The flood warning areas used to place this location could \
+    not be refreshed from the Environment Agency, so an older copy was used. Areas rarely \
+    change, but one redrawn recently may be out of date here.";
+
 pub const LIVE_ONLY_CAVEAT: &str = "These are live warnings and alerts only. They say nothing \
      about long-term flood risk: a property can be at high risk of flooding with no warning \
      in force today.";
@@ -97,6 +102,9 @@ pub fn classify(
                 "areas"
             }
         ));
+    }
+    if payload.areas_stale {
+        card = card.with_caveat(STALE_AREAS_CAVEAT);
     }
     vec![card]
 }
@@ -358,6 +366,7 @@ mod tests {
             warnings,
             areas,
             display: None,
+            areas_stale: false,
         };
         // What `fetch` does for the area the card is about.
         payload.display = payload
