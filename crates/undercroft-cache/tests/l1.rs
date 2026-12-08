@@ -503,3 +503,39 @@ async fn live_value_that_does_not_round_trip_is_served_but_not_cached() {
     assert_eq!(again.freshness, Freshness::Live);
     assert_eq!(fetches.get(), 2);
 }
+
+#[tokio::test(start_paused = true)]
+async fn drain_waits_for_flights_to_land_but_no_longer_than_asked() {
+    let cache = Cache::builder().build();
+    for (key, takes) in [("quick", 100), ("slow", 10_000)] {
+        let cache = cache.clone();
+        tokio::spawn(async move {
+            cache
+                .get_or_fetch_until(
+                    SOURCE,
+                    key,
+                    DAY,
+                    tokio::time::Instant::now(),
+                    move || async move {
+                        tokio::time::sleep(Duration::from_millis(takes)).await;
+                        Ok::<_, std::convert::Infallible>(Fetched::new(Payload { n: 1 }))
+                    },
+                )
+                .await
+        });
+    }
+    tokio::time::sleep(Duration::from_millis(1)).await;
+    assert_eq!(cache.flights(), 2);
+
+    let started = tokio::time::Instant::now();
+    assert_eq!(cache.drain(Duration::from_secs(1)).await, 1, "the slow one");
+    assert_eq!(started.elapsed(), Duration::from_secs(1));
+
+    tokio::time::sleep(Duration::from_secs(10)).await;
+    assert_eq!(cache.drain(Duration::from_secs(1)).await, 0);
+    assert_eq!(
+        started.elapsed(),
+        Duration::from_secs(11),
+        "returns at once"
+    );
+}

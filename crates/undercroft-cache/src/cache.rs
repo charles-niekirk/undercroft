@@ -476,6 +476,27 @@ impl Cache {
         .await
     }
 
+    /// How many fetches are in flight now.
+    pub fn flights(&self) -> usize {
+        self.inner.lock_inflight().len()
+    }
+
+    /// Waits for the fetches in flight to land, for at most `within`. For
+    /// shutdown: flights are detached from their callers, so a server that
+    /// has stopped answering requests may still have some caching what they
+    /// fetched. Returns how many were still in flight when it gave up (0 if
+    /// they all landed).
+    pub async fn drain(&self, within: Duration) -> usize {
+        let give_up = tokio::time::Instant::now() + within;
+        loop {
+            let flights = self.flights();
+            if flights == 0 || tokio::time::Instant::now() >= give_up {
+                return flights;
+            }
+            tokio::time::sleep(Duration::from_millis(20).min(within)).await;
+        }
+    }
+
     /// Spawns a task that calls [`purge_expired`](Self::purge_expired) now and
     /// then every `every`, logging the outcome. Abort the handle to stop it.
     ///
