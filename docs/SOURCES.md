@@ -335,10 +335,16 @@ Data Services Platform, under
     categories seen: `Under investigation`, `Awaiting court outcome`, `Investigation
     complete; no suspect identified`, `Unable to prosecute suspect`, `Local resolution`,
     `Further investigation is not in the public interest`, `Action to be taken by
-    another organisation`, `Offender given a caution`. There is no category called "no
-    further action"; Undercroft counts the five "no suspect / unable to prosecute / not in
-    the public interest" outcomes as NFA, and divides by cases that are no longer in
-    progress.
+    another organisation`, `Offender given a caution`, `Suspect charged as part of
+    another case`, and two that are **not outcomes at all**: `Status update
+    unavailable` and `Court result unavailable` (107 of 240 trimmed Belfast crimes, where
+    PSNI sends no updates, and 20 and 15 of 480 Bath ones). There is
+    no category called "no further action"; Undercroft counts the five "no suspect /
+    unable to prosecute / not in the public interest" outcomes as NFA, and divides by
+    cases with a known result: not those still in progress (`Under investigation`,
+    `Awaiting court outcome`) and not the unknown ones (those two, or any outcome
+    reading "… unavailable"). The unknown count is on the card (`outcomes.unknown`) so
+    a share of known results is never read as a share of all.
 - **Size and speed:** a town cell is 500–1,500 crimes a month (Bath 576, Belfast 1,528) and
   answers in 0.2–0.8 s. Central London answers in **4–7 s** with 4,000+ crimes a month.
   No point query near 10,000 crimes has been seen, so only the polygon limit is confirmed.
@@ -349,7 +355,10 @@ Data Services Platform, under
   `{"error": "too_many_requests", "retry_after": 30}`. A bucket of 4 a second with no
   burst drew one 429 in 13; 3 a second with no burst was clean in three runs, so
   Undercroft uses **3 requests a second, burst 1**, shared by every report. A cold
-  report is 13 requests, so about 4 s of pacing.
+  report is 13 requests, so about 4 s of pacing, and two cold reports at once want more
+  tokens than one report's deadline allows, so a report shows the months it counted
+  (named, and never as a 12-month figure) instead of failing. After a 429, every report
+  stays away until its `Retry-After` (30 s).
 - **Month data is cached per 250 m grid cell**, with the API asked at the cell's centre.
   The 1-mile circle is therefore centred up to about 180 m from the property.
 - **Attribution:** none is stated beyond the OGL; Undercroft shows "Contains public sector
