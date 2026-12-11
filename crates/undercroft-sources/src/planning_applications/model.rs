@@ -640,7 +640,7 @@ mod tests {
 
     use super::*;
 
-    fn planit(overrides: serde_json::Value) -> serde_json::Value {
+    fn planit(overrides: &serde_json::Value) -> serde_json::Value {
         let mut record = json!({
             "uid": "26/00123/FUL",
             "area_name": "Exampleton",
@@ -662,7 +662,7 @@ mod tests {
 
     #[test]
     fn a_planit_record_becomes_an_application() {
-        let app = planit_application(planit(json!({}))).unwrap();
+        let app = planit_application(planit(&json!({}))).unwrap();
         assert_eq!(app.reference, "26/00123/FUL");
         assert_eq!(app.authority, "Exampleton");
         assert_eq!(app.status, Status::Permitted);
@@ -686,11 +686,11 @@ mod tests {
             ("Other", Status::Unknown),
             ("something new", Status::Unknown),
         ] {
-            let app = planit_application(planit(json!({"app_state": word}))).unwrap();
+            let app = planit_application(planit(&json!({"app_state": word}))).unwrap();
             assert_eq!(app.status, status, "{word}");
         }
         assert_eq!(
-            planit_application(planit(json!({"app_state": null})))
+            planit_application(planit(&json!({"app_state": null})))
                 .unwrap()
                 .status,
             Status::Unknown
@@ -701,7 +701,7 @@ mod tests {
             ("Small", Size::Other),
             ("Huge", Size::Unknown),
         ] {
-            let app = planit_application(planit(json!({"app_size": word}))).unwrap();
+            let app = planit_application(planit(&json!({"app_size": word}))).unwrap();
             assert_eq!(app.size, size, "{word}");
         }
     }
@@ -716,14 +716,14 @@ mod tests {
             json!({"location": {"type": "Point", "coordinates": [-1.5]}}),
             json!({"location": {"type": "Point", "coordinates": [500.0, 52.5]}}),
         ] {
-            assert!(planit_application(planit(bad.clone())).is_none(), "{bad}");
+            assert!(planit_application(planit(&bad)).is_none(), "{bad}");
         }
         assert!(planit_application(json!("not a record")).is_none());
     }
 
     #[test]
     fn a_link_that_is_not_http_is_not_kept() {
-        let app = planit_application(planit(json!({
+        let app = planit_application(planit(&json!({
             "url": "javascript:alert(1)",
             "link": "https://planit.example/planapplic/1/",
         })))
@@ -732,21 +732,21 @@ mod tests {
             app.url.as_deref(),
             Some("https://planit.example/planapplic/1/")
         );
-        let app = planit_application(planit(json!({"url": null, "link": "ftp://x"}))).unwrap();
+        let app = planit_application(planit(&json!({"url": null, "link": "ftp://x"}))).unwrap();
         assert_eq!(app.url, None);
     }
 
     #[test]
     fn descriptions_are_one_line_and_shortened() {
-        let app = planit_application(planit(json!({"description": "a\r\n  b\tc"}))).unwrap();
+        let app = planit_application(planit(&json!({"description": "a\r\n  b\tc"}))).unwrap();
         assert_eq!(app.description, "a b c");
         let long = "word ".repeat(100);
-        let app = planit_application(planit(json!({"description": long}))).unwrap();
+        let app = planit_application(planit(&json!({"description": long}))).unwrap();
         assert!(app.description.chars().count() <= DESCRIPTION_LIMIT + 1);
         assert!(app.description.ends_with('…'));
     }
 
-    fn datahub(overrides: serde_json::Value) -> serde_json::Value {
+    fn datahub(overrides: &serde_json::Value) -> serde_json::Value {
         let mut record = json!({
             "lpa_app_no": "26/00123/FUL",
             "lpa_name": "Exampleton",
@@ -772,7 +772,7 @@ mod tests {
 
     #[test]
     fn a_datahub_record_becomes_an_application() {
-        let app = datahub_application(datahub(json!({}))).unwrap();
+        let app = datahub_application(datahub(&json!({}))).unwrap();
         assert_eq!(app.reference, "26/00123/FUL");
         assert_eq!(app.authority, "Exampleton");
         assert_eq!(app.address, "1, Example Street, EX1 1AA");
@@ -785,14 +785,14 @@ mod tests {
         assert_eq!(app.sources, [SourceId::LondonPlanningDatahub]);
         // Numbers are accepted too.
         let app =
-            datahub_application(datahub(json!({"centroid": {"lat": 52.5, "lon": -1.5}}))).unwrap();
+            datahub_application(datahub(&json!({"centroid": {"lat": 52.5, "lon": -1.5}}))).unwrap();
         assert_eq!(app.latitude, 52.5);
     }
 
     #[test]
     fn datahub_words_map_onto_statuses() {
         let status = |decision: Option<&str>, status: Option<&str>| {
-            datahub_application(datahub(json!({"decision": decision, "status": status})))
+            datahub_application(datahub(&json!({"decision": decision, "status": status})))
                 .unwrap()
                 .status
         };
@@ -828,7 +828,7 @@ mod tests {
     #[test]
     fn datahub_sizes_follow_the_development_type() {
         let size = |development_type: serde_json::Value| {
-            datahub_application(datahub(json!({"development_type": development_type})))
+            datahub_application(datahub(&json!({"development_type": development_type})))
                 .unwrap()
                 .size
         };
@@ -851,7 +851,7 @@ mod tests {
             json!({"centroid": {"lat": "north", "lon": "-1.5"}}),
             json!({"centroid": {"lat": "95", "lon": "-1.5"}}),
         ] {
-            assert!(datahub_application(datahub(bad.clone())).is_none(), "{bad}");
+            assert!(datahub_application(datahub(&bad)).is_none(), "{bad}");
         }
     }
 
@@ -885,7 +885,7 @@ mod tests {
 
     #[test]
     fn one_application_from_both_upstreams_is_recognised_and_merged() {
-        let mut from_planit = planit_application(planit(json!({
+        let mut from_planit = planit_application(planit(&json!({
             "area_name": "Exampleton",
             "app_state": "Undecided",
             "app_size": "Large",
@@ -893,7 +893,7 @@ mod tests {
             "location": {"type": "Point", "coordinates": [-1.5004, 52.5004]},
         })))
         .unwrap();
-        let from_datahub = datahub_application(datahub(json!({
+        let from_datahub = datahub_application(datahub(&json!({
             "lpa_name": "London Borough of Exampleton",
             "lpa_app_no": "26/00123/ful",
             "development_type": null,
@@ -917,25 +917,25 @@ mod tests {
 
     #[test]
     fn the_same_reference_at_another_council_is_another_application() {
-        let a = planit_application(planit(json!({"area_name": "Exampleton"}))).unwrap();
-        let b = datahub_application(datahub(json!({"lpa_name": "Elsewhere"}))).unwrap();
+        let a = planit_application(planit(&json!({"area_name": "Exampleton"}))).unwrap();
+        let b = datahub_application(datahub(&json!({"lpa_name": "Elsewhere"}))).unwrap();
         assert!(!a.same_as(&b));
         // A different reference at the same council is another too.
-        let c = datahub_application(datahub(json!({"lpa_app_no": "26/00999/FUL"}))).unwrap();
+        let c = datahub_application(datahub(&json!({"lpa_app_no": "26/00999/FUL"}))).unwrap();
         assert!(!a.same_as(&c));
     }
 
     #[test]
     fn an_alternative_reference_matches() {
-        let a = planit_application(planit(json!({"reference": "REF/2026/1"}))).unwrap();
-        let b = datahub_application(datahub(json!({"lpa_app_no": "ref/2026/1"}))).unwrap();
+        let a = planit_application(planit(&json!({"reference": "REF/2026/1"}))).unwrap();
+        let b = datahub_application(datahub(&json!({"lpa_app_no": "ref/2026/1"}))).unwrap();
         assert!(a.same_as(&b));
     }
 
     fn page(found: usize, total: u64, skipped: u32, reach: f64) -> Page {
         Page {
             applications: (0..found)
-                .map(|_| planit_application(planit(json!({}))).unwrap())
+                .map(|_| planit_application(planit(&json!({}))).unwrap())
                 .collect(),
             total,
             skipped,

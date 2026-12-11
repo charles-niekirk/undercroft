@@ -46,9 +46,9 @@ const DAILY_REQUESTS: u32 = 300;
 const DAILY_BURST: u32 = 20;
 
 /// How long to stay away after a 429 that did not say when to come back.
-const DEFAULT_COOLDOWN: Duration = Duration::from_secs(10 * 60);
+const DEFAULT_COOLDOWN: Duration = Duration::from_mins(10);
 /// How long to stay away after a 403: PlanIt blocks clients it does not like.
-const BLOCKED_COOLDOWN: Duration = Duration::from_secs(60 * 60);
+const BLOCKED_COOLDOWN: Duration = Duration::from_hours(1);
 
 /// The fields asked for. `distance` is there only because PlanIt will sort
 /// on it when it is, and is not read.
