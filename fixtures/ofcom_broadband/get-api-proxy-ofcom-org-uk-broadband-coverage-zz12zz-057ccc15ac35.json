@@ -18,7 +18,7 @@
         "PostCode": "ZZ12ZZ",
         "Availability": [
           {
-            "UPRN": 10000000001,
+            "UPRN": 900000000101,
             "AddressShortDescription": "FLAT 1, 1, EXAMPLE STREET",
             "PostCode": "ZZ12ZZ",
             "MaxBbPredictedDown": 19,
@@ -31,7 +31,7 @@
             "MaxPredictedUp": 220
           },
           {
-            "UPRN": 10000000002,
+            "UPRN": 900000000102,
             "AddressShortDescription": "FLAT 2, 1, EXAMPLE STREET",
             "PostCode": "ZZ12ZZ",
             "MaxBbPredictedDown": 19,
@@ -44,7 +44,7 @@
             "MaxPredictedUp": 20
           },
           {
-            "UPRN": 10000000003,
+            "UPRN": 900000000103,
             "AddressShortDescription": "FLAT 3, 1, EXAMPLE STREET",
             "PostCode": "ZZ12ZZ",
             "MaxBbPredictedDown": 9,
@@ -57,7 +57,7 @@
             "MaxPredictedUp": 1
           },
           {
-            "UPRN": 10000000004,
+            "UPRN": 900000000104,
             "AddressShortDescription": "FLAT 4, 1, EXAMPLE STREET",
             "PostCode": "ZZ12ZZ",
             "MaxBbPredictedDown": -1,

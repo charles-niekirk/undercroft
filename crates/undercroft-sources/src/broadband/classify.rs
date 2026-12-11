@@ -25,12 +25,16 @@
 //!
 //! Whatever the precision, a postcode with an address that has no prediction,
 //! or a row that could not be read, is never `CLEAR`: it is at best `INFO`.
-//! No rows at all is `UNAVAILABLE` / `NO_PROPERTY_MATCH`, never "has
-//! broadband". Ofcom's descriptors (`Basic`, `Superfast`, `Ultrafast`) are
+//! No rows at all is a rated `INFO` card ("Ofcom has no coverage predictions
+//! for this postcode; this is not the same as no broadband"), never "has
+//! broadband". It is rated, not `UNAVAILABLE`, so that Ofcom's attribution and
+//! disclaimer accompany it. A postcode summary says it covers only the
+//! premises Ofcom lists, and one whose rows were cut short (Ofcom counted more
+//! than it sent) is at best `INFO`, with a caveat. Ofcom's descriptors (`Basic`, `Superfast`, `Ultrafast`) are
 //! used as written, as its terms require.
 
 use serde_json::{Map, Value, json};
-use undercroft_core::{CardId, CatchCard, Category, MatchType, Rating, UnavailableReason, Uprn};
+use undercroft_core::{CardId, CatchCard, Category, MatchType, Rating, Uprn};
 use undercroft_engine::Retrieval;
 
 use super::model::{Coverage, GIGABIT_MBIT, Row, Speeds, Tier};
@@ -48,6 +52,14 @@ pub const PREDICTION_CAVEAT: &str = "These are speeds Ofcom's data predicts, fro
     premises: if no prediction is shown for an address, that does not mean broadband is \
     unavailable. Check availability on the providers' own websites.";
 
+/// Said on a `CLEAR` postcode summary: Ofcom's rows are the premises it lists.
+pub const LISTED_ONLY_CAVEAT: &str = "This covers only the premises Ofcom lists in the postcode; \
+    a property Ofcom does not list may differ.";
+
+/// Said when Ofcom counted more rows than it sent.
+pub const TRUNCATED_CAVEAT: &str = "Ofcom counted more premises in this postcode than it \
+    returned, so not all premises were returned and this summary may leave out the worst.";
+
 /// What the report is about, as far as broadband goes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Subject {
@@ -64,15 +76,7 @@ pub fn cards(coverage: &Coverage, subject: Subject, retrieval: &Retrieval) -> Ve
 
 fn card(coverage: &Coverage, subject: Subject, retrieval: &Retrieval) -> CatchCard {
     if coverage.rows.is_empty() {
-        return CatchCard::unavailable(
-            BROADBAND_CARD,
-            Category::Connectivity,
-            UnavailableReason::NoPropertyMatch,
-            source_ref(),
-            BROADBAND_TITLE,
-            "Ofcom's data has no broadband predictions for this postcode. That does not mean \
-             broadband is unavailable: check availability on internet providers' websites.",
-        );
+        return no_rows_card(subject, retrieval);
     }
     if let Some(uprn) = subject.uprn {
         let mut own = coverage.rows.iter().filter(|r| r.uprn == uprn.get());
@@ -114,10 +118,53 @@ fn object(value: Value) -> Map<String, Value> {
     }
 }
 
+/// Ofcom has no rows for the postcode (its 404 "Post code not found", which
+/// it also sends for real postcodes). A rated `INFO` card rather than
+/// `UNAVAILABLE`: it presents Ofcom's answer, so Ofcom's acknowledgement and
+/// disclaimer must accompany it, and the engine adds a source's attributions
+/// only when one of its cards is rated. It is never a finding of broadband.
+fn no_rows_card(subject: Subject, retrieval: &Retrieval) -> CatchCard {
+    let provenance = retrieval.provenance(source_ref(), MatchType::PostcodeMatch);
+    let details = object(json!({
+        "scope": "postcode",
+        "property_match": property_match(subject, false),
+        "addresses": 0,
+        "unreadable_rows": 0,
+    }));
+    finish(
+        CatchCard::rated(
+            BROADBAND_CARD,
+            Category::Connectivity,
+            Rating::Info,
+            provenance,
+            "Broadband (postcode summary)",
+            "Ofcom has no coverage predictions for this postcode (this is not the same as no \
+             broadband). Check availability on internet providers' websites.",
+        ),
+        details,
+    )
+}
+
+/// How the report's property relates to the rows, for `details`.
+fn property_match(subject: Subject, listed: bool) -> &'static str {
+    if listed {
+        "uprn"
+    } else if subject.uprn.is_some() {
+        "uprn_not_in_ofcom_rows"
+    } else if subject.uprn_requested {
+        "uprn_not_used"
+    } else {
+        "not_chosen"
+    }
+}
+
 fn property_card(coverage: &Coverage, row: &Row, retrieval: &Retrieval) -> CatchCard {
     let tier = row.tier();
     let mut rating = rating_of(tier);
-    // A row that could not be read might have been this property's own.
+    // The property's own row was read, but a row that could not be read might
+    // be a second, worse one for the same UPRN (Ofcom has listed no UPRN twice,
+    // but nothing stops it): so it is never CLEAR. It cannot be told apart,
+    // since an unreadable row may not even have a readable UPRN.
     if coverage.skipped > 0 {
         rating = rating.min(Rating::Info);
     }
@@ -234,19 +281,17 @@ fn postcode_card(coverage: &Coverage, subject: Subject, retrieval: &Retrieval) -
     let mut rating = rating_of(worst_tier);
     // An address with no prediction, or a row that could not be read, might be
     // the property: no reassurance.
-    if unpredicted > 0 || coverage.skipped > 0 {
+    // The same if Ofcom counted more rows than it sent: the missing ones
+    // may be the property, or a worse address.
+    if unpredicted > 0 || coverage.skipped > 0 || coverage.counted.is_some() {
         rating = rating.min(Rating::Info);
     }
-    let property_match = if subject.uprn.is_some() {
+    let property_match = property_match(subject, false);
+    if subject.uprn.is_some() {
         // A building was chosen and Ofcom has no row for it: nothing was said
         // about the property, so neither alarm (RED) nor reassure (CLEAR).
         rating = rating.max(Rating::Amber).min(Rating::Info);
-        "uprn_not_in_ofcom_rows"
-    } else if subject.uprn_requested {
-        "uprn_not_used"
-    } else {
-        "not_chosen"
-    };
+    }
 
     let n = rows.len();
     let addresses = if n == 1 {
@@ -269,18 +314,32 @@ fn postcode_card(coverage: &Coverage, subject: Subject, retrieval: &Retrieval) -
         ),
     };
     let finding = finding_text(rows, best, worst);
-    let gap = if unpredicted > 0 {
-        format!(
-            " {unpredicted} have no prediction at all, which does not mean they have no \
-             broadband."
-        )
-    } else {
-        String::new()
+    let gap = match unpredicted {
+        0 => String::new(),
+        1 => " 1 has no prediction at all, which does not mean it has no broadband.".to_owned(),
+        n => format!(" {n} have no prediction at all, which does not mean they have no broadband."),
     };
-    let summary = with_skipped(format!("{lead} {finding}{gap}"), coverage.skipped);
+    // Said whatever the rating: the card covers only the premises Ofcom lists.
+    let scope = if property_match == "uprn_not_in_ofcom_rows" {
+        ""
+    } else {
+        " It covers only the premises Ofcom lists in the postcode: a property Ofcom does not \
+         list may differ."
+    };
+    let truncated = coverage.counted.map_or_else(String::new, |counted| {
+        format!(
+            " Ofcom counted {counted} rows for the postcode but sent {}, so not all premises \
+             were returned.",
+            rows.len() + coverage.skipped as usize
+        )
+    });
+    let summary = with_skipped(
+        format!("{lead} {finding}{gap}{scope}{truncated}"),
+        coverage.skipped,
+    );
 
     let provenance = retrieval.provenance(source_ref(), MatchType::PostcodeMatch);
-    let details = object(json!({
+    let mut details = object(json!({
         "scope": "postcode",
         "property_match": property_match,
         "addresses": n,
@@ -296,18 +355,27 @@ fn postcode_card(coverage: &Coverage, subject: Subject, retrieval: &Retrieval) -
         },
         "gigabit_capable_addresses": gigabit,
         "unreadable_rows": coverage.skipped,
+        "ofcom_counted_rows": coverage.counted,
     }));
-    finish(
-        CatchCard::rated(
-            BROADBAND_CARD,
-            Category::Connectivity,
-            rating,
-            provenance,
-            "Broadband (postcode summary)",
-            summary,
-        ),
-        details,
-    )
+    if coverage.counted.is_none() {
+        details.remove("ofcom_counted_rows");
+    }
+    let mut card = CatchCard::rated(
+        BROADBAND_CARD,
+        Category::Connectivity,
+        rating,
+        provenance,
+        "Broadband (postcode summary)",
+        summary,
+    );
+    if rating == Rating::Clear {
+        // On top of the open-data caveat a CLEAR card carries.
+        card = card.with_caveat(LISTED_ONLY_CAVEAT);
+    }
+    if coverage.counted.is_some() {
+        card = card.with_caveat(TRUNCATED_CAVEAT);
+    }
+    finish(card, details)
 }
 
 #[cfg(test)]
@@ -338,6 +406,7 @@ mod tests {
 
     fn coverage(downs: &[Option<u32>]) -> Coverage {
         Coverage {
+            counted: None,
             rows: downs
                 .iter()
                 .enumerate()
@@ -455,7 +524,7 @@ mod tests {
     fn an_address_without_a_prediction_stops_a_postcode_being_clear() {
         let card = the_card(&coverage(&[Some(1800), None]), postcode());
         assert_eq!(card.severity(), Severity::Info);
-        assert!(card.summary().contains("1 have no prediction at all"));
+        assert!(card.summary().contains("1 has no prediction at all"));
         assert_eq!(detail(&card, "addresses_by_tier")["no_prediction"], 1);
         // But a bad worst address still wins.
         let card = the_card(&coverage(&[Some(19), None]), postcode());
@@ -479,19 +548,52 @@ mod tests {
     }
 
     #[test]
-    fn no_rows_is_never_broadband() {
+    fn no_rows_is_an_info_card_that_is_not_broadband() {
         for subject in [postcode(), property(100)] {
             let card = the_card(&Coverage::default(), subject);
-            assert_eq!(card.severity(), Severity::Unavailable);
+            assert_eq!(card.severity(), Severity::Info);
             assert_eq!(
-                card.unavailable_reason(),
-                Some(UnavailableReason::NoPropertyMatch)
+                card.provenance().unwrap().match_type,
+                MatchType::PostcodeMatch
             );
-            assert!(
-                card.summary()
-                    .contains("does not mean broadband is unavailable")
-            );
+            assert!(card.summary().contains(
+                "Ofcom has no coverage predictions for this postcode (this is not the same as no broadband)"
+            ));
+            assert_eq!(detail(&card, "addresses"), 0);
         }
+    }
+
+    #[test]
+    fn a_clear_postcode_says_it_covers_only_the_premises_ofcom_lists() {
+        let card = the_card(&coverage(&[Some(1800), Some(900)]), postcode());
+        assert_eq!(card.severity(), Severity::Clear);
+        assert_eq!(card.caveats()[0], undercroft_core::OPEN_DATA_CAVEAT);
+        assert!(card.caveats().contains(&LISTED_ONLY_CAVEAT.to_owned()));
+        assert!(
+            card.summary()
+                .contains("covers only the premises Ofcom lists")
+        );
+        // A chosen property Ofcom does not list is not told that twice.
+        let card = the_card(&coverage(&[Some(1800)]), property(999));
+        assert!(!card.summary().contains("covers only the premises"));
+    }
+
+    #[test]
+    fn rows_cut_short_are_never_clear_and_say_so() {
+        let mut rows = coverage(&[Some(1800), Some(900)]);
+        rows.counted = Some(40);
+        for subject in [postcode(), property(999)] {
+            let card = the_card(&rows, subject);
+            assert_eq!(card.severity(), Severity::Info, "{card:?}");
+            assert!(card.summary().contains("counted 40 rows"));
+            assert!(card.summary().contains("not all premises were returned"));
+            assert!(card.caveats().contains(&TRUNCATED_CAVEAT.to_owned()));
+            assert_eq!(detail(&card, "ofcom_counted_rows"), 40);
+        }
+        // A bad worst address still wins.
+        rows.rows.push(row(7, Some(10)));
+        rows.counted = Some(40);
+        assert_eq!(the_card(&rows, postcode()).severity(), Severity::Red);
     }
 
     #[test]
@@ -499,6 +601,7 @@ mod tests {
         let rows = Coverage {
             rows: vec![row(100, Some(1800)), row(100, Some(19))],
             skipped: 0,
+            counted: None,
         };
         assert_eq!(the_card(&rows, property(100)).severity(), Severity::Red);
     }

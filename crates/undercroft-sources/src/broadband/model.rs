@@ -20,29 +20,57 @@ pub(super) struct RawCoverage {
     count: Option<u64>,
 }
 
-/// One UPRN's row. Speeds are in Mbit/s; Ofcom writes `-1` for "no such
-/// service predicted".
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "PascalCase")]
-struct RawRow {
-    #[serde(rename = "UPRN")]
-    uprn: u64,
-    #[serde(default)]
-    max_bb_predicted_down: Option<i64>,
-    #[serde(default)]
-    max_bb_predicted_up: Option<i64>,
-    #[serde(default)]
-    max_sfbb_predicted_down: Option<i64>,
-    #[serde(default)]
-    max_sfbb_predicted_up: Option<i64>,
-    #[serde(default)]
-    max_ufbb_predicted_down: Option<i64>,
-    #[serde(default)]
-    max_ufbb_predicted_up: Option<i64>,
-    #[serde(default)]
-    max_predicted_down: Option<i64>,
-    #[serde(default)]
-    max_predicted_up: Option<i64>,
+/// A JSON number, or a string holding one, as a float. Ofcom documents integers,
+/// but a row must not be lost because a field arrives as `0.5` or `"80"`.
+fn number(value: &Value) -> Option<f64> {
+    match value {
+        Value::Number(n) => n.as_f64(),
+        Value::String(text) => text.trim().parse().ok(),
+        _ => None,
+    }
+}
+
+/// One speed field of a row, in Mbit/s. Absent, `null`, `-1` and anything not
+/// above zero are "no prediction" (`Ok(None)`); a positive speed is floored
+/// to whole Mbit/s, so that a boundary is never crossed by rounding up (29.9
+/// is not Superfast), but never below 1, so that a slow prediction is not
+/// read as none. `Err` if the field holds something that is not a number.
+fn speed(row: &Value, name: &str) -> Result<Option<u32>, ()> {
+    let Some(value) = row.get(name).filter(|v| !v.is_null()) else {
+        return Ok(None);
+    };
+    let v = number(value).ok_or(())?;
+    if v.is_nan() || v <= 0.0 {
+        return Ok(None);
+    }
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    Ok(Some((v.floor().min(f64::from(u32::MAX)) as u32).max(1)))
+}
+
+/// A row's UPRN: a positive integer, as a JSON number or a numeric string.
+fn uprn(row: &Value) -> Option<u64> {
+    match row.get("UPRN")? {
+        Value::Number(n) => n.as_u64(),
+        Value::String(text) => text.trim().parse().ok(),
+        _ => None,
+    }
+    .filter(|u| *u > 0)
+}
+
+fn read_row(value: &Value) -> Option<Row> {
+    let tier = |down: &str, up: &str| -> Result<Speeds, ()> {
+        Ok(Speeds {
+            down: speed(value, down)?,
+            up: speed(value, up)?,
+        })
+    };
+    Some(Row {
+        uprn: uprn(value)?,
+        basic: tier("MaxBbPredictedDown", "MaxBbPredictedUp").ok()?,
+        superfast: tier("MaxSfbbPredictedDown", "MaxSfbbPredictedUp").ok()?,
+        ultrafast: tier("MaxUfbbPredictedDown", "MaxUfbbPredictedUp").ok()?,
+        overall: tier("MaxPredictedDown", "MaxPredictedUp").ok()?,
+    })
 }
 
 /// The predicted speeds of one service tier, in Mbit/s. `None` is "no
@@ -51,16 +79,6 @@ struct RawRow {
 pub struct Speeds {
     pub down: Option<u32>,
     pub up: Option<u32>,
-}
-
-impl Speeds {
-    fn new(down: Option<i64>, up: Option<i64>) -> Self {
-        let read = |v: Option<i64>| v.filter(|v| *v > 0).and_then(|v| u32::try_from(v).ok());
-        Self {
-            down: read(down),
-            up: read(up),
-        }
-    }
 }
 
 /// How fast the best predicted service is, by Ofcom's names.
@@ -154,36 +172,47 @@ pub struct Coverage {
     /// Rows that could not be read, skipped so that one odd row does not hide
     /// the others. They are counted so that no summary reads as complete.
     pub skipped: u32,
+    /// Set when Ofcom counted more rows than it sent (a capped or paged
+    /// listing, which has not been seen): the rows received, and how many it
+    /// counted. A summary of them is not the whole postcode.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub counted: Option<u64>,
 }
 
 impl RawCoverage {
-    /// The rows, or an error if Ofcom's own count does not match its list or
-    /// no row at all can be read.
+    /// The rows, or an error if Ofcom's own count is lower than the rows it
+    /// sent, if no row at all can be read, or if it counted rows but sent
+    /// none. A count higher than the rows sent is kept as
+    /// [`Coverage::counted`]: those rows are real, and the summary says that
+    /// it is not complete.
     pub(super) fn into_coverage(self) -> Result<Coverage, UpstreamError> {
         let listed = self.availability.len();
-        if let Some(count) = self.count
-            && count != listed as u64
-        {
-            return Err(UpstreamError::decode(format!(
-                "Ofcom counted {count} rows but listed {listed}"
-            )));
+        let mut counted = None;
+        if let Some(count) = self.count {
+            match count.cmp(&(listed as u64)) {
+                std::cmp::Ordering::Less => {
+                    return Err(UpstreamError::decode(format!(
+                        "Ofcom counted {count} rows but listed {listed}"
+                    )));
+                }
+                std::cmp::Ordering::Greater if listed == 0 => {
+                    return Err(UpstreamError::decode(format!(
+                        "Ofcom counted {count} rows but listed none"
+                    )));
+                }
+                std::cmp::Ordering::Greater => counted = Some(count),
+                std::cmp::Ordering::Equal => {}
+            }
         }
         let mut rows = Vec::with_capacity(listed);
         let mut skipped = 0_u32;
         for (index, value) in self.availability.iter().enumerate() {
-            match RawRow::deserialize(value) {
-                Ok(raw) if raw.uprn > 0 => rows.push(Row {
-                    uprn: raw.uprn,
-                    basic: Speeds::new(raw.max_bb_predicted_down, raw.max_bb_predicted_up),
-                    superfast: Speeds::new(raw.max_sfbb_predicted_down, raw.max_sfbb_predicted_up),
-                    ultrafast: Speeds::new(raw.max_ufbb_predicted_down, raw.max_ufbb_predicted_up),
-                    overall: Speeds::new(raw.max_predicted_down, raw.max_predicted_up),
-                }),
-                _ => {
-                    skipped += 1;
-                    // Not the row, nor the error's text: they can quote an address.
-                    tracing::warn!(index, "skipped an Ofcom row that could not be read");
-                }
+            if let Some(row) = read_row(value) {
+                rows.push(row);
+            } else {
+                skipped += 1;
+                // Not the row: it can quote an address.
+                tracing::warn!(index, "skipped an Ofcom row that could not be read");
             }
         }
         if rows.is_empty() && skipped > 0 {
@@ -191,7 +220,11 @@ impl RawCoverage {
                 "none of the {skipped} Ofcom rows could be read"
             )));
         }
-        Ok(Coverage { rows, skipped })
+        Ok(Coverage {
+            rows,
+            skipped,
+            counted,
+        })
     }
 }
 
@@ -290,7 +323,49 @@ mod tests {
     }
 
     #[test]
-    fn a_count_that_disagrees_with_the_rows_is_an_error() {
-        assert!(parse(r#"{"Count":2,"Availability":[{"UPRN":1}]}"#).is_err());
+    fn a_count_below_the_rows_is_an_error_and_above_them_is_a_truncated_listing() {
+        assert!(parse(r#"{"Count":1,"Availability":[{"UPRN":1},{"UPRN":2}]}"#).is_err());
+        // Counted but none sent: nothing to summarise.
+        assert!(parse(r#"{"Count":3,"Availability":[]}"#).is_err());
+        let coverage = parse(r#"{"Count":5,"Availability":[{"UPRN":1},{"UPRN":2}]}"#).unwrap();
+        assert_eq!(coverage.rows.len(), 2);
+        assert_eq!(coverage.counted, Some(5));
+        let whole = parse(r#"{"Count":2,"Availability":[{"UPRN":1},{"UPRN":2}]}"#).unwrap();
+        assert_eq!(whole.counted, None);
+    }
+
+    #[test]
+    fn a_fractional_string_or_odd_number_is_still_a_row() {
+        // A 0.5 Mbit/s row next to a fast one must not vanish.
+        let coverage = parse(
+            r#"{"Count":4,"Availability":[
+            {"UPRN":1,"MaxBbPredictedDown":0.5,"MaxPredictedDown":0.5},
+            {"UPRN":"2","MaxBbPredictedDown":"29.9","MaxPredictedDown":"29.9"},
+            {"UPRN":3,"MaxSfbbPredictedDown":"80","MaxPredictedDown":80.0},
+            {"UPRN":4,"MaxPredictedDown":1800.7,"MaxBbPredictedDown":null}]}"#,
+        )
+        .unwrap();
+        assert_eq!(coverage.skipped, 0);
+        let downs: Vec<_> = coverage.rows.iter().map(Row::best_down).collect();
+        // Floored, never below 1 and never over a boundary.
+        assert_eq!(downs, [Some(1), Some(29), Some(80), Some(1800)]);
+        let tiers: Vec<_> = coverage.rows.iter().map(Row::tier).collect();
+        assert_eq!(
+            tiers,
+            [Tier::Basic, Tier::Basic, Tier::Superfast, Tier::Ultrafast]
+        );
+        assert_eq!(coverage.rows[1].uprn, 2);
+    }
+
+    #[test]
+    fn a_field_that_is_not_a_number_skips_the_row_and_counts_it() {
+        let coverage = parse(
+            r#"{"Availability":[{"UPRN":1,"MaxPredictedDown":1800},
+            {"UPRN":2,"MaxPredictedDown":"fast"},
+            {"UPRN":"x","MaxPredictedDown":10}]}"#,
+        )
+        .unwrap();
+        assert_eq!(coverage.rows.len(), 1);
+        assert_eq!(coverage.skipped, 2);
     }
 }

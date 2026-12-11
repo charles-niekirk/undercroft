@@ -27,11 +27,11 @@ const KEY: &str = "test-key-0123456789abcdef";
 const UNKNOWN: &str = "ZZ1 1ZZ";
 const MIXED: &str = "ZZ1 2ZZ";
 const FAST: &str = "ZZ1 3ZZ";
-const ULTRAFAST_FLAT: u64 = 10_000_000_001;
-const SUPERFAST_FLAT: u64 = 10_000_000_002;
-const BASIC_FLAT: u64 = 10_000_000_003;
-const NO_PREDICTION_FLAT: u64 = 10_000_000_004;
-const NOT_LISTED: u64 = 10_000_000_099;
+const ULTRAFAST_FLAT: u64 = 900_000_000_101;
+const SUPERFAST_FLAT: u64 = 900_000_000_102;
+const BASIC_FLAT: u64 = 900_000_000_103;
+const NO_PREDICTION_FLAT: u64 = 900_000_000_104;
+const NOT_LISTED: u64 = 900_000_000_199;
 
 fn ctx(postcode: &str, uprn: Option<u64>) -> ReportContext {
     let uprn = uprn.map(|u| Uprn::new(u).unwrap());
@@ -121,14 +121,19 @@ async fn card_at(engine: &Engine, postcode: &str, uprn: Option<u64>) -> Value {
 // -- Replayed fixtures ---------------------------------------------------------
 
 #[tokio::test]
-async fn an_unknown_postcode_is_no_property_match_never_broadband() {
+async fn an_unknown_postcode_is_info_never_broadband_and_carries_ofcoms_attribution() {
     let engine = replaying();
     for uprn in [None, Some(ULTRAFAST_FLAT)] {
         let card = card_at(&engine, UNKNOWN, uprn).await;
         assert_eq!(card["id"], "broadband.coverage");
-        assert_eq!(card["severity"], "UNAVAILABLE", "{card:#}");
-        assert_eq!(card["unavailable_reason"], "NO_PROPERTY_MATCH");
-        assert!(card["summary"].as_str().unwrap().contains("does not mean"));
+        // Rated (not UNAVAILABLE) so that Ofcom's attribution and disclaimer
+        // come with it: card_at checks they do.
+        assert_eq!(card["severity"], "INFO", "{card:#}");
+        assert_eq!(card["provenance"]["match_type"], "POSTCODE_MATCH");
+        assert!(card["summary"].as_str().unwrap().contains(
+            "Ofcom has no coverage predictions for this postcode (this is not the same as no broadband)"
+        ));
+        assert_eq!(card["details"]["addresses"], 0);
     }
 }
 
@@ -155,7 +160,7 @@ async fn a_postcode_is_rated_by_its_worst_address() {
     // Ofcom's rows are not the card: no address, no UPRN.
     let text = card.to_string();
     assert!(!text.contains("EXAMPLE STREET"), "{text}");
-    assert!(!text.contains("1000000000"), "{text}");
+    assert!(!text.contains("90000000"), "{text}");
 }
 
 #[tokio::test]
@@ -215,7 +220,7 @@ fn rows(n: usize) -> Value {
     let rows: Vec<Value> = (0..n)
         .map(|i| {
             json!({
-                "UPRN": 10_000_000_000_u64 + i as u64 + 1,
+                "UPRN": 900_000_000_100_u64 + i as u64 + 1,
                 "AddressShortDescription": "1, EXAMPLE STREET",
                 "PostCode": "ZZ12ZZ",
                 "MaxBbPredictedDown": 19, "MaxBbPredictedUp": 1,
@@ -268,7 +273,7 @@ async fn a_report_is_cached_and_the_card_says_so() {
     let first = card_at(&engine, MIXED, None).await;
     assert_eq!(first["provenance"]["cached"], false);
     // Another property in the same postcode reads the same cached rows.
-    let second = card_at(&engine, MIXED, Some(10_000_000_001)).await;
+    let second = card_at(&engine, MIXED, Some(900_000_000_101)).await;
     assert_eq!(second["provenance"]["cached"], true);
     assert_eq!(second["provenance"]["match_type"], "UPRN_MATCH");
 }
@@ -343,6 +348,58 @@ async fn a_row_that_cannot_be_read_is_counted_and_stops_a_clear() {
             .unwrap()
             .contains("could not be read")
     );
+}
+
+#[tokio::test]
+async fn a_listing_cut_short_is_summarised_as_info_with_a_caveat() {
+    let server = MockServer::start().await;
+    let mut body = rows(2);
+    body["Count"] = json!(500);
+    Mock::given(method("GET"))
+        .respond_with(json_body(200, &body))
+        .mount(&server)
+        .await;
+
+    // Two Ultrafast rows would be CLEAR; with 498 not sent they are not.
+    let card = card_at(&mocked(&server), MIXED, None).await;
+    assert_eq!(card["severity"], "INFO", "{card:#}");
+    assert_eq!(card["details"]["ofcom_counted_rows"], 500);
+    assert!(
+        card["summary"]
+            .as_str()
+            .unwrap()
+            .contains("not all premises were returned")
+    );
+    let caveats = card["caveats"].to_string();
+    assert!(
+        caveats.contains("not all premises were returned"),
+        "{caveats}"
+    );
+}
+
+#[tokio::test]
+async fn a_fractional_speed_or_string_uprn_does_not_hide_a_red() {
+    let server = MockServer::start().await;
+    let mut body = rows(2);
+    // Row 1 is 0.5 Mbit/s with a string UPRN: slow, not skipped.
+    body["Availability"][0] = json!({
+        "UPRN": "900000000101",
+        "MaxBbPredictedDown": 0.5, "MaxBbPredictedUp": 0.1,
+        "MaxSfbbPredictedDown": -1, "MaxUfbbPredictedDown": -1,
+        "MaxPredictedDown": 0.5, "MaxPredictedUp": 0.1,
+    });
+    Mock::given(method("GET"))
+        .respond_with(json_body(200, &body))
+        .mount(&server)
+        .await;
+    let engine = mocked(&server);
+
+    let card = card_at(&engine, MIXED, None).await;
+    assert_eq!(card["severity"], "RED", "{card:#}");
+    assert_eq!(card["details"]["unreadable_rows"], 0);
+    let card = card_at(&engine, MIXED, Some(900_000_000_101)).await;
+    assert_eq!(card["severity"], "RED", "{card:#}");
+    assert_eq!(card["details"]["tier"], "Basic");
 }
 
 // -- Not configured, and the key -------------------------------------------------
@@ -433,18 +490,23 @@ fn rows_are_kept_for_at_most_ofcoms_one_month_and_calls_paced_at_100_a_minute() 
             .ttl()
             <= MAX_TTL
     );
-    assert_eq!(DEFAULT_RATE_LIMIT.requests().get(), 100);
+    // A GCRA lets through the rate plus the burst in any period: that must
+    // not pass Ofcom's 100 a minute.
     assert_eq!(DEFAULT_RATE_LIMIT.period(), Duration::from_secs(60));
+    assert!(
+        DEFAULT_RATE_LIMIT.requests().get() + DEFAULT_RATE_LIMIT.burst().get() <= 100,
+        "{DEFAULT_RATE_LIMIT:?}"
+    );
 }
 
 // -- The fixtures ------------------------------------------------------------------
 
 const FICTIONAL_POSTCODES: &[&str] = &["ZZ11ZZ", "ZZ12ZZ", "ZZ13ZZ"];
 const FICTIONAL_UPRNS: &[u64] = &[
-    10_000_000_001,
-    10_000_000_002,
-    10_000_000_003,
-    10_000_000_004,
+    900_000_000_101,
+    900_000_000_102,
+    900_000_000_103,
+    900_000_000_104,
 ];
 const FICTIONAL_ADDRESSES: &[&str] = &[
     "FLAT 1, 1, EXAMPLE STREET",

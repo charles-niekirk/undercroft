@@ -23,7 +23,9 @@
 //!   ([`attributions`]), word for word.
 //! - **Descriptors** (`Basic`, `Superfast`, `Ultrafast`) are used as Ofcom
 //!   writes them.
-//! - **Rate limit:** 100 calls a minute on the basic tier ([`DEFAULT_RATE_LIMIT`]).
+//! - **Rate limit:** 100 calls a minute on the basic tier; the client paces at 90 a
+//!   minute with a burst of 10, so that no 60 seconds see more than 100
+//!   ([`DEFAULT_RATE_LIMIT`]).
 //!   The 50,000-calls-per-28-days quota is not tracked: the cache makes a
 //!   report's call rare.
 //!
@@ -46,7 +48,10 @@ use undercroft_engine::{
 };
 use undercroft_upstream::{BreakerState, RateLimit, Url};
 
-pub use classify::{BROADBAND_CARD, BROADBAND_TITLE, PREDICTION_CAVEAT, Subject};
+pub use classify::{
+    BROADBAND_CARD, BROADBAND_TITLE, LISTED_ONLY_CAVEAT, PREDICTION_CAVEAT, Subject,
+    TRUNCATED_CAVEAT,
+};
 pub use client::{DEFAULT_BASE_URL, DEFAULT_RATE_LIMIT};
 pub use key::{InvalidKey, OfcomKey};
 pub use model::{Coverage, GIGABIT_MBIT, Row, SUPERFAST_MBIT, Speeds, Tier, ULTRAFAST_MBIT};

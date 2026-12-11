@@ -165,7 +165,7 @@ expression: stable(report)
         "stale": false
       },
       "severity": "AMBER",
-      "summary": "This is a summary of the postcode (2 addresses in Ofcom's data), not of one property. Predicted download speeds run from 80 Mbit/s at the slowest address to 1800 Mbit/s at the fastest; 1 of them has no Ultrafast broadband predicted.",
+      "summary": "This is a summary of the postcode (2 addresses in Ofcom's data), not of one property. Predicted download speeds run from 80 Mbit/s at the slowest address to 1800 Mbit/s at the fastest; 1 of them has no Ultrafast broadband predicted. It covers only the premises Ofcom lists in the postcode: a property Ofcom does not list may differ.",
       "title": "Broadband (postcode summary)"
     },
     {

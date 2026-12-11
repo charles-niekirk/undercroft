@@ -19,8 +19,10 @@ use super::model::{Coverage, RawCoverage};
 pub const DEFAULT_BASE_URL: &str = "https://api-proxy.ofcom.org.uk";
 
 /// Ofcom's basic tier allows 100 calls a minute (and 50,000 in a rolling 28
-/// days), whatever the burst: so the pace is 100 a minute, bursting at most 10.
-pub const DEFAULT_RATE_LIMIT: RateLimit = RateLimit::per_minute(100).with_burst(10);
+/// days). The limiter is a GCRA: over any 60 seconds it lets through the
+/// rate's 90 calls plus the burst of 10, so 100 at most, and never the 110 that
+/// `per_minute(100).with_burst(10)` would.
+pub const DEFAULT_RATE_LIMIT: RateLimit = RateLimit::per_minute(90).with_burst(10);
 
 /// What Ofcom says, in a 404, of a postcode it has no rows for.
 const NOT_FOUND: &str = "Post code not found";
@@ -103,7 +105,8 @@ impl BroadbandClient {
         if matches!(status.as_u16(), 401 | 403) {
             tracing::warn!(
                 status = status.as_u16(),
-                "Ofcom key rejected: check {} (the key may be wrong or expired)",
+                "Ofcom key rejected: check {} (the key may be wrong or expired, or the \
+                 28-day quota may be used up)",
                 super::KEY_ENV
             );
         }
