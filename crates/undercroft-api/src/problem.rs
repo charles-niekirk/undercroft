@@ -27,9 +27,16 @@ pub const PROBLEM_JSON: &str = "application/problem+json";
 ///   the Isle of Man.
 /// - `postcode-not-found` (404): the postcode is unknown, terminated, or has
 ///   no location yet.
+/// - `unauthorized` (401): `/v1` needs `Authorization: Bearer <key>` with a
+///   live API key. Missing, malformed, unknown and revoked keys all get the
+///   same body.
+/// - `rate-limited` (429): this API key has used its requests for now;
+///   `Retry-After` says how many seconds to wait.
 /// - `route-not-found` (404) and `method-not-allowed` (405).
 /// - `geocoder-unavailable` (503): the postcode lookup service is down.
 /// - `not-ready` (503): a dependency the endpoint needs is not available.
+/// - `overloaded` (503): too many API key checks are running; `Retry-After`
+///   says when to try again.
 /// - `timeout` (504): the postcode lookup, or the request as a whole, took too
 ///   long.
 /// - `internal` (500): an unexpected error; details stay in the server's logs.
@@ -59,6 +66,16 @@ pub enum ApiError {
     /// The path exists but not for this method.
     #[error("method not allowed")]
     MethodNotAllowed,
+    /// No live API key was given. Deliberately one message for every cause, so
+    /// a response never says whether a key exists or was revoked.
+    #[error("send a valid API key as `Authorization: Bearer <key>`")]
+    Unauthorized,
+    /// The API key has used its quota. `Retry-After` carries the wait.
+    #[error("this API key's rate limit is used up; retry after {retry_after_secs} s")]
+    RateLimited {
+        /// Whole seconds until a request will be accepted, rounded up.
+        retry_after_secs: u64,
+    },
     /// The postcode in the request is not a syntactically valid UK postcode.
     #[error("{0}")]
     InvalidPostcode(String),
@@ -82,6 +99,9 @@ pub enum ApiError {
     /// A dependency the endpoint needs is not available.
     #[error("{0}")]
     NotReady(String),
+    /// Too many API key checks are in progress to start another now.
+    #[error("the server is busy checking API keys; retry shortly")]
+    Overloaded,
     /// Something went wrong that the client cannot fix. Details stay in the logs.
     #[error("internal error")]
     Internal,
@@ -92,13 +112,17 @@ impl ApiError {
     #[must_use]
     pub fn status(&self) -> StatusCode {
         match self {
+            Self::Unauthorized => StatusCode::UNAUTHORIZED,
+            Self::RateLimited { .. } => StatusCode::TOO_MANY_REQUESTS,
             Self::RouteNotFound | Self::PostcodeNotFound(_) => StatusCode::NOT_FOUND,
             Self::MethodNotAllowed => StatusCode::METHOD_NOT_ALLOWED,
             Self::InvalidPostcode(_) | Self::InvalidUprn(_) | Self::UnsupportedTerritory(_) => {
                 StatusCode::UNPROCESSABLE_ENTITY
             }
             Self::Timeout => StatusCode::GATEWAY_TIMEOUT,
-            Self::NotReady(_) | Self::GeocoderUnavailable => StatusCode::SERVICE_UNAVAILABLE,
+            Self::NotReady(_) | Self::GeocoderUnavailable | Self::Overloaded => {
+                StatusCode::SERVICE_UNAVAILABLE
+            }
             Self::Internal => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -108,6 +132,8 @@ impl ApiError {
         match self {
             Self::RouteNotFound => "route-not-found",
             Self::MethodNotAllowed => "method-not-allowed",
+            Self::Unauthorized => "unauthorized",
+            Self::RateLimited { .. } => "rate-limited",
             Self::InvalidPostcode(_) => "invalid-postcode",
             Self::InvalidUprn(_) => "invalid-uprn",
             Self::PostcodeNotFound(_) => "postcode-not-found",
@@ -115,6 +141,7 @@ impl ApiError {
             Self::GeocoderUnavailable => "geocoder-unavailable",
             Self::Timeout => "timeout",
             Self::NotReady(_) => "not-ready",
+            Self::Overloaded => "overloaded",
             Self::Internal => "internal",
         }
     }
@@ -123,6 +150,8 @@ impl ApiError {
         match self {
             Self::RouteNotFound => "Not found",
             Self::MethodNotAllowed => "Method not allowed",
+            Self::Unauthorized => "Unauthorized",
+            Self::RateLimited { .. } => "Too many requests",
             Self::InvalidPostcode(_) => "Invalid postcode",
             Self::InvalidUprn(_) => "Invalid UPRN",
             Self::PostcodeNotFound(_) => "Postcode not found",
@@ -130,6 +159,7 @@ impl ApiError {
             Self::GeocoderUnavailable => "Postcode lookup unavailable",
             Self::Timeout => "Request timed out",
             Self::NotReady(_) => "Service not ready",
+            Self::Overloaded => "Server busy",
             Self::Internal => "Internal server error",
         }
     }
@@ -170,9 +200,23 @@ impl From<GeocodeError> for ApiError {
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let mut response = (self.status(), Json(self.problem())).into_response();
-        response
-            .headers_mut()
-            .insert(header::CONTENT_TYPE, HeaderValue::from_static(PROBLEM_JSON));
+        let headers = response.headers_mut();
+        headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(PROBLEM_JSON));
+        match self {
+            Self::Unauthorized => {
+                headers.insert(
+                    header::WWW_AUTHENTICATE,
+                    HeaderValue::from_static(r#"Bearer realm="undercroft""#),
+                );
+            }
+            Self::RateLimited { retry_after_secs } => {
+                headers.insert(header::RETRY_AFTER, HeaderValue::from(retry_after_secs));
+            }
+            Self::Overloaded => {
+                headers.insert(header::RETRY_AFTER, HeaderValue::from_static("1"));
+            }
+            _ => {}
+        }
         response
     }
 }
@@ -211,6 +255,10 @@ mod tests {
         for error in [
             ApiError::RouteNotFound,
             ApiError::MethodNotAllowed,
+            ApiError::Unauthorized,
+            ApiError::RateLimited {
+                retry_after_secs: 1,
+            },
             ApiError::InvalidPostcode(String::new()),
             ApiError::InvalidUprn(String::new()),
             ApiError::PostcodeNotFound(String::new()),
@@ -218,6 +266,7 @@ mod tests {
             ApiError::GeocoderUnavailable,
             ApiError::Timeout,
             ApiError::NotReady(String::new()),
+            ApiError::Overloaded,
             ApiError::Internal,
         ] {
             let problem = error.problem();
@@ -229,6 +278,28 @@ mod tests {
                 "{slug} is not documented"
             );
         }
+    }
+
+    #[test]
+    fn unauthorized_asks_for_a_bearer_token() {
+        let response = ApiError::Unauthorized.into_response();
+
+        assert_eq!(response.status(), 401);
+        assert_eq!(
+            response.headers()[header::WWW_AUTHENTICATE],
+            r#"Bearer realm="undercroft""#
+        );
+    }
+
+    #[test]
+    fn rate_limited_says_when_to_retry() {
+        let response = ApiError::RateLimited {
+            retry_after_secs: 7,
+        }
+        .into_response();
+
+        assert_eq!(response.status(), 429);
+        assert_eq!(response.headers()[header::RETRY_AFTER], "7");
     }
 
     #[test]

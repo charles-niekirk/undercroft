@@ -9,8 +9,17 @@ use sqlx::{PgPool, postgres::PgPoolOptions};
 use tower::ServiceExt as _;
 use undercroft_api::{AppState, Config, CorsOrigins, PROBLEM_JSON, router};
 
+/// Open mode, as local development runs: these tests are not about API keys
+/// (`tests/auth.rs` is).
+fn open() -> Config {
+    Config {
+        require_api_key: false,
+        ..Config::default()
+    }
+}
+
 fn app(state: AppState) -> Router {
-    router(state, &Config::default())
+    router(state, &open())
 }
 
 async fn get(app: Router, uri: &str) -> Response<Body> {
@@ -138,6 +147,7 @@ async fn cors_allows_any_origin_by_default() {
 #[tokio::test]
 async fn cors_can_be_restricted_to_listed_origins() {
     let config = Config {
+        require_api_key: false,
         cors_origins: CorsOrigins::List(vec![HeaderValue::from_static("https://app.example")]),
         ..Config::default()
     };

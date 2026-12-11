@@ -473,7 +473,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
 
 ## Phase 5 — Production readiness
 
-- [ ] **5.1 API keys and client rate limits** — `feat/5.1-api-keys`
+- [x] **5.1 API keys and client rate limits** — `feat/5.1-api-keys`
   - Depends on: 2.6
   - Model: **Opus 5.5** (security-sensitive authentication)
   - `api_keys` table (argon2 hash, name, quota, created and revoked times).
@@ -512,6 +512,9 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
     + PostGIS sized for the UPRN tables).
   - Secrets management, scheduled ingest refreshes (OS Open UPRN and ONSUD every 6
     weeks, police monthly, IMD yearly), and `docs/RUNBOOK.md`.
+  - Per-IP rate limiting at the edge (the host's proxy or load balancer). 5.1
+    limits only authenticated keys, so a flood of junk keys can still make
+    key checks answer 503 `overloaded` (see ARCHITECTURE.md, API keys).
   - 🔑 The maintainer chooses the host and sets up the account and billing.
 - [x] **5.6 Privacy, licences and docs** ∥ — `docs/5.6-compliance`
   - Depends on: 2.6

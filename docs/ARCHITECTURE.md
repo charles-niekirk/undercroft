@@ -260,6 +260,53 @@ When a source doesn't cover the country, the report shows an `UNAVAILABLE` /
 `OUT_OF_JURISDICTION` card. The `jurisdiction.banner_message` explains coverage for
 Wales, Scotland and NI.
 
+## API keys
+
+Clients send `Authorization: Bearer <key>` on every `/v1` request (PR 5.1,
+`undercroft-api/src/auth.rs` and `keys.rs`). `/healthz`, `/readyz`,
+`/openapi.json` and `/docs` never need a key.
+
+- **Keys** read `uc_live_<public id>_<secret>`: 12 hex digits (48 bits) and 64 hex
+  digits (256 bits), both from the OS CSPRNG. `undercroft keys create --name <name>`
+  prints the full key once. The `api_keys` table keeps the public id in clear and
+  only an Argon2id hash (19 MiB, 2 passes) of the secret. In memory the secret
+  is zeroed when dropped. `keys list` shows ids, names, rates and dates;
+  `keys revoke <public id>` revokes.
+- **Checking a key** is one indexed lookup by public id, then one Argon2id check,
+  run off the async runtime on at most half the CPUs at a time. After a key
+  passes, the SHA-256 of its secret is kept in memory for ten minutes and
+  compared in constant time, so a busy client does not pay Argon2id on every
+  request. Revocation is read from the table on every request, so it takes
+  effect at once.
+- **Under load** a request that cannot start its Argon2id check within 250 ms
+  gets a 503 `overloaded` with `Retry-After: 1` instead of queueing. Keys
+  verified in the last ten minutes need no check, so they keep working.
+- **Refusals look alike.** Missing, malformed, unknown, wrong and revoked keys
+  all get the same 401 `unauthorized` body, and an unknown public id is checked
+  against a dummy hash, so neither the body nor the timing says whether a key
+  exists. If the database is unset or failing, keys cannot be checked, so `/v1`
+  answers 503 `not-ready`: it fails closed.
+- **Rate limits** are per key, not per IP. Each authenticated key gets a
+  `governor` token bucket (in a moka map of up to 10,000 keys, keyed by row id
+  and rate) at its own `rate_per_minute` (`keys create --rate-per-minute`), or
+  else `UNDERCROFT_API_KEY_RATE_PER_MINUTE` (default 60), in bursts of the same
+  size. A refused request spends no quota. Over the limit is a 429
+  `rate-limited` with `Retry-After`. Buckets idle for ten minutes are dropped;
+  they would have refilled anyway.
+- **Residual risk.** Nothing limits a request before its key is checked, so
+  anyone can send well-formed junk keys. Each one costs a database lookup and
+  an Argon2id check. The cap on concurrent checks keeps half the cores free,
+  and the 250 ms wait turns a flood into fast 503s rather than a queue. But
+  while a flood lasts, keys that are not recently verified are refused too.
+  Per-IP limits belong at the edge, in front of the server (5.5).
+- **Not logged.** Keys appear only in the `Authorization` header, which is
+  marked sensitive, and the request log records the method, path and request ID
+  only.
+- **Open mode.** `UNDERCROFT_REQUIRE_API_KEY=false` turns all of this off for
+  local development (`.env.example` sets it). Unset means `true`, so a
+  deployment that forgets the variable is closed; any value other than `true`
+  or `false` stops the server starting.
+
 ## Resilience
 
 - Each source has its own connect and overall timeouts (typically 3–5 s). The report

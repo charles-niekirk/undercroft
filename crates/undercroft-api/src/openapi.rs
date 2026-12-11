@@ -2,7 +2,12 @@
 
 use utoipa::{
     OpenApi,
-    openapi::{ContactBuilder, InfoBuilder, LicenseBuilder},
+    openapi::{
+        ContactBuilder, ContentBuilder, InfoBuilder, LicenseBuilder, ObjectBuilder, Ref, RefOr,
+        ResponseBuilder, Type,
+        header::HeaderBuilder,
+        security::{HttpAuthScheme, HttpBuilder, SecurityRequirement, SecurityScheme},
+    },
 };
 use utoipa_axum::{router::OpenApiRouter, routes};
 
@@ -28,7 +33,12 @@ use crate::{AppState, addresses, health, problem::Problem, reports};
 struct ApiDoc;
 
 /// The routes and their OpenAPI paths, before state is attached.
-pub(crate) fn api_router() -> OpenApiRouter<AppState> {
+///
+/// `protect` wraps the `/v1` routes, e.g. in API key authentication; the
+/// probes stay outside it.
+pub(crate) fn api_router(
+    protect: impl FnOnce(OpenApiRouter<AppState>) -> OpenApiRouter<AppState>,
+) -> OpenApiRouter<AppState> {
     let info = InfoBuilder::new()
         .title("Undercroft API")
         .version(env!("CARGO_PKG_VERSION"))
@@ -48,20 +58,115 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
     let mut doc = ApiDoc::openapi();
     doc.info = info;
 
-    OpenApiRouter::with_openapi(doc)
+    let mut router = OpenApiRouter::with_openapi(doc)
         .routes(routes!(health::healthz))
         .routes(routes!(health::readyz))
         .nest(
             "/v1",
-            OpenApiRouter::new()
-                .routes(routes!(reports::report))
-                .routes(routes!(reports::sources))
-                .routes(routes!(addresses::addresses)),
+            protect(
+                OpenApiRouter::new()
+                    .routes(routes!(reports::report))
+                    .routes(routes!(reports::sources))
+                    .routes(routes!(addresses::addresses)),
+            ),
+        );
+    document_api_keys(router.get_openapi_mut());
+    router
+}
+
+/// How API keys add to a `/v1` operation's 503.
+const UNAVAILABLE_KEYS: &str = "; or API keys cannot be checked (`not-ready`), or too \
+    many key checks are running (`overloaded`, with `Retry-After`)";
+
+/// The name of the bearer API key scheme in `components.securitySchemes`.
+const API_KEY_SCHEME: &str = "api_key";
+
+/// Declares the bearer API key that every `/v1` operation needs, and the 401
+/// and 429 problems it can answer. The probes, `/openapi.json` and `/docs`
+/// need no key.
+fn document_api_keys(doc: &mut utoipa::openapi::OpenApi) {
+    doc.components
+        .get_or_insert_with(Default::default)
+        .add_security_scheme(
+            API_KEY_SCHEME,
+            SecurityScheme::Http(
+                HttpBuilder::new()
+                    .scheme(HttpAuthScheme::Bearer)
+                    .bearer_format("uc_live_<public id>_<secret>")
+                    .description(Some(
+                        "An Undercroft API key, sent as `Authorization: Bearer <key>` on every \
+                         `/v1` request. Each key has its own rate limit. A server run with \
+                         `UNDERCROFT_REQUIRE_API_KEY=false` (local development) ignores it.",
+                    ))
+                    .build(),
+            ),
+        );
+
+    let problem = |description: &str| {
+        ResponseBuilder::new().description(description).content(
+            crate::PROBLEM_JSON,
+            ContentBuilder::new()
+                .schema(Some(Ref::from_schema_name("Problem")))
+                .build(),
         )
+    };
+    let unauthorized = problem(
+        "No live API key: missing, malformed, unknown and revoked keys alike (`unauthorized`)",
+    )
+    .build();
+    let rate_limited = problem("This API key's rate limit is used up (`rate-limited`)")
+        .header(
+            "Retry-After",
+            HeaderBuilder::new()
+                .schema(Some(ObjectBuilder::new().schema_type(Type::Integer)))
+                .description(Some("Seconds to wait before retrying"))
+                .build(),
+        )
+        .build();
+
+    for (_, item) in doc
+        .paths
+        .paths
+        .iter_mut()
+        .filter(|(path, _)| path.starts_with("/v1/"))
+    {
+        for operation in [
+            &mut item.get,
+            &mut item.put,
+            &mut item.post,
+            &mut item.delete,
+            &mut item.options,
+            &mut item.head,
+            &mut item.patch,
+            &mut item.trace,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            operation.security = Some(vec![SecurityRequirement::new(
+                API_KEY_SCHEME,
+                Vec::<String>::new(),
+            )]);
+            let responses = &mut operation.responses.responses;
+            responses.insert("401".to_owned(), unauthorized.clone().into());
+            responses.insert("429".to_owned(), rate_limited.clone().into());
+            match responses.get_mut("503") {
+                Some(RefOr::T(unavailable)) => unavailable.description.push_str(UNAVAILABLE_KEYS),
+                _ => {
+                    responses.insert(
+                        "503".to_owned(),
+                        problem(UNAVAILABLE_KEYS.trim_start_matches("; or "))
+                            .build()
+                            .into(),
+                    );
+                }
+            }
+        }
+    }
 }
 
 /// The complete OpenAPI document.
 #[must_use]
 pub fn openapi() -> utoipa::openapi::OpenApi {
-    api_router().into_openapi()
+    api_router(|v1| v1).into_openapi()
 }

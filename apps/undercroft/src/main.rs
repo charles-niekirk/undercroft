@@ -2,6 +2,7 @@
 
 mod db;
 mod ingest;
+mod keys;
 mod server;
 
 use std::net::SocketAddr;
@@ -54,6 +55,11 @@ enum Command {
         #[arg(long)]
         force: bool,
     },
+    /// Manage client API keys. Applies pending migrations first.
+    Keys {
+        #[command(subcommand)]
+        command: keys::KeysCommand,
+    },
 }
 
 #[tokio::main]
@@ -71,6 +77,7 @@ async fn main() -> anyhow::Result<()> {
             data_dir,
             force,
         } => ingest::run(&dataset, &database_url, data_dir, force).await,
+        Command::Keys { command } => keys::run(command).await,
     };
     // Flushes queued spans, for a couple of seconds at most; blocking, so off
     // the async threads.
@@ -108,5 +115,23 @@ mod tests {
         }
         let error = parse("os-open-uprns").unwrap_err();
         assert_eq!(error.kind(), clap::error::ErrorKind::InvalidValue);
+    }
+
+    #[test]
+    fn keys_subcommands_parse() {
+        let parse = |args: &[&str]| {
+            let mut argv = vec!["undercroft", "keys"];
+            argv.extend_from_slice(args);
+            argv.extend(["--database-url", "postgres://x"]);
+            Cli::try_parse_from(argv)
+        };
+
+        assert!(parse(&["create", "--name", "test client"]).is_ok());
+        assert!(parse(&["create", "--name", "x", "--rate-per-minute", "120"]).is_ok());
+        assert!(parse(&["create", "--name", "x", "--rate-per-minute", "0"]).is_err());
+        assert!(parse(&["list"]).is_ok());
+        assert!(parse(&["revoke", "0123456789ab"]).is_ok());
+        assert!(parse(&["create"]).is_err(), "a name is required");
+        assert!(parse(&["revoke"]).is_err(), "a public id is required");
     }
 }

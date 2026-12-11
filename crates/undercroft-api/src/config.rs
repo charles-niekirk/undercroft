@@ -3,7 +3,7 @@
 //! Every variable is optional. In particular a missing database URL does not stop
 //! the server starting: `/healthz` still answers and `/readyz` reports not ready.
 
-use std::{io::IsTerminal as _, net::SocketAddr, time::Duration};
+use std::{io::IsTerminal as _, net::SocketAddr, num::NonZeroU32, time::Duration};
 
 use axum::http::HeaderValue;
 
@@ -69,6 +69,15 @@ pub struct Config {
     pub cors_origins: CorsOrigins,
     /// `UNDERCROFT_MIGRATE_ON_START`: apply pending migrations before serving.
     pub migrate_on_start: bool,
+    /// `UNDERCROFT_REQUIRE_API_KEY`: whether `/v1` needs `Authorization: Bearer
+    /// <key>`. Unset means `true`, so a deployment that forgets the variable is
+    /// closed, not open. Only an explicit `false` (local development) opens it.
+    pub require_api_key: bool,
+    /// `UNDERCROFT_API_KEY_RATE_PER_MINUTE`: requests an API key may make to
+    /// `/v1` a minute, with bursts of up to that many, unless the key has its
+    /// own rate (`keys create --rate-per-minute`). Applies only when keys are
+    /// required.
+    pub api_key_rate_per_minute: NonZeroU32,
     /// `UNDERCROFT_METRICS_ENABLED` and `UNDERCROFT_METRICS_LISTEN`: whether the
     /// Prometheus `/metrics` endpoint is served, and where.
     pub metrics: MetricsMode,
@@ -85,6 +94,8 @@ impl Default for Config {
             request_timeout: Duration::from_secs(15),
             cors_origins: CorsOrigins::Any,
             migrate_on_start: false,
+            require_api_key: true,
+            api_key_rate_per_minute: NonZeroU32::new(60).expect("60 is not zero"),
             metrics: MetricsMode::Public,
             otel: OtelConfig::default(),
         }
@@ -165,6 +176,25 @@ impl Config {
                     ));
                 }
             },
+            require_api_key: match get("UNDERCROFT_REQUIRE_API_KEY").as_deref() {
+                None | Some("true") => true,
+                Some("false") => false,
+                Some(other) => {
+                    return Err(ConfigError::new(
+                        "UNDERCROFT_REQUIRE_API_KEY",
+                        format!("expected `true` or `false`, got `{other}`"),
+                    ));
+                }
+            },
+            api_key_rate_per_minute: match get("UNDERCROFT_API_KEY_RATE_PER_MINUTE") {
+                None => defaults.api_key_rate_per_minute,
+                Some(v) => v.parse().map_err(|_| {
+                    ConfigError::new(
+                        "UNDERCROFT_API_KEY_RATE_PER_MINUTE",
+                        format!("expected a positive whole number, got `{v}`"),
+                    )
+                })?,
+            },
         })
     }
 }
@@ -220,6 +250,9 @@ mod tests {
         assert_eq!(config.request_timeout, Duration::from_secs(15));
         assert_eq!(config.cors_origins, CorsOrigins::Any);
         assert!(!config.migrate_on_start);
+        assert!(config.require_api_key, "unset must fail closed");
+        assert_eq!(config.api_key_rate_per_minute.get(), 60);
+        assert!(Config::default().require_api_key);
     }
 
     #[test]
@@ -227,11 +260,13 @@ mod tests {
         let config = parse(&[
             ("UNDERCROFT_DATABASE_URL", ""),
             ("UNDERCROFT_MIGRATE_ON_START", " "),
+            ("UNDERCROFT_REQUIRE_API_KEY", ""),
         ])
         .unwrap();
 
         assert_eq!(config.database_url, None);
         assert!(!config.migrate_on_start);
+        assert!(config.require_api_key);
     }
 
     #[test]
@@ -245,6 +280,8 @@ mod tests {
                 "https://a.example, https://b.example",
             ),
             ("UNDERCROFT_MIGRATE_ON_START", "true"),
+            ("UNDERCROFT_REQUIRE_API_KEY", "false"),
+            ("UNDERCROFT_API_KEY_RATE_PER_MINUTE", "600"),
         ])
         .unwrap();
 
@@ -262,6 +299,8 @@ mod tests {
             ])
         );
         assert!(config.migrate_on_start);
+        assert!(!config.require_api_key);
+        assert_eq!(config.api_key_rate_per_minute.get(), 600);
     }
 
     #[test]
@@ -296,6 +335,12 @@ mod tests {
             ("UNDERCROFT_REQUEST_TIMEOUT_SECS", "0"),
             ("UNDERCROFT_REQUEST_TIMEOUT_SECS", "soon"),
             ("UNDERCROFT_MIGRATE_ON_START", "yes"),
+            ("UNDERCROFT_REQUIRE_API_KEY", "no"),
+            ("UNDERCROFT_REQUIRE_API_KEY", "0"),
+            ("UNDERCROFT_REQUIRE_API_KEY", "False"),
+            ("UNDERCROFT_API_KEY_RATE_PER_MINUTE", "0"),
+            ("UNDERCROFT_API_KEY_RATE_PER_MINUTE", "-1"),
+            ("UNDERCROFT_API_KEY_RATE_PER_MINUTE", "lots"),
             ("UNDERCROFT_METRICS_ENABLED", "maybe"),
             ("UNDERCROFT_METRICS_LISTEN", "9090"),
             ("UNDERCROFT_OTEL_SAMPLE_RATIO", "2"),
