@@ -519,6 +519,14 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
   - `docs/DATA-LICENCES.md`: every dataset's licence, attribution text and usage
     restrictions. These include EPC addresses (energy-efficiency purposes only), PPD
     addresses (Royal Mail), and Ofcom terms.
+  - Pre-launch licence checks for the owner, found in Phase 3–4 PRs:
+    - The owner accepted the risk of using EPC addresses to match price paid sales
+      (3.6), even though that is outside the EPC licence's purposes.
+    - EA historic landfill is under the EA Conditional Licence, with a one-year
+      term that ends it automatically. Confirm or renew it with the EA. Its
+      `site_name`/`site_add` can identify a site run by an individual (4.4).
+    - Coal Authority Low Risk Area: data.gov.uk lists its licence as
+      `notspecified`, while gov.uk says OGL. Confirm with the Authority (4.2).
   - Privacy notes: EPC data is personal data under UK GDPR, cache retention equals
     the TTL, and no query logging of postcodes beyond operational needs.
   - `docs/API.md` quickstart.
