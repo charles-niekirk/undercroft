@@ -4668,6 +4668,23 @@ expression: stable(report)
       "title": "Sales history"
     },
     {
+      "category": "CONNECTIVITY",
+      "caveats": [],
+      "id": "broadband.coverage",
+      "provenance": {
+        "cached": false,
+        "licence": "Ofcom API terms of use 2025",
+        "source_dataset": "Ofcom Connected Nations fixed broadband coverage (predicted speeds)",
+        "source_id": "OFCOM_BROADBAND",
+        "source_url": "https://checker.ofcom.org.uk/en-gb/broadband-coverage",
+        "stale": false
+      },
+      "severity": "UNAVAILABLE",
+      "summary": "This service is not set up to use this source, so this check was not made.",
+      "title": "Broadband",
+      "unavailable_reason": "NOT_CONFIGURED"
+    },
+    {
       "category": "RUNNING_COSTS",
       "caveats": [],
       "id": "epc.certificate",
@@ -4709,6 +4726,6 @@ expression: stable(report)
     "clear": 3,
     "info": 2,
     "red": 3,
-    "unavailable": 1
+    "unavailable": 2
   }
 }

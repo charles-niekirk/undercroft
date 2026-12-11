@@ -377,7 +377,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
       state").
   - Model leaves room for the reformed EPC metrics (cost, fabric, heating, smart
     readiness), expected in the second half of 2027.
-- [ ] **3.5 Broadband** ∥ 🔑 — `feat/3.5-broadband`
+- [x] **3.5 Broadband** ∥ 🔑 — `feat/3.5-broadband`
   - Depends on: 3.3
   - Model: **Sonnet 5.5** (a single endpoint plus TTL/terms rules)
   - Ofcom `GET /broadband/coverage/{postcode}` with header `Ocp-Apim-Subscription-Key`

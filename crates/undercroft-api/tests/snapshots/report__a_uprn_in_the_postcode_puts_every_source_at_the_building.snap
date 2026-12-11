@@ -59,6 +59,14 @@ expression: stable(report)
     {
       "text": "Price Paid Data contains address data processed against Ordnance Survey's AddressBase Premium product, which incorporates Royal Mail's PAF® database (Address Data). Royal Mail and Ordnance Survey permit the use of the Address Data for personal and/or non-commercial use, and to display it for the purpose of providing residential property price information services. Any other use of the Address Data needs Royal Mail's permission (address.management@royalmail.com).",
       "url": "https://www.gov.uk/government/statistical-data-sets/price-paid-data-downloads"
+    },
+    {
+      "text": "Powered by Ofcom API",
+      "url": "https://www.ofcom.org.uk/siteassets/resources/images/illustrations/logos/powered-by-ofcom-api.png"
+    },
+    {
+      "text": "The data displayed on broadband coverage availability uses source data from Ofcom. The predicted speeds provided in the API data are provided by the leading UK ISPs. We understand that Ofcom did not receive data for every premise in the UK and that Ofcom continue to work with industry to fill in the gaps. If no predictions are shown for your address this does not necessarily mean broadband is not available and we suggest that you check availability on the ISP websites. For further information about the Ofcom APIs read their FAQs.",
+      "url": "https://www.ofcom.org.uk/__data/assets/pdf_file/0012/130215/API-FAQs.pdf"
     }
   ],
   "cards": [
@@ -383,6 +391,49 @@ expression: stable(report)
       "title": "Roof, glazing, heating and floor area"
     },
     {
+      "category": "CONNECTIVITY",
+      "caveats": [
+        "None recorded in national open data; verify with the local council.",
+        "These are speeds Ofcom's data predicts, from the UK's leading internet providers, not guarantees. Ofcom did not receive data for every premises: if no prediction is shown for an address, that does not mean broadband is unavailable. Check availability on the providers' own websites."
+      ],
+      "details": {
+        "basic": {
+          "down_mbit": 19,
+          "up_mbit": 1
+        },
+        "best_down_mbit": 1800,
+        "best_up_mbit": 220,
+        "gigabit_capable": true,
+        "property_match": "uprn",
+        "scope": "property",
+        "superfast": {
+          "down_mbit": null,
+          "up_mbit": null
+        },
+        "tier": "Ultrafast",
+        "ultrafast": {
+          "down_mbit": 1800,
+          "up_mbit": 220
+        },
+        "unreadable_rows": 0,
+        "uprn": "900000000001"
+      },
+      "id": "broadband.coverage",
+      "provenance": {
+        "cached": false,
+        "licence": "Ofcom API terms of use 2025",
+        "match_type": "UPRN_MATCH",
+        "retrieved_at": "[timestamp]",
+        "source_dataset": "Ofcom Connected Nations fixed broadband coverage (predicted speeds)",
+        "source_id": "OFCOM_BROADBAND",
+        "source_url": "https://checker.ofcom.org.uk/en-gb/broadband-coverage",
+        "stale": false
+      },
+      "severity": "CLEAR",
+      "summary": "Ofcom predicts Ultrafast broadband for this property: the best predicted download speed is 1800 Mbit/s (gigabit-capable).",
+      "title": "Broadband"
+    },
+    {
       "category": "FLOOD_RISK",
       "caveats": [
         "None recorded in national open data; verify with the local council.",
@@ -558,7 +609,7 @@ expression: stable(report)
   },
   "summary": {
     "amber": 1,
-    "clear": 5,
+    "clear": 6,
     "info": 3,
     "red": 2,
     "unavailable": 0

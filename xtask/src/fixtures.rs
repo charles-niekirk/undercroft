@@ -28,6 +28,7 @@ use serde_json::Value;
 use undercroft_core::{CatchCard, UnavailableReason};
 use undercroft_sources::{
     SourcesConfig,
+    broadband::BROADBAND_CARD,
     epc::{CERTIFICATE_CARD, EpcToken},
 };
 use undercroft_upstream::{FixtureMode, UpstreamConfig};
@@ -236,8 +237,10 @@ fn check(
 }
 
 /// Whether a card's `UNAVAILABLE` is what the deployment and query make it,
-/// not an upstream's bad moment: out of jurisdiction anywhere, and for EPC,
-/// no property to match (no UPRN, or no certificate) or no token.
+/// not an upstream's bad moment: out of jurisdiction anywhere, for EPC, no
+/// property to match (no UPRN, or no certificate) or no token, and for
+/// broadband no key (scenarios never record Ofcom: its rows are per-UPRN
+/// data that its terms do not let us keep as a dataset).
 fn expected(card: &CatchCard, reason: UnavailableReason) -> bool {
     reason == UnavailableReason::OutOfJurisdiction
         || (*card.id() == CERTIFICATE_CARD
@@ -245,6 +248,7 @@ fn expected(card: &CatchCard, reason: UnavailableReason) -> bool {
                 reason,
                 UnavailableReason::NoPropertyMatch | UnavailableReason::NotConfigured
             ))
+        || (*card.id() == BROADBAND_CARD && reason == UnavailableReason::NotConfigured)
 }
 
 /// Fixtures of an upstream failing: a 429 or a 5xx, as `status key`.

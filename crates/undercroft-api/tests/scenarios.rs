@@ -93,11 +93,14 @@ fn assert_contained(report: &Value, id: &str) {
 }
 
 /// No card failed: each is rated, out of jurisdiction, or (EPC, in a
-/// report without a UPRN) has no property to match.
+/// report without a UPRN) has no property to match, or (broadband, which no
+/// scenario records: its rows are per-UPRN data) is not configured.
 fn assert_nothing_failed(report: &Value) {
     for card in report["cards"].as_array().unwrap() {
         if card["severity"] == "UNAVAILABLE" {
-            let expected = if card["id"] == "epc.certificate"
+            let expected = if card["id"] == "broadband.coverage" {
+                "NOT_CONFIGURED"
+            } else if card["id"] == "epc.certificate"
                 && report["jurisdiction"]["unsupported_sources"]
                     .as_array()
                     .unwrap()
@@ -541,7 +544,8 @@ async fn bath_crime(reports: &Reports) -> Value {
     let replayed = self::report(&self::reports("constraint-dense"), "BA1 1LN").await;
     for card in report["cards"].as_array().unwrap() {
         if card["id"] != "crime.street" {
-            if card["id"] != "epc.certificate" {
+            // EPC has no property to match; no scenario records Ofcom.
+            if !["epc.certificate", "broadband.coverage"].contains(&card["id"].as_str().unwrap()) {
                 assert_ne!(card["severity"], "UNAVAILABLE", "{card:#}");
             }
             assert_eq!(

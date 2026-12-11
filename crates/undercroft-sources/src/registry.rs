@@ -56,6 +56,7 @@ pub fn register(
         &urls.police_url,
         &urls.epc_url,
         &urls.price_paid_url,
+        &urls.ofcom_url,
     ]
     .into_iter()
     .flatten()
@@ -118,6 +119,9 @@ pub fn register(
         config,
         crate::epc::Epc::new(config)?,
     )?);
+
+    // 3.5 broadband (UNAVAILABLE / NOT_CONFIGURED without UNDERCROFT_OFCOM_KEY)
+    let builder = builder.source(crate::broadband::Broadband::new(config)?);
 
     Ok(builder)
 }

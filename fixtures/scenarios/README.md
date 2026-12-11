@@ -16,6 +16,8 @@ scenario, with a directory per source inside it, in the format of
 The police-failure scenario replays `constraint-dense` with data.police.uk on a
 mock server, so it has no directory of its own.
 
+No scenario records Ofcom broadband: its rows are per-UPRN data (each with an address), and its terms do not let us keep a dataset of them. So scenarios run it without a key, and its card is `UNAVAILABLE` / `NOT_CONFIGURED`, which the suite and the recorder expect. Its replayed fixtures are in `fixtures/ofcom_broadband/`.
+
 `epc-fallback` also records a report for a made-up UPRN. The recorder has no
 database, so it reports the UPRN at building precision pinned at the
 postcode's centre: the point-based sources make the postcode's own requests,

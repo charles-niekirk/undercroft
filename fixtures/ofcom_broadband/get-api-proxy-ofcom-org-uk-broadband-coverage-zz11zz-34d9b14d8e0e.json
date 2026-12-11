@@ -1,0 +1,23 @@
+{
+  "key": "GET https://api-proxy.ofcom.org.uk/broadband/coverage/ZZ11ZZ",
+  "recorded_at": "2026-12-11T16:22:49.587789Z",
+  "request": {
+    "method": "GET",
+    "url": "https://api-proxy.ofcom.org.uk/broadband/coverage/ZZ11ZZ",
+    "headers": {
+      "ocp-apim-subscription-key": "REDACTED"
+    }
+  },
+  "response": {
+    "status": 404,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "json": {
+        "Error": "Post code not found",
+        "PostCode": "ZZ11ZZ"
+      }
+    }
+  }
+}

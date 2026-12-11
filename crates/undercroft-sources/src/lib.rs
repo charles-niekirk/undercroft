@@ -17,6 +17,7 @@
 mod config;
 mod registry;
 
+pub use broadband::KEY_ENV as OFCOM_KEY_ENV;
 pub use config::{ConfigError, Overrides, POSTCODES_URL_ENV, SourcesConfig};
 pub use epc::TOKEN_ENV as EPC_TOKEN_ENV;
 pub use registry::{SourcesError, register};
@@ -43,3 +44,6 @@ pub mod epc;
 
 // 3.6 price paid
 pub mod price_paid;
+
+// 3.5 broadband
+pub mod broadband;

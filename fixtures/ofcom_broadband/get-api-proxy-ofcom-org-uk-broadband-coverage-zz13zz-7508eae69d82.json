@@ -1,0 +1,51 @@
+{
+  "key": "GET https://api-proxy.ofcom.org.uk/broadband/coverage/ZZ13ZZ",
+  "recorded_at": "2026-12-11T16:30:00Z",
+  "request": {
+    "method": "GET",
+    "url": "https://api-proxy.ofcom.org.uk/broadband/coverage/ZZ13ZZ",
+    "headers": {
+      "ocp-apim-subscription-key": "REDACTED"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": {
+      "json": {
+        "PostCode": "ZZ13ZZ",
+        "Availability": [
+          {
+            "UPRN": 900000000101,
+            "AddressShortDescription": "FLAT 1, 1, EXAMPLE STREET",
+            "PostCode": "ZZ13ZZ",
+            "MaxBbPredictedDown": 19,
+            "MaxBbPredictedUp": 1,
+            "MaxSfbbPredictedDown": -1,
+            "MaxSfbbPredictedUp": -1,
+            "MaxUfbbPredictedDown": 1800,
+            "MaxUfbbPredictedUp": 220,
+            "MaxPredictedDown": 1800,
+            "MaxPredictedUp": 220
+          },
+          {
+            "UPRN": 900000000102,
+            "AddressShortDescription": "FLAT 2, 1, EXAMPLE STREET",
+            "PostCode": "ZZ13ZZ",
+            "MaxBbPredictedDown": 19,
+            "MaxBbPredictedUp": 1,
+            "MaxSfbbPredictedDown": -1,
+            "MaxSfbbPredictedUp": -1,
+            "MaxUfbbPredictedDown": 900,
+            "MaxUfbbPredictedUp": 110,
+            "MaxPredictedDown": 900,
+            "MaxPredictedUp": 110
+          }
+        ],
+        "Count": 2
+      }
+    }
+  }
+}
