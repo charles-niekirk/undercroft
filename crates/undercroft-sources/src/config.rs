@@ -1,6 +1,5 @@
 //! What source constructors need from the deployment.
 
-use sqlx::PgPool;
 use undercroft_upstream::{InvalidFixtureMode, RateLimit, UpstreamConfig, Url};
 
 use crate::broadband::{self, OfcomKey};
@@ -11,7 +10,7 @@ pub const POSTCODES_URL_ENV: &str = "UNDERCROFT_POSTCODES_URL";
 
 /// Settings shared by the source modules. Later PRs add the keys and URLs
 /// that individual sources read (`UNDERCROFT_OFCOM_KEY` and so on).
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SourcesConfig {
     /// Live, record or replay transport for every upstream client.
     pub upstream: UpstreamConfig,
@@ -24,11 +23,11 @@ pub struct SourcesConfig {
     /// Ofcom's API subscription key. `None` leaves the broadband source
     /// `NOT_CONFIGURED`; it does not stop startup.
     pub ofcom_key: Option<OfcomKey>,
-    /// The PostGIS pool, for sources that read the bulk datasets
-    /// `undercroft ingest` loads (the police archive, the deprivation
-    /// indices). Not read from the environment: `serve` sets it to its pool.
-    /// `None` leaves crime on the API alone and deprivation `NOT_CONFIGURED`.
-    pub db: Option<PgPool>,
+    /// The database holding the bulk datasets `undercroft ingest` loads. `None`
+    /// leaves the sources that read them (radon) `NOT_CONFIGURED`; it does not
+    /// stop startup. Not read from the environment: `serve` sets it from the
+    /// pool it already holds.
+    pub database: Option<Database>,
     /// Where `Epc::new` keeps the deployment's one EPC client, so that its
     /// rate limit is shared. Leave it at its default.
     pub epc_instance: SharedEpc,
@@ -37,6 +36,30 @@ pub struct SourcesConfig {
     /// against a mock server.
     pub overrides: Overrides,
 }
+
+/// The deployment's database pool, for the sources that read bulk datasets.
+///
+/// It is a handle, not a setting, so it takes no part in comparing configs.
+#[derive(Debug, Clone)]
+pub struct Database(sqlx::PgPool);
+
+impl Database {
+    pub fn new(pool: sqlx::PgPool) -> Self {
+        Self(pool)
+    }
+
+    pub fn pool(&self) -> &sqlx::PgPool {
+        &self.0
+    }
+}
+
+impl PartialEq for Database {
+    fn eq(&self, _other: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for Database {}
 
 /// Replacements for the sources' upstreams, so that
 /// [`register`](crate::register) can be tested end to end against a mock
@@ -89,7 +112,7 @@ impl SourcesConfig {
             postcodes_url: postcodes_url(std::env::var(POSTCODES_URL_ENV).ok().as_deref())?,
             epc_token: epc_token(std::env::var(epc::TOKEN_ENV).ok().as_deref())?,
             ofcom_key: ofcom_key(std::env::var(broadband::KEY_ENV).ok().as_deref())?,
-            db: None,
+            database: None,
             epc_instance: SharedEpc::default(),
             overrides: Overrides::default(),
         })

@@ -9,7 +9,7 @@ use tokio::net::TcpListener;
 use undercroft_api::{AppState, Config, Reports};
 use undercroft_cache::Cache;
 use undercroft_engine::Engine;
-use undercroft_sources::{SourcesConfig, epc::Epc, postcodes::Geocoder};
+use undercroft_sources::{Database, SourcesConfig, epc::Epc, postcodes::Geocoder};
 
 use crate::db;
 
@@ -43,10 +43,9 @@ pub(crate) async fn serve(listen: SocketAddr, config: Config) -> anyhow::Result<
         tracing::warn!("UNDERCROFT_DATABASE_URL is not set: /readyz will report not ready");
     }
 
-    let sources = SourcesConfig {
-        db: pool.clone(),
-        ..SourcesConfig::from_env().context("reading source configuration")?
-    };
+    let mut sources = SourcesConfig::from_env().context("reading source configuration")?;
+    // The sources that read bulk datasets (radon) use the same pool.
+    sources.database = pool.clone().map(Database::new);
     let cache = cache(pool.clone());
     let mut reports = reports(cache.clone(), &sources)?;
     if let Some(pool) = &pool {

@@ -106,7 +106,7 @@ pub fn register(
         None => crate::crime::PoliceUk::new(&config.upstream)?,
     }
     // 4.3 crime from the police archive
-    .with_archive(config.db.clone()),
+    .with_archive(config.database.as_ref().map(|db| db.pool().clone())),
     );
 
     // 3.3 EPC certificates, on the deployment's one EPC client (which the
@@ -128,7 +128,9 @@ pub fn register(
     let builder = builder.source(crate::broadband::Broadband::new(config)?);
 
     // 4.3 deprivation (UNAVAILABLE / NOT_CONFIGURED without the database)
-    let builder = builder.source(crate::deprivation::Deprivations::new(config.db.clone()));
+    let builder = builder.source(crate::deprivation::Deprivations::new(
+        config.database.as_ref().map(|db| db.pool().clone()),
+    ));
 
     Ok(builder)
 }
