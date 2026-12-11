@@ -49,6 +49,8 @@ const COAL_PATHS: [&str; 2] = [
     "/DevelopmentLowRiskArea/FeatureServer/0/query",
 ];
 const OFCOM_PATH: &str = "/broadband/coverage/BA11LN";
+const NOISE_ROAD_PATH: &str = "/spatialdata/road-noise-all-metrics-england-round-4/wcs";
+const NOISE_RAIL_PATH: &str = "/spatialdata/noise-data/wcs";
 const EA_LANDFILL_PATH: &str = "/geoservices/datasets/7a955570-d465-11e4-a37c-f0def148f590/ogc/features/v1/collections/Historic_Landfill_Sites/items";
 const EA_RESERVOIR_PATHS: [&str; 2] = [
     "/geoservices/datasets/d81646cf-37e5-4e71-bbcf-b7d5b9ca3a1c/wfs",
@@ -110,6 +112,41 @@ async fn serve_ea_environment(server: &MockServer, empty: &Value) {
     }
 }
 
+/// A grid of cells with no modelled noise around Bath's centre (E 375191,
+/// N 164739), in the shape the noise service answers in.
+fn quiet_noise_grid() -> String {
+    // Raster indices of the cells around the point: (375191 - 82650) / 10 and
+    // (657600 - 164739) / 10, plus and minus fifteen.
+    let (low, high) = ((29_239, 49_271), (29_269, 49_301));
+    let cells = (high.0 - low.0 + 1) * (high.1 - low.1 + 1);
+    format!(
+        "<gml:RectifiedGridCoverage><gml:limits><gml:GridEnvelope>\
+         <gml:low>{} {}</gml:low><gml:high>{} {}</gml:high></gml:GridEnvelope></gml:limits>\
+         <gml:origin><gml:Point><gml:pos>82650.0 657600.0</gml:pos></gml:Point></gml:origin>\
+         <gml:offsetVector>10.0 0.0</gml:offsetVector>\
+         <gml:offsetVector>0.0 -10.0</gml:offsetVector>\
+         <swe:nilValues><swe:NilValues><swe:nilValue>-96.0</swe:nilValue></swe:NilValues>\
+         </swe:nilValues><tupleList>{}</tupleList></gml:RectifiedGridCoverage>",
+        low.0,
+        low.1,
+        high.0,
+        high.1,
+        vec!["0.0"; cells].join(" ")
+    )
+}
+
+/// Nothing is modelled near Bath's centre by either noise service.
+async fn serve_noise(server: &MockServer) {
+    for service in [NOISE_ROAD_PATH, NOISE_RAIL_PATH] {
+        serve(
+            server,
+            service,
+            ResponseTemplate::new(200).set_body_raw(quiet_noise_grid(), "application/gml+xml"),
+        )
+        .await;
+    }
+}
+
 async fn serve_sources(server: &MockServer) {
     serve(
         server,
@@ -166,6 +203,7 @@ async fn serve_sources(server: &MockServer) {
     }
 
     serve_ea_environment(server, &empty).await;
+    serve_noise(server).await;
 
     let dates: Vec<Value> = WINDOW
         .iter()
@@ -292,6 +330,7 @@ fn reports_with(server: &MockServer, setup: Setup) -> Reports {
             ofcom_url: Some(base.clone()),
             coal_url: Some(base.clone()),
             ea_environment_url: Some(base.clone()),
+            noise_url: Some(base.clone()),
         },
         epc_token: Some(EpcToken::new("test-token").unwrap()),
         ofcom_key: Some(OfcomKey::new("test-key").unwrap()),
