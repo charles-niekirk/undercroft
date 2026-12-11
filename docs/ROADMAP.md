@@ -513,7 +513,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
   - Secrets management, scheduled ingest refreshes (OS Open UPRN and ONSUD every 6
     weeks, police monthly, IMD yearly), and `docs/RUNBOOK.md`.
   - 🔑 The maintainer chooses the host and sets up the account and billing.
-- [ ] **5.6 Privacy, licences and docs** ∥ — `docs/5.6-compliance`
+- [x] **5.6 Privacy, licences and docs** ∥ — `docs/5.6-compliance`
   - Depends on: 2.6
   - Model: **Sonnet 5.5** (documentation)
   - `docs/DATA-LICENCES.md`: every dataset's licence, attribution text and usage
