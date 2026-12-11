@@ -120,7 +120,7 @@ async fn open_mode_needs_no_key() {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_live_key_gets_in(pool: PgPool) {
-    let (key, _) = keys::create(&pool, "test client").await.unwrap();
+    let (key, _) = keys::create(&pool, "test client", None).await.unwrap();
     let app = app(Some(pool));
 
     for scheme in ["Bearer", "bearer"] {
@@ -135,8 +135,8 @@ async fn a_live_key_gets_in(pool: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn every_refusal_looks_the_same(pool: PgPool) {
-    let (live, _) = keys::create(&pool, "live").await.unwrap();
-    let (revoked, _) = keys::create(&pool, "revoked").await.unwrap();
+    let (live, _) = keys::create(&pool, "live", None).await.unwrap();
+    let (revoked, _) = keys::create(&pool, "revoked", None).await.unwrap();
     keys::revoke(&pool, revoked.public_id()).await.unwrap();
     let app = app(Some(pool));
 
@@ -168,7 +168,7 @@ async fn every_refusal_looks_the_same(pool: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn revocation_takes_effect_at_once(pool: PgPool) {
-    let (key, _) = keys::create(&pool, "test client").await.unwrap();
+    let (key, _) = keys::create(&pool, "test client", None).await.unwrap();
     let app = app(Some(pool.clone()));
     let authorization = format!("Bearer {}", key.expose());
 
@@ -205,7 +205,7 @@ impl std::io::Write for Captured {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn keys_never_reach_the_logs(pool: PgPool) {
-    let (key, _) = keys::create(&pool, "test client").await.unwrap();
+    let (key, _) = keys::create(&pool, "test client", None).await.unwrap();
     let app = app(Some(pool));
     let full = key.expose();
     let secret = full.rsplit('_').next().unwrap().to_owned();
@@ -234,8 +234,8 @@ async fn keys_never_reach_the_logs(pool: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn each_key_has_its_own_rate_limit(pool: PgPool) {
-    let (first, _) = keys::create(&pool, "first").await.unwrap();
-    let (second, _) = keys::create(&pool, "second").await.unwrap();
+    let (first, _) = keys::create(&pool, "first", None).await.unwrap();
+    let (second, _) = keys::create(&pool, "second", None).await.unwrap();
     let config = Config::from_lookup(|name| {
         (name == "UNDERCROFT_API_KEY_RATE_PER_MINUTE").then(|| "2".to_owned())
     })
@@ -272,7 +272,7 @@ async fn each_key_has_its_own_rate_limit(pool: PgPool) {
 
 #[sqlx::test(migrations = "../../migrations")]
 async fn refused_requests_spend_no_ones_quota(pool: PgPool) {
-    let (key, _) = keys::create(&pool, "test client").await.unwrap();
+    let (key, _) = keys::create(&pool, "test client", None).await.unwrap();
     let config = Config::from_lookup(|name| {
         (name == "UNDERCROFT_API_KEY_RATE_PER_MINUTE").then(|| "1".to_owned())
     })
@@ -357,4 +357,40 @@ async fn browsers_may_send_the_authorization_header_cross_origin() {
         .unwrap();
     assert!(exposed.contains("retry-after"), "{exposed}");
     assert!(exposed.contains("www-authenticate"), "{exposed}");
+}
+
+/// How many requests `authorization` gets through before its first 429.
+async fn allowed_before_429(app: &Router, authorization: &str) -> usize {
+    for allowed in 0..20 {
+        let response = get(app, "/v1/sources", Some(authorization)).await;
+        match response.status() {
+            StatusCode::OK => {}
+            StatusCode::TOO_MANY_REQUESTS => return allowed,
+            other => panic!("unexpected {other}"),
+        }
+    }
+    panic!("never rate-limited");
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn keys_are_limited_at_their_own_rates(pool: PgPool) {
+    let rate = |n| std::num::NonZeroU32::new(n);
+    let (one, _) = keys::create(&pool, "one a minute", rate(1)).await.unwrap();
+    let (five, _) = keys::create(&pool, "five a minute", rate(5)).await.unwrap();
+    let (default, record) = keys::create(&pool, "server default", None).await.unwrap();
+    assert_eq!(record.rate_per_minute, None);
+    let config = Config::from_lookup(|name| {
+        (name == "UNDERCROFT_API_KEY_RATE_PER_MINUTE").then(|| "3".to_owned())
+    })
+    .unwrap();
+    let app = router(AppState::new(Some(pool)).with_reports(reports()), &config);
+
+    for (key, expected) in [(&one, 1), (&five, 5), (&default, 3)] {
+        let authorization = format!("Bearer {}", key.expose());
+        assert_eq!(
+            allowed_before_429(&app, &authorization).await,
+            expected,
+            "{key:?}"
+        );
+    }
 }

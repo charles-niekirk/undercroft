@@ -13,11 +13,12 @@
 
 use std::{
     fmt::{self, Write as _},
+    num::NonZeroU32,
     sync::LazyLock,
 };
 
 use argon2::{Algorithm, Argon2, Params, PasswordHasher as _, PasswordVerifier as _, Version};
-use sqlx::PgPool;
+use sqlx::{FromRow, PgPool, Row as _, postgres::PgRow};
 use time::OffsetDateTime;
 
 /// Every key starts with this, so leaked keys are recognisable in code and logs.
@@ -141,6 +142,9 @@ pub enum KeyError {
     /// The name is empty or too long.
     #[error("a key's name must be 1 to {NAME_MAX_CHARS} characters")]
     InvalidName,
+    /// The rate is above what the table can hold.
+    #[error("a key's rate per minute must be 1 to {}", i32::MAX)]
+    InvalidRate,
     /// Every public id drawn was taken. Vanishingly unlikely.
     #[error("could not draw an unused public id")]
     Exhausted,
@@ -150,15 +154,44 @@ pub enum KeyError {
 }
 
 /// A key as `keys list` shows it: never its secret or hash.
-#[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeyRecord {
     /// The key's public id, the part after `uc_live_`.
     pub public_id: String,
     /// What the key is for, given at `keys create`.
     pub name: String,
+    /// The key's own rate limit, in requests a minute. `None` means the
+    /// server's `UNDERCROFT_API_KEY_RATE_PER_MINUTE`.
+    pub rate_per_minute: Option<NonZeroU32>,
     pub created_at: OffsetDateTime,
     /// When the key was revoked, if it was.
     pub revoked_at: Option<OffsetDateTime>,
+}
+
+/// The `api_keys` columns a [`KeyRecord`] is read from, as a literal so the
+/// queries stay static strings.
+macro_rules! record_columns {
+    () => {
+        "public_id, name, rate_per_minute, created_at, revoked_at"
+    };
+}
+
+impl FromRow<'_, PgRow> for KeyRecord {
+    fn from_row(row: &PgRow) -> Result<Self, sqlx::Error> {
+        Ok(Self {
+            public_id: row.try_get("public_id")?,
+            name: row.try_get("name")?,
+            rate_per_minute: rate(row.try_get("rate_per_minute")?),
+            created_at: row.try_get("created_at")?,
+            revoked_at: row.try_get("revoked_at")?,
+        })
+    }
+}
+
+/// A `rate_per_minute` cell as a rate. The table allows only positive values.
+fn rate(cell: Option<i32>) -> Option<NonZeroU32> {
+    cell.and_then(|v| u32::try_from(v).ok())
+        .and_then(NonZeroU32::new)
 }
 
 /// What `revoke` did.
@@ -178,29 +211,51 @@ pub(crate) struct StoredKey {
     pub(crate) id: i64,
     pub(crate) secret_hash: String,
     pub(crate) revoked: bool,
+    rate_per_minute: Option<i32>,
+}
+
+impl StoredKey {
+    /// The key's own rate, or `None` for the server default.
+    pub(crate) fn rate_per_minute(&self) -> Option<NonZeroU32> {
+        rate(self.rate_per_minute)
+    }
 }
 
 /// Generates a key named `name`, stores its hash, and returns the key with its
 /// record. The returned [`ApiKey`] is the only copy of the secret.
-pub async fn create(pool: &PgPool, name: &str) -> Result<(ApiKey, KeyRecord), KeyError> {
+///
+/// `rate_per_minute` is the key's own rate limit; `None` leaves it on the
+/// server's default.
+pub async fn create(
+    pool: &PgPool,
+    name: &str,
+    rate_per_minute: Option<NonZeroU32>,
+) -> Result<(ApiKey, KeyRecord), KeyError> {
     let name = name.trim();
     if name.is_empty() || name.chars().count() > NAME_MAX_CHARS {
         return Err(KeyError::InvalidName);
     }
+    let rate = rate_per_minute
+        .map(|rate| i32::try_from(rate.get()))
+        .transpose()
+        .map_err(|_| KeyError::InvalidRate)?;
     for _ in 0..CREATE_ATTEMPTS {
         let key = ApiKey::generate()?;
         let secret = key.secret.clone();
         let hash = tokio::task::spawn_blocking(move || hash_secret(secret.as_bytes()))
             .await
             .map_err(|error| KeyError::Hash(error.to_string()))??;
-        let inserted = sqlx::query_as::<_, KeyRecord>(
-            "INSERT INTO api_keys (public_id, name, secret_hash) VALUES ($1, $2, $3) \
+        let inserted = sqlx::query_as::<_, KeyRecord>(concat!(
+            "INSERT INTO api_keys (public_id, name, secret_hash, rate_per_minute) \
+             VALUES ($1, $2, $3, $4) \
              ON CONFLICT (public_id) DO NOTHING \
-             RETURNING public_id, name, created_at, revoked_at",
-        )
+             RETURNING ",
+            record_columns!()
+        ))
         .bind(key.public_id())
         .bind(name)
         .bind(&hash)
+        .bind(rate)
         .fetch_optional(pool)
         .await?;
         if let Some(record) = inserted {
@@ -212,29 +267,34 @@ pub async fn create(pool: &PgPool, name: &str) -> Result<(ApiKey, KeyRecord), Ke
 
 /// Every key, oldest first.
 pub async fn list(pool: &PgPool) -> Result<Vec<KeyRecord>, KeyError> {
-    Ok(
-        sqlx::query_as("SELECT public_id, name, created_at, revoked_at FROM api_keys ORDER BY id")
-            .fetch_all(pool)
-            .await?,
-    )
+    Ok(sqlx::query_as(concat!(
+        "SELECT ",
+        record_columns!(),
+        " FROM api_keys ORDER BY id"
+    ))
+    .fetch_all(pool)
+    .await?)
 }
 
 /// Revokes the key with this public id. Requests with it fail from then on.
 pub async fn revoke(pool: &PgPool, public_id: &str) -> Result<Revoked, KeyError> {
-    let revoked = sqlx::query_as::<_, KeyRecord>(
+    let revoked = sqlx::query_as::<_, KeyRecord>(concat!(
         "UPDATE api_keys SET revoked_at = now() \
          WHERE public_id = $1 AND revoked_at IS NULL \
-         RETURNING public_id, name, created_at, revoked_at",
-    )
+         RETURNING ",
+        record_columns!()
+    ))
     .bind(public_id)
     .fetch_optional(pool)
     .await?;
     if let Some(record) = revoked {
         return Ok(Revoked::Now(record));
     }
-    let existing = sqlx::query_as::<_, KeyRecord>(
-        "SELECT public_id, name, created_at, revoked_at FROM api_keys WHERE public_id = $1",
-    )
+    let existing = sqlx::query_as::<_, KeyRecord>(concat!(
+        "SELECT ",
+        record_columns!(),
+        " FROM api_keys WHERE public_id = $1"
+    ))
     .bind(public_id)
     .fetch_optional(pool)
     .await?;
@@ -244,7 +304,7 @@ pub async fn revoke(pool: &PgPool, public_id: &str) -> Result<Revoked, KeyError>
 /// The key with this public id, if there is one.
 pub(crate) async fn find(pool: &PgPool, public_id: &str) -> Result<Option<StoredKey>, sqlx::Error> {
     sqlx::query_as(
-        "SELECT id, secret_hash, revoked_at IS NOT NULL AS revoked \
+        "SELECT id, secret_hash, revoked_at IS NOT NULL AS revoked, rate_per_minute \
          FROM api_keys WHERE public_id = $1",
     )
     .bind(public_id)

@@ -54,8 +54,6 @@ time = { version = "0.3.55", features = ["formatting", "macros", "parsing", "ser
 tokio = { version = "1.54.1", default-features = false }
 tower = { version = "0.5.3", default-features = false }
 tower-http = { version = "0.6.11", default-features = false }
-# Per-API-key rate limits (5.1); the tonic feature is not needed.
-tower_governor = { version = "0.8.0", default-features = false, features = ["axum"] }
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", default-features = false, features = ["ansi", "env-filter", "fmt", "json"] }
 utoipa = { version = "6.0.0", features = ["time"] }

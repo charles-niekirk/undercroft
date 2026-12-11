@@ -121,6 +121,8 @@ mod tests {
         };
 
         assert!(parse(&["create", "--name", "test client"]).is_ok());
+        assert!(parse(&["create", "--name", "x", "--rate-per-minute", "120"]).is_ok());
+        assert!(parse(&["create", "--name", "x", "--rate-per-minute", "0"]).is_err());
         assert!(parse(&["list"]).is_ok());
         assert!(parse(&["revoke", "0123456789ab"]).is_ok());
         assert!(parse(&["create"]).is_err(), "a name is required");

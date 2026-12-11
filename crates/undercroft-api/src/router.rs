@@ -23,7 +23,7 @@ use utoipa_scalar::{Scalar, Servable as _};
 
 use crate::{
     ApiError, AppState,
-    auth::{Authenticator, rate_limit, require_api_key},
+    auth::{Authenticator, RateLimits, rate_limit, require_api_key},
     config::{Config, CorsOrigins},
     openapi::api_router,
 };
@@ -44,7 +44,10 @@ pub fn router(state: AppState, config: &Config) -> Router {
     // Layers added later run first: the key check, then that key's rate limit.
     let (routes, openapi) = api_router(|v1| match auth {
         Some(auth) => v1
-            .route_layer(rate_limit(config.api_key_rate_per_minute))
+            .route_layer(from_fn_with_state(
+                RateLimits::new(config.api_key_rate_per_minute),
+                rate_limit,
+            ))
             .route_layer(from_fn_with_state(auth, require_api_key)),
         None => v1,
     })

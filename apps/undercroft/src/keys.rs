@@ -1,6 +1,6 @@
 //! `undercroft keys create|list|revoke`: manage client API keys.
 
-use std::time::Duration;
+use std::{num::NonZeroU32, time::Duration};
 
 use anyhow::{Context as _, bail};
 use clap::{Args, Subcommand};
@@ -17,6 +17,11 @@ pub(crate) enum KeysCommand {
         /// What the key is for, e.g. the client or person it is issued to.
         #[arg(long)]
         name: String,
+        /// The key's own rate limit: requests a minute to /v1, in bursts of up
+        /// to that many. Without it the key gets the server's
+        /// `UNDERCROFT_API_KEY_RATE_PER_MINUTE`.
+        #[arg(long)]
+        rate_per_minute: Option<NonZeroU32>,
         #[command(flatten)]
         db: Database,
     },
@@ -61,8 +66,12 @@ pub(crate) async fn run(command: KeysCommand) -> anyhow::Result<()> {
 
 async fn execute(command: KeysCommand, pool: &PgPool) -> anyhow::Result<()> {
     match command {
-        KeysCommand::Create { name, .. } => {
-            let (key, record) = keys::create(pool, &name).await?;
+        KeysCommand::Create {
+            name,
+            rate_per_minute,
+            ..
+        } => {
+            let (key, record) = keys::create(pool, &name, rate_per_minute).await?;
             eprintln!(
                 "Created key {} ({}). Store it now: it is shown only this once, \
                  and only its hash is kept.",
@@ -105,14 +114,17 @@ fn public_id_of(input: &str) -> anyhow::Result<&str> {
     Ok(id)
 }
 
-/// One tab-separated line: public id, name, created, revoked (or `live`).
+/// One tab-separated line: public id, name, rate, created, revoked (or `live`).
 fn row(record: &KeyRecord) -> String {
     let revoked = record.revoked_at.map_or_else(
         || "live".to_owned(),
         |at| format!("revoked {}", timestamp(at)),
     );
+    let rate = record
+        .rate_per_minute
+        .map_or_else(|| "default rate".to_owned(), |rate| format!("{rate}/min"));
     format!(
-        "{}\t{}\tcreated {}\t{revoked}",
+        "{}\t{}\t{rate}\tcreated {}\t{revoked}",
         record.public_id,
         record.name,
         timestamp(record.created_at)
@@ -125,6 +137,8 @@ fn timestamp(at: OffsetDateTime) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::num::NonZeroU32;
+
     use time::macros::datetime;
     use undercroft_api::keys::KeyRecord;
 
@@ -150,13 +164,20 @@ mod tests {
         let record = KeyRecord {
             public_id: "0123456789ab".to_owned(),
             name: "test client".to_owned(),
+            rate_per_minute: None,
             created_at: datetime!(2026-12-11 09:30 UTC),
             revoked_at: None,
         };
         assert_eq!(
             row(&record),
-            "0123456789ab\ttest client\tcreated 2026-12-11T09:30:00Z\tlive"
+            "0123456789ab\ttest client\tdefault rate\tcreated 2026-12-11T09:30:00Z\tlive"
         );
+
+        let own_rate = KeyRecord {
+            rate_per_minute: NonZeroU32::new(120),
+            ..record.clone()
+        };
+        assert!(row(&own_rate).contains("\t120/min\t"));
 
         let revoked = KeyRecord {
             revoked_at: Some(datetime!(2026-12-12 10:00 UTC)),

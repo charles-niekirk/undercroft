@@ -9,6 +9,9 @@ CREATE TABLE api_keys (
     public_id   text        NOT NULL UNIQUE CHECK (public_id ~ '^[0-9a-f]{12}$'),
     name        text        NOT NULL CHECK (length(name) BETWEEN 1 AND 200),
     secret_hash text        NOT NULL CHECK (secret_hash LIKE '$argon2id$%'),
+    -- Requests a minute this key may make to /v1 (and its burst). NULL means
+    -- the server's UNDERCROFT_API_KEY_RATE_PER_MINUTE.
+    rate_per_minute integer CHECK (rate_per_minute > 0),
     created_at  timestamptz NOT NULL DEFAULT now(),
     -- Set once by `keys revoke`; a revoked key never authenticates again.
     revoked_at  timestamptz

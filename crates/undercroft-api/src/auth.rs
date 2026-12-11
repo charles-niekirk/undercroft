@@ -5,8 +5,8 @@
 //! not exist is checked against a dummy hash, so unknown, revoked and wrong
 //! keys take about as long as each other and get the same 401 body.
 //!
-//! Behind the key check, [`rate_limit`] gives each key its own token bucket,
-//! keyed by the key's row id, never by IP.
+//! Behind the key check, [`rate_limit`] gives each key its own token bucket at
+//! that key's own rate, keyed by the key's row id, never by IP.
 //!
 //! Nothing here logs a key or the header that carried it.
 
@@ -17,21 +17,17 @@ use std::{
 };
 
 use axum::{
-    body::Body,
     extract::{Request, State},
-    http::{self, HeaderMap, header},
+    http::{HeaderMap, header},
     middleware::Next,
     response::{IntoResponse as _, Response},
 };
-use governor::middleware::NoOpMiddleware;
+use governor::{DefaultDirectRateLimiter, Quota, RateLimiter, clock::Clock as _};
 use moka::future::Cache;
 use sha2::{Digest as _, Sha256};
 use sqlx::PgPool;
 use subtle::ConstantTimeEq as _;
 use tokio::sync::Semaphore;
-use tower_governor::{
-    GovernorError, GovernorLayer, governor::GovernorConfigBuilder, key_extractor::KeyExtractor,
-};
 
 use crate::{
     ApiError,
@@ -43,11 +39,18 @@ use crate::{
 const VERIFIED_FOR: Duration = Duration::from_mins(10);
 const VERIFIED_CAPACITY: u64 = 10_000;
 
+/// How many keys' buckets are kept. A bucket idle for longer than
+/// [`BUCKET_IDLE`] has refilled anyway, so dropping it changes nothing.
+const BUCKET_CAPACITY: u64 = 10_000;
+const BUCKET_IDLE: Duration = Duration::from_mins(10);
+
 /// The key a request authenticated with, put in its extensions for the rate
-/// limiter. Holds the row id only, never the secret.
+/// limiter. Holds the row id and the key's own rate, never the secret.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct Authenticated {
     pub(crate) key_id: i64,
+    /// `None` means the server's default rate.
+    pub(crate) rate_per_minute: Option<NonZeroU32>,
 }
 
 /// Checks bearer keys against the `api_keys` table.
@@ -115,7 +118,10 @@ impl Authenticator {
                 if !recently_verified {
                     self.verified.insert(stored.id, digest).await;
                 }
-                Ok(Authenticated { key_id: stored.id })
+                Ok(Authenticated {
+                    key_id: stored.id,
+                    rate_per_minute: stored.rate_per_minute(),
+                })
             }
             Some(stored) => {
                 self.verified.invalidate(&stored.id).await;
@@ -169,46 +175,64 @@ pub(crate) async fn require_api_key(
     }
 }
 
-/// Rate-limits by the [`Authenticated`] key, so it must sit inside
-/// [`require_api_key`].
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct ByApiKey;
+/// A token bucket per API key, at the key's own `rate_per_minute` or else the
+/// server default: that many requests a minute, in bursts of up to that many.
+#[derive(Debug, Clone)]
+pub(crate) struct RateLimits {
+    default: NonZeroU32,
+    /// (row id, rate) → bucket. Keyed by the rate too, so a key whose rate
+    /// changes starts a bucket at its new rate. Only authenticated keys get a
+    /// bucket, so a flood of bad keys cannot fill it.
+    buckets: Cache<(i64, NonZeroU32), Arc<DefaultDirectRateLimiter>>,
+}
 
-impl KeyExtractor for ByApiKey {
-    type Key = i64;
+impl RateLimits {
+    pub(crate) fn new(default: NonZeroU32) -> Self {
+        Self {
+            default,
+            buckets: Cache::builder()
+                .max_capacity(BUCKET_CAPACITY)
+                .time_to_idle(BUCKET_IDLE)
+                .build(),
+        }
+    }
 
-    fn extract<T>(&self, request: &http::Request<T>) -> Result<i64, GovernorError> {
-        request
-            .extensions()
-            .get::<Authenticated>()
-            .map(|key| key.key_id)
-            .ok_or(GovernorError::UnableToExtractKey)
+    /// Takes a token from `key`'s bucket, or says how long until there is one.
+    async fn check(&self, key: Authenticated) -> Result<(), ApiError> {
+        let rate = key.rate_per_minute.unwrap_or(self.default);
+        let bucket = self
+            .buckets
+            .get_with((key.key_id, rate), async move {
+                Arc::new(RateLimiter::direct(Quota::per_minute(rate)))
+            })
+            .await;
+        bucket.check().map_err(|not_until| {
+            let wait = not_until.wait_time_from(bucket.clock().now());
+            // Whole seconds, rounded up, so a client that waits that long is
+            // not refused again.
+            ApiError::RateLimited {
+                retry_after_secs: (wait.as_secs() + u64::from(wait.subsec_nanos() > 0)).max(1),
+            }
+        })
     }
 }
 
-/// A token bucket per API key: `per_minute` requests a minute, in bursts of
-/// up to `per_minute`. Over it, a 429 `rate-limited` problem with
-/// `Retry-After`. Only authenticated keys get a bucket, so the limiter's
-/// memory is bounded by the number of keys.
-pub(crate) fn rate_limit(per_minute: NonZeroU32) -> GovernorLayer<ByApiKey, NoOpMiddleware, Body> {
-    let config = GovernorConfigBuilder::default()
-        .key_extractor(ByApiKey)
-        .period(Duration::from_secs(60) / per_minute.get())
-        .burst_size(per_minute.get())
-        .finish()
-        .expect("the period and burst are not zero");
-    GovernorLayer::new(config).error_handler(|error| match error {
-        // The wait is given in whole seconds, rounded down: add one so a
-        // client that honours `Retry-After` is not refused again.
-        GovernorError::TooManyRequests { wait_time, .. } => ApiError::RateLimited {
-            retry_after_secs: wait_time + 1,
-        }
-        .into_response(),
-        error => {
-            tracing::error!(%error, "API key rate limiter failed");
-            ApiError::Internal.into_response()
-        }
-    })
+/// Middleware: spends a token from the [`Authenticated`] key's bucket, or
+/// answers 429 `rate-limited` with `Retry-After`. It must sit inside
+/// [`require_api_key`], so refused requests spend nothing.
+pub(crate) async fn rate_limit(
+    State(limits): State<RateLimits>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let Some(key) = request.extensions().get::<Authenticated>().copied() else {
+        tracing::error!("rate limiter reached without an authenticated key");
+        return ApiError::Internal.into_response();
+    };
+    match limits.check(key).await {
+        Ok(()) => next.run(request).await,
+        Err(error) => error.into_response(),
+    }
 }
 
 #[cfg(test)]

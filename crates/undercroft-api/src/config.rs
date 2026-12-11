@@ -71,9 +71,10 @@ pub struct Config {
     /// <key>`. Unset means `true`, so a deployment that forgets the variable is
     /// closed, not open. Only an explicit `false` (local development) opens it.
     pub require_api_key: bool,
-    /// `UNDERCROFT_API_KEY_RATE_PER_MINUTE`: requests each API key may make to
-    /// `/v1` a minute, with bursts of up to that many. Applies only when keys
-    /// are required.
+    /// `UNDERCROFT_API_KEY_RATE_PER_MINUTE`: requests an API key may make to
+    /// `/v1` a minute, with bursts of up to that many, unless the key has its
+    /// own rate (`keys create --rate-per-minute`). Applies only when keys are
+    /// required.
     pub api_key_rate_per_minute: NonZeroU32,
 }
 

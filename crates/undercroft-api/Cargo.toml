@@ -30,7 +30,6 @@ tower-http = { workspace = true, features = [
     "sensitive-headers",
     "trace",
 ] }
-tower_governor.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 undercroft-core = { path = "../undercroft-core" }
