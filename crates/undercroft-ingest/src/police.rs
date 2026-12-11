@@ -25,8 +25,12 @@
 //! - `police_area_months`: crimes per territorial force, district and month,
 //!   and whether that month looks complete: a month with fewer than two
 //!   thirds of the area's upper-quartile month (or none at all) is a gap. An
-//!   area too small to judge (an upper quartile under [`MIN_AREA_MONTH`])
-//!   counts as complete when its force published that month at all.
+//!   area too small to judge (an upper quartile under [`MIN_AREA_MONTH`]) is
+//!   never complete. That is mostly another force's few crimes placed in a
+//!   district it does not police, and it matters: Greater Manchester Police
+//!   publishes nothing, so Manchester's LSOAs appear only through a handful
+//!   of other forces' crimes, and ranked on those they would look like the
+//!   safest in the country.
 //! - `police_lsoa_crime`: per English and Welsh LSOA, its crimes in the
 //!   latest 12 months and the 12 before (territorial forces only; British
 //!   Transport Police's railway crimes are left out because it stopped
@@ -54,7 +58,7 @@ pub struct PoliceArchive;
 pub const MONTHS: usize = 24;
 
 /// An area whose upper-quartile month has fewer crimes than this is too small
-/// for a gap to be told from a quiet month.
+/// for a gap to be told from a quiet month, so its LSOAs are never ranked.
 pub const MIN_AREA_MONTH: u32 = 30;
 
 const META: DatasetMeta = DatasetMeta {
@@ -82,22 +86,17 @@ const DERIVED: &[DerivedSpec] = &[
         name: "police_area_months",
         select: "WITH latest AS (SELECT max(month) AS m FROM {police_crimes}), \
                  months AS (SELECT generate_series(m - interval '23 months', m, interval '1 month')::date AS month FROM latest), \
-                 territorial AS (SELECT * FROM {police_crimes} WHERE force <> 'btp'), \
-                 areas AS (SELECT DISTINCT force, district FROM territorial WHERE district IS NOT NULL), \
-                 counts AS (SELECT force, district, month, count(*)::int AS crimes FROM territorial \
-                            WHERE district IS NOT NULL GROUP BY 1, 2, 3), \
-                 published AS (SELECT DISTINCT force, month FROM territorial), \
-                 grid AS (SELECT a.force, a.district, m.month, coalesce(c.crimes, 0) AS crimes, \
-                                 p.force IS NOT NULL AS force_published \
+                 territorial AS (SELECT * FROM {police_crimes} WHERE force <> 'btp' AND district IS NOT NULL), \
+                 areas AS (SELECT DISTINCT force, district FROM territorial), \
+                 counts AS (SELECT force, district, month, count(*)::int AS crimes FROM territorial GROUP BY 1, 2, 3), \
+                 grid AS (SELECT a.force, a.district, m.month, coalesce(c.crimes, 0) AS crimes \
                           FROM areas a CROSS JOIN months m \
-                          LEFT JOIN counts c ON c.force = a.force AND c.district = a.district AND c.month = m.month \
-                          LEFT JOIN published p ON p.force = a.force AND p.month = m.month), \
+                          LEFT JOIN counts c ON c.force = a.force AND c.district = a.district AND c.month = m.month), \
                  typical AS (SELECT force, district, \
                                     percentile_cont(0.75) WITHIN GROUP (ORDER BY crimes) AS upper_quartile \
                              FROM grid GROUP BY 1, 2) \
                  SELECT g.force, g.district, g.month, g.crimes, t.upper_quartile::real AS upper_quartile, \
-                        CASE WHEN t.upper_quartile < 30 THEN g.force_published \
-                             ELSE g.crimes > 0 AND 3 * g.crimes >= 2 * t.upper_quartile END AS complete \
+                        t.upper_quartile >= 30 AND 3 * g.crimes >= 2 * t.upper_quartile AS complete \
                  FROM grid g JOIN typical t USING (force, district)",
         primary_key: Some("force, district, month"),
         indexes: &[],
@@ -434,7 +433,7 @@ mod tests {
         assert!(
             DERIVED[0]
                 .select
-                .contains(&format!("upper_quartile < {MIN_AREA_MONTH} ")),
+                .contains(&format!("upper_quartile >= {MIN_AREA_MONTH} ")),
             "police_area_months must use MIN_AREA_MONTH"
         );
     }

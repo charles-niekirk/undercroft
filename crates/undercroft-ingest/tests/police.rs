@@ -413,3 +413,39 @@ async fn a_gap_in_the_earlier_window_leaves_the_latest_ranked(pool: PgPool) {
     assert_eq!(lsoa.recent_gaps, []);
     assert!(lsoa.percentile.is_some());
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_lsoa_seen_only_through_another_forces_few_crimes_is_not_ranked(pool: PgPool) {
+    // As Greater Manchester's LSOAs are: their own force publishes nothing,
+    // and other forces place a few crimes there. Here Gloucestershire's
+    // crimes in E01022462 go, leaving West Mercia's two.
+    load_with(&pool, |name, bytes| {
+        let (name, bytes) = without_gaps(name, bytes);
+        let bytes = if name.ends_with("-gloucestershire-street.csv") {
+            let text = String::from_utf8(bytes).unwrap();
+            text.split_inclusive('\n')
+                .filter(|line| !line.contains(",E01022462,"))
+                .collect::<String>()
+                .into_bytes()
+        } else {
+            bytes
+        };
+        Some((name, bytes))
+    })
+    .await
+    .unwrap();
+
+    let lsoa = lsoa(&pool, "E01022462").await;
+    assert_eq!(
+        (lsoa.force.as_str(), lsoa.recent + lsoa.previous),
+        ("west-mercia", 2)
+    );
+    assert_eq!(lsoa.percentile, None);
+    assert_eq!(
+        lsoa.recent_gaps.len(),
+        12,
+        "every month of a tiny area is a gap"
+    );
+    // Its neighbours, policed by Gloucestershire, are still ranked.
+    assert!(self::lsoa(&pool, "E01022459").await.percentile.is_some());
+}
