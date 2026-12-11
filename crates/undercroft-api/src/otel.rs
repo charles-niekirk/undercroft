@@ -41,7 +41,7 @@ pub struct OtelConfig {
     /// `UNDERCROFT_OTEL_SERVICE_NAME` or `OTEL_SERVICE_NAME`. Default `undercroft`.
     pub service_name: String,
     /// `UNDERCROFT_OTEL_SAMPLE_RATIO`: the share of new traces recorded, 0 to 1.
-    /// Default 1. A trace that starts upstream keeps its caller's decision.
+    /// Default 1. Traces always start here: an incoming `traceparent` is not read.
     pub sample_ratio: f64,
 }
 

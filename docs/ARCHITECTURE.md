@@ -297,18 +297,22 @@ checks the bytes sent to an OTLP collector.
 | `undercroft_upstream_retries_total` | counter | `source` |
 | `undercroft_upstream_rate_limit_wait_seconds` | histogram | `source` |
 | `undercroft_circuit_state` | gauge, 1 for the current state | `source`, `state` |
-| `undercroft_cache_lookups_total` | counter | `source`, `tier` (`l1`, `l2`), `result` (`hit`, `stale`, `miss`) |
+| `undercroft_cache_lookups_total` | counter | `source`, `tier` (`l1`, `l2`), `result` (`hit`, `stale`, `miss`; for `l2` also `error`, a failed or timed-out read, so a database outage shows) |
 | `undercroft_cache_fetches_total` | counter | `source`, `result` (`ok`, `stale`, `error`) |
 | `undercroft_cache_coalesced_total` | counter | `source` |
 | `undercroft_source_runs_total` | counter | `source`, `outcome` |
 | `undercroft_source_duration_seconds` | histogram | `source` |
 | `undercroft_reports_total`, `undercroft_report_duration_seconds` | counter, histogram | none |
 
-The cache hit ratio for a source is the `l1` hits over all `l1` lookups, since an L2
-hit follows an L1 miss. The circuit gauge is read at scrape time, because a breaker
-goes from open to half-open by the clock. `/metrics` is unauthenticated: turn it off
-with `UNDERCROFT_METRICS_ENABLED=false`, or move it off the public listener with
-`UNDERCROFT_METRICS_LISTEN`. Anything that gates the API with keys must let it through.
+The L1 hit ratio for a source is the `l1` hits over all `l1` lookups; an L2 lookup
+follows an L1 miss. An upstream call whose caller gave up (a cache flight past its
+maximum, a request timeout) has outcome `cancelled`. The circuit gauge is read at scrape time, because a breaker
+goes from open to half-open by the clock.
+
+**`/metrics` is unauthenticated and, by default, served on the API's public listener.
+In production set `UNDERCROFT_METRICS_LISTEN` to an internal address, or turn it off
+with `UNDERCROFT_METRICS_ENABLED=false`.** API-key auth (5.1) covers `/v1` only, so it
+does not protect `/metrics`; anything that gates the whole API must let it through.
 
 **Traces** are OTLP over HTTP, off unless `UNDERCROFT_OTEL_ENDPOINT` or the standard
 `OTEL_EXPORTER_OTLP_ENDPOINT` is set. Export runs on its own thread, so a missing
