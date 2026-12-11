@@ -12,7 +12,6 @@ mod classify;
 use std::time::Duration;
 
 use sqlx::PgPool;
-use time::OffsetDateTime;
 use undercroft_core::{Attribution, CatchCard, Category, Country, Freshness, SourceId};
 use undercroft_engine::{
     Fetcher, ReportContext, Requirements, Retrieval, Source, SourceError, StandIn, coverage,
@@ -133,11 +132,11 @@ impl Source for Radon {
             .map_err(|error| unavailable(LookupError::from(error)))?
             // Squares but no release row: not a load that finished.
             .ok_or(SourceError::NotConfigured)?;
-        // Read from our own copy, now. It is the release, not the load, that
+        // Read from our own copy, now (the engine clock). It is the release, not the load, that
         // dates the data: a load's age must not count against how long a
         // report that used it may be cached.
         fx.record(Retrieval {
-            retrieved_at: OffsetDateTime::now_utc(),
+            retrieved_at: fx.now(),
             freshness: Freshness::Cached,
             data_as_of: radon_release_date(&release.version),
         });

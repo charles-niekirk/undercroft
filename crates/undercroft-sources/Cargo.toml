@@ -26,6 +26,7 @@ undercroft-ingest = { path = "../undercroft-ingest" }
 undercroft-upstream = { path = "../undercroft-upstream" }
 
 [dev-dependencies]
+csv.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "test-util"] }
 wiremock.workspace = true

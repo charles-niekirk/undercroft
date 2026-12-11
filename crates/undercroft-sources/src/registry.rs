@@ -97,7 +97,8 @@ pub fn register(
     });
 
     // 2.5 crime
-    let builder = builder.source(match &urls.police_url {
+    let builder = builder.source(
+        match &urls.police_url {
         Some(url) => crate::crime::PoliceUk::with_base_url_and_rate_limit(
             &mocked.upstream,
             url,
@@ -105,7 +106,10 @@ pub fn register(
                 .unwrap_or(crate::crime::DEFAULT_RATE_LIMIT),
         )?,
         None => crate::crime::PoliceUk::new(&config.upstream)?,
-    });
+    }
+    // 4.3 crime from the police archive
+    .with_archive(config.database.as_ref().map(|db| db.pool().clone())),
+    );
 
     // 3.3 EPC certificates, on the deployment's one EPC client (which the
     // address picker shares through `Epc::new(config)`)
@@ -140,6 +144,11 @@ pub fn register(
         Some(url) => crate::ea_environment::EaEnvironment::with_base_url(&mocked.upstream, url)?,
         None => crate::ea_environment::EaEnvironment::new(&config.upstream)?,
     });
+
+    // 4.3 deprivation (UNAVAILABLE / NOT_CONFIGURED without the database)
+    let builder = builder.source(crate::deprivation::Deprivations::new(
+        config.database.as_ref().map(|db| db.pool().clone()),
+    ));
 
     Ok(builder)
 }

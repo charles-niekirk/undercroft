@@ -30,6 +30,28 @@ pub enum Locator {
         /// The item id.
         id: &'static str,
     },
+    /// A file at a fixed URL, for releases published once (the indices of
+    /// deprivation). The expected size and MD5, when known, are pinned here.
+    File {
+        /// The file's URL.
+        url: &'static str,
+        /// The local file name.
+        file_name: &'static str,
+        /// The expected size in bytes.
+        size: Option<u64>,
+        /// The expected MD5, lowercase hex.
+        md5: Option<&'static str>,
+    },
+    /// A "latest" URL that redirects to the current release's own file, whose
+    /// response headers give its size and, in `md5_header`, its MD5
+    /// (data.police.uk's archive). The file is named after the last segment of
+    /// the URL redirected to.
+    Latest {
+        /// The URL that redirects to the current release.
+        url: &'static str,
+        /// The response header holding the file's MD5, if there is one.
+        md5_header: Option<&'static str>,
+    },
     /// A file at a fixed URL, for a publisher with no listing to ask. Nothing
     /// says what it holds or whether it has changed, so it is downloaded
     /// afresh on each day it is asked for, and only `max_size` bounds it.
@@ -51,6 +73,9 @@ pub struct Endpoints {
     pub os_downloads: String,
     /// The `ArcGIS` Online REST API.
     pub arcgis: String,
+    /// URL prefixes to replace in [`Locator::File`] and [`Locator::Latest`]
+    /// URLs, as (from, to). Empty except in tests.
+    pub rewrites: Vec<(String, String)>,
 }
 
 impl Default for Endpoints {
@@ -58,7 +83,22 @@ impl Default for Endpoints {
         Self {
             os_downloads: "https://api.os.uk/downloads/v1".to_owned(),
             arcgis: "https://www.arcgis.com/sharing/rest".to_owned(),
+            rewrites: Vec::new(),
         }
+    }
+}
+
+impl Endpoints {
+    /// `url`, with the first matching prefix in [`rewrites`](Self::rewrites)
+    /// replaced.
+    fn rewrite(&self, url: &str) -> String {
+        self.rewrites
+            .iter()
+            .find_map(|(from, to)| {
+                url.strip_prefix(from.as_str())
+                    .map(|rest| format!("{to}{rest}"))
+            })
+            .unwrap_or_else(|| url.to_owned())
     }
 }
 
@@ -167,7 +207,59 @@ pub async fn locate(
                 max_size: Some(max_size),
             })
         }
+        Locator::File {
+            url,
+            file_name,
+            size,
+            md5,
+        } => Ok(Download {
+            url: endpoints.rewrite(url),
+            file_name: safe_file_name(file_name)?,
+            size,
+            md5: md5.map(str::to_ascii_lowercase),
+            max_size: None,
+        }),
+        Locator::Latest { url, md5_header } => latest(http, endpoints, url, md5_header).await,
     }
+}
+
+/// The current release behind a "latest" URL: where it redirects, with the
+/// size and MD5 its response headers give.
+async fn latest(
+    http: &Downloader,
+    endpoints: &Endpoints,
+    url: &str,
+    md5_header: Option<&'static str>,
+) -> Result<Download, IngestError> {
+    let head = http
+        .head(endpoints.rewrite(url), md5_header.as_slice())
+        .await?;
+    let name = head
+        .url
+        .split(['?', '#'])
+        .next()
+        .and_then(|path| path.rsplit('/').next())
+        .unwrap_or_default();
+    let md5 = match md5_header {
+        Some(header) => Some(
+            head.headers
+                .iter()
+                .find(|(name, _)| name == header)
+                .map(|(_, value)| value.trim().to_ascii_lowercase())
+                .filter(|value| value.len() == 32 && value.bytes().all(|b| b.is_ascii_hexdigit()))
+                .ok_or_else(|| IngestError::Locate {
+                    reason: format!("{} has no MD5 in its `{header}` header", head.url),
+                })?,
+        ),
+        None => None,
+    };
+    Ok(Download {
+        file_name: safe_file_name(name)?,
+        url: head.url,
+        size: head.size,
+        md5,
+        max_size: None,
+    })
 }
 
 /// Rejects a published file name that could escape the data directory.
@@ -316,6 +408,25 @@ mod tests {
         assert_eq!(item.name, "ONSUD_LATEST.zip");
         assert_eq!(item.size, 1_197_089_029);
         assert_eq!(item.modified, 1_795_163_261_000);
+    }
+
+    #[test]
+    fn rewrites_replace_the_first_matching_prefix() {
+        let endpoints = Endpoints {
+            rewrites: vec![(
+                "https://data.police.uk".to_owned(),
+                "http://127.0.0.1:9".to_owned(),
+            )],
+            ..Endpoints::default()
+        };
+        assert_eq!(
+            endpoints.rewrite("https://data.police.uk/data/archive/latest.zip"),
+            "http://127.0.0.1:9/data/archive/latest.zip"
+        );
+        assert_eq!(
+            endpoints.rewrite("https://www.gov.wales/x.ods"),
+            "https://www.gov.wales/x.ods"
+        );
     }
 
     #[test]

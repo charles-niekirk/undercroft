@@ -9,6 +9,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+calamine.workspace = true
 csv.workspace = true
 md-5.workspace = true
 serde.workspace = true

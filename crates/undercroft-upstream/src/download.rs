@@ -83,6 +83,17 @@ pub enum DownloadError {
     },
 }
 
+/// What a `HEAD` request found: see [`Downloader::head`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Head {
+    /// The URL after any redirects.
+    pub url: String,
+    /// The body's size, from `Content-Length`, when the server gave one.
+    pub size: Option<u64>,
+    /// The headers asked for that were present, as (name, value).
+    pub headers: Vec<(String, String)>,
+}
+
 /// Streams bulk files to disk and fetches the small JSON documents that
 /// describe them.
 #[derive(Debug, Clone)]
@@ -178,6 +189,52 @@ impl Downloader {
         }
         fs::rename(&part, dest).await.map_err(io(dest))?;
         Ok(written)
+    }
+
+    /// Asks for `url`'s headers only, following redirects, and says where it
+    /// ended up, how large the body is and what `header_names` hold there.
+    ///
+    /// For publishers whose "latest" URL redirects to a dated file that
+    /// carries its size and checksum in headers (data.police.uk's archive).
+    pub async fn head(
+        &self,
+        url: impl IntoUrl,
+        header_names: &[&str],
+    ) -> Result<Head, DownloadError> {
+        let url = url.into_url().map_err(|error| DownloadError::Transport {
+            url: String::new(),
+            error,
+        })?;
+        let response = self
+            .http
+            .head(url.clone())
+            .send()
+            .await
+            .map_err(|error| transport(url.as_str(), error))?;
+        let status = response.status();
+        if !status.is_success() {
+            return Err(DownloadError::Status {
+                url: response.url().to_string(),
+                status,
+            });
+        }
+        let headers = header_names
+            .iter()
+            .filter_map(|name| {
+                let value = response.headers().get(*name)?.to_str().ok()?;
+                Some(((*name).to_owned(), value.to_owned()))
+            })
+            .collect();
+        Ok(Head {
+            url: response.url().to_string(),
+            // `content_length()` is the body's for a GET, so read the header.
+            size: response
+                .headers()
+                .get(reqwest::header::CONTENT_LENGTH)
+                .and_then(|value| value.to_str().ok())
+                .and_then(|value| value.parse().ok()),
+            headers,
+        })
     }
 
     async fn get(&self, url: impl IntoUrl) -> Result<reqwest::Response, DownloadError> {
@@ -348,6 +405,65 @@ mod tests {
         );
         assert!(!dest.exists());
         assert!(!part_path(&dest).exists());
+    }
+
+    #[tokio::test]
+    async fn head_follows_redirects_and_reads_size_and_headers() {
+        let server = MockServer::start().await;
+        Mock::given(method("HEAD"))
+            .and(path("/latest.zip"))
+            .and(header("user-agent", USER_AGENT))
+            .respond_with(
+                ResponseTemplate::new(302)
+                    .insert_header("location", format!("{}/archive/2026-10.zip", server.uri())),
+            )
+            .mount(&server)
+            .await;
+        Mock::given(method("HEAD"))
+            .and(path("/archive/2026-10.zip"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .insert_header("content-length", "1700000000")
+                    .insert_header("x-amz-meta-md5", "a0897895844ccbc873e21309c805371f"),
+            )
+            .mount(&server)
+            .await;
+
+        let head = Downloader::new()
+            .unwrap()
+            .head(
+                format!("{}/latest.zip", server.uri()),
+                &["x-amz-meta-md5", "x-absent"],
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(head.url, format!("{}/archive/2026-10.zip", server.uri()));
+        assert_eq!(head.size, Some(1_700_000_000));
+        assert_eq!(
+            head.headers,
+            [(
+                "x-amz-meta-md5".to_owned(),
+                "a0897895844ccbc873e21309c805371f".to_owned()
+            )]
+        );
+    }
+
+    #[tokio::test]
+    async fn head_reports_an_error_status() {
+        let server = MockServer::start().await;
+        Mock::given(method("HEAD"))
+            .respond_with(ResponseTemplate::new(404))
+            .mount(&server)
+            .await;
+
+        let error = Downloader::new()
+            .unwrap()
+            .head(format!("{}/latest.zip", server.uri()), &[])
+            .await
+            .unwrap_err();
+
+        assert!(matches!(error, DownloadError::Status { status, .. } if status == 404));
     }
 
     #[tokio::test]

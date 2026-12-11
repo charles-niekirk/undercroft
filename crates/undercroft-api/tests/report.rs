@@ -377,8 +377,9 @@ async fn a_report_for_bath_has_a_card_from_every_source() {
         if card["id"] == "epc.certificate" {
             // A postcode-only report has no property to match a certificate to.
             assert_eq!(card["unavailable_reason"], "NO_PROPERTY_MATCH", "{card:#}");
-        } else if card["id"] == "ground.radon" {
-            // These reports have no database to read the radon atlas from.
+        } else if card["id"] == "ground.radon" || card["id"] == "deprivation.index" {
+            // These reports have no database to read the radon atlas or the
+            // indices of deprivation from.
             assert_eq!(card["unavailable_reason"], "NOT_CONFIGURED", "{card:#}");
         } else {
             assert_ne!(card["severity"], "UNAVAILABLE", "{card:#}");
@@ -400,8 +401,9 @@ async fn a_report_is_served_again_from_the_cache() {
 
     assert_eq!(server.received_requests().await.unwrap().len(), asked);
     assert_eq!(second["generated_at"], first["generated_at"]);
-    // Every card but EPC's, which has no property to match, and radon's,
-    // which has no database to read: neither has provenance.
+    // Every card but EPC's, which has no property to match, and radon's and
+    // deprivation's, which have no database to read: none of them has
+    // provenance.
     let rated = |report: &Value| -> Vec<Value> {
         report["cards"]
             .as_array()
@@ -413,7 +415,7 @@ async fn a_report_is_served_again_from_the_cache() {
     };
     assert_eq!(
         rated(&first).len(),
-        first["cards"].as_array().unwrap().len() - 2
+        first["cards"].as_array().unwrap().len() - 3
     );
     for card in rated(&first) {
         assert_eq!(card["provenance"]["cached"], false, "{card:#}");
@@ -715,10 +717,11 @@ async fn sources_lists_postcodes_io_then_every_source_with_its_circuit() {
             "COAL_AUTHORITY",
             "RADON",
             "EA_ENVIRONMENT",
+            "DEPRIVATION",
         ]
     );
     for source in &sources {
-        if source["id"] == "RADON" {
+        if source["id"] == "RADON" || source["id"] == "DEPRIVATION" {
             // It reads our own database, so has no upstream to break.
             assert_eq!(source["circuit"], Value::Null, "{source:#}");
         } else {

@@ -426,7 +426,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
   - BGS/UKHSA radon indicative atlas (1 km grid), ingested via 3.1 → AMBER at ≥ 10%
     potential.
   - Confirm each layer's licence in the PR and update SOURCES.md.
-- [ ] **4.3 Neighbourhood baselines** ∥ — `feat/4.3-baselines`
+- [x] **4.3 Neighbourhood baselines** ∥ — `feat/4.3-baselines`
   - Depends on: 2.7, 3.1
   - Model: **Opus 5.5** (statistical baselines over bulk data; changes crime severity)
   - Ingest English IMD 2025 (the corrected v2 File 7) and WIMD 2025 by LSOA21, for an

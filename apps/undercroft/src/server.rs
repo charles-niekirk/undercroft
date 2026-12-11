@@ -44,7 +44,7 @@ pub(crate) async fn serve(listen: SocketAddr, config: Config) -> anyhow::Result<
     }
 
     let mut sources = SourcesConfig::from_env().context("reading source configuration")?;
-    // The sources that read bulk datasets (radon) use the same pool.
+    // The sources that read bulk datasets use the same pool.
     sources.database = pool.clone().map(Database::new);
     let cache = cache(pool.clone());
     let mut reports = reports(cache.clone(), &sources)?;

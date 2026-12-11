@@ -93,30 +93,25 @@ fn assert_contained(report: &Value, id: &str) {
 }
 
 /// No card failed: each is rated, out of jurisdiction, or (EPC, in a
-/// report without a UPRN) has no property to match, or (broadband, which no
-/// scenario records: its rows are per-UPRN data; radon, which reads a
-/// database no scenario has) is not configured.
+/// report without a UPRN) has no property to match, or is not configured:
+/// broadband, which no scenario records (its rows are per-UPRN data), and
+/// radon and deprivation, which read a database no scenario has.
 fn assert_nothing_failed(report: &Value) {
+    let unsupported = |source: &str| {
+        report["jurisdiction"]["unsupported_sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s == source)
+    };
     for card in report["cards"].as_array().unwrap() {
         if card["severity"] == "UNAVAILABLE" {
-            let unsupported = |id: &str| {
-                report["jurisdiction"]["unsupported_sources"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .any(|source| source == id)
-            };
             let expected = if card["id"] == "broadband.coverage"
                 || (card["id"] == "ground.radon" && !unsupported("RADON"))
+                || (card["id"] == "deprivation.index" && !unsupported("DEPRIVATION"))
             {
                 "NOT_CONFIGURED"
-            } else if card["id"] == "epc.certificate"
-                && report["jurisdiction"]["unsupported_sources"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .all(|source| source != "EPC")
-            {
+            } else if card["id"] == "epc.certificate" && !unsupported("EPC") {
                 "NO_PROPERTY_MATCH"
             } else {
                 "OUT_OF_JURISDICTION"
@@ -263,7 +258,7 @@ async fn edinburgh_eh1_has_no_crime_and_the_scottish_banner() {
             "country": "SCOTLAND",
             "unsupported_sources":
                 ["PLANNING_DATA", "EA_FLOOD_WARNINGS", "EA_FLOOD_RISK", "POLICE_UK", "EPC",
-                 "HMLR_PRICE_PAID", "EA_ENVIRONMENT"],
+                 "HMLR_PRICE_PAID", "DEPRIVATION", "EA_ENVIRONMENT"],
             "banner_message": "Coverage in Scotland is limited. Many national datasets used \
                 here cover England, or England and Wales, only, so their checks are marked \
                 out of jurisdiction. Check planning constraints with the local council, \
@@ -282,6 +277,7 @@ async fn edinburgh_eh1_has_no_crime_and_the_scottish_banner() {
             "crime.street",
             "epc.certificate",
             "price-paid.sales",
+            "deprivation.index",
         ],
     );
     // Only the Coal Authority ran here, so only it and the geocode are
@@ -303,7 +299,7 @@ async fn belfast_bt1_has_crime_and_the_northern_irish_banner() {
             "country": "NORTHERN_IRELAND",
             "unsupported_sources":
                 ["PLANNING_DATA", "EA_FLOOD_WARNINGS", "EA_FLOOD_RISK", "EPC", "HMLR_PRICE_PAID",
-                 "COAL_AUTHORITY", "RADON", "EA_ENVIRONMENT"],
+                 "COAL_AUTHORITY", "RADON", "DEPRIVATION", "EA_ENVIRONMENT"],
             "banner_message": "Coverage in Northern Ireland is limited. Most national \
                 datasets used here cover Great Britain only, so their checks are marked out \
                 of jurisdiction. Check planning constraints with the local council and flood \
@@ -320,6 +316,7 @@ async fn belfast_bt1_has_crime_and_the_northern_irish_banner() {
             "epc.certificate",
             "price-paid.sales",
             "ground.coal-mining",
+            "deprivation.index",
         ],
     );
     assert_eq!(severity(&report, "crime.street"), "INFO");
@@ -572,9 +569,14 @@ async fn bath_crime(reports: &Reports) -> Value {
     for card in report["cards"].as_array().unwrap() {
         if card["id"] != "crime.street" {
             // EPC has no property to match; no scenario records Ofcom or
-            // has a database for radon.
-            if !["epc.certificate", "broadband.coverage", "ground.radon"]
-                .contains(&card["id"].as_str().unwrap())
+            // has a database for radon or deprivation.
+            if ![
+                "epc.certificate",
+                "broadband.coverage",
+                "ground.radon",
+                "deprivation.index",
+            ]
+            .contains(&card["id"].as_str().unwrap())
             {
                 assert_ne!(card["severity"], "UNAVAILABLE", "{card:#}");
             }

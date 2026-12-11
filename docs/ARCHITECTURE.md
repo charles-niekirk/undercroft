@@ -70,12 +70,14 @@ See the crate map in [CLAUDE.md](../CLAUDE.md#crate-map). The key design choices
 - **`undercroft-ingest`** loads bulk open datasets into PostGIS. These are datasets
   that are too large or too slow to query live, or that are only published as bulk
   files.
-  - **Loaded:** OS Open UPRN and ONSUD (3.1) and the BGS radon atlas (4.2); later
-    IMD 2025 / WIMD 2025 and police archives.
+  - **Loaded:** OS Open UPRN and ONSUD (3.1), the BGS radon atlas (4.2), and the
+    police archive, IMD 2025 and WIMD 2025 (4.3).
   - **How:** `undercroft ingest <dataset>` asks the publisher for the current
     release, downloads it into the data directory and checks its size and MD5. The
-    rows are read straight out of the zip and checked, then `COPY`ed into a staging
-    table, which gets its indexes and is swapped in with an atomic rename.
+    rows are read straight out of the zip (or a plain CSV or ODS file) and checked,
+    then `COPY`ed into a staging table, which gets its indexes and is swapped in with
+    an atomic rename. A dataset's derived tables (the police archive's area months
+    and LSOA baselines) are built from the staging table and swapped in with it.
   - **One transaction:** the load runs in a single transaction under a per-table
     advisory lock, so readers see the old table until the swap commits, and a
     failure anywhere rolls back and leaves the old table in place.
@@ -102,7 +104,7 @@ The JSON contract follows the handoff's `PropertyReport`, with these additions:
 
 | Addition | Why |
 | --- | --- |
-| `Severity::INFO` | Context that isn't a risk: price history, deprivation, crime before baselines exist. |
+| `Severity::INFO` | Context that isn't a risk: price history, deprivation, crime below its baselines. |
 | `unavailable_reason`: `UPSTREAM_ERROR`, `TIMEOUT`, `RATE_LIMITED`, `OUT_OF_JURISDICTION`, `NOT_CONFIGURED`, `NO_PROPERTY_MATCH` | "Scotland isn't covered" and "the police API is down" mean different things to a buyer. |
 | `provenance.stale` | The card came from cache after an upstream failure. |
 | `provenance.data_as_of` | The data's own date (crime month, dataset release), as distinct from `retrieved_at`. |
@@ -224,7 +226,11 @@ exact thresholds; the summary is:
   - Flood: Flood Zone 2, a NaFRA2 Medium band, or an active flood alert.
   - Energy: EPC D, or a certificate older than 10 years.
   - Nearby development: a major application within 250 m.
-  - Crime: in the top national decile for its LSOA, or rising (from 4.3).
+  - Crime: the property's LSOA is in the national top tenth of LSOAs with complete
+    police data for the archive's latest 12 months, or its crimes rose by more than
+    25% on the 12 months before (both years complete, at least 50 the year before).
+    An LSOA with a force gap is not ranked, but its count is a lower bound, so it is
+    still AMBER if that reaches the top tenth (4.3).
   - Other: leasehold, a quick resale at an uplift, coal high-risk area, radon ≥ 10%,
     landfill nearby, noise ≥ 65 dB.
 - **INFO:** context with no adverse threshold.

@@ -32,10 +32,10 @@ pub struct SourcesConfig {
     /// Ofcom's API subscription key. `None` leaves the broadband source
     /// `NOT_CONFIGURED`; it does not stop startup.
     pub ofcom_key: Option<OfcomKey>,
-    /// The database holding the bulk datasets `undercroft ingest` loads. `None`
-    /// leaves the sources that read them (radon) `NOT_CONFIGURED`; it does not
-    /// stop startup. Not read from the environment: `serve` sets it from the
-    /// pool it already holds.
+    /// The database holding the bulk datasets `undercroft ingest` loads, for the
+    /// sources that read them. `None` does not stop startup: each such source
+    /// says on its card what it cannot check. Not read from the environment:
+    /// `serve` sets it from the pool it already holds.
     pub database: Option<Database>,
     /// Where `Epc::new` keeps the deployment's one EPC client, so that its
     /// rate limit is shared. Leave it at its default.

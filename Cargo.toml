@@ -16,6 +16,8 @@ publish = false
 anyhow = "1.0.105"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
 bytes = "1.12.2"
+# Reads OpenDocument spreadsheets (WIMD is published only as .ods).
+calamine = { version = "0.40.0", default-features = false }
 clap = { version = "4.6.10", features = ["derive", "env"] }
 csv = "1.4.0"
 geo = "0.34.0"

@@ -37,6 +37,7 @@ fn options(server: &MockServer, data_dir: &Path) -> Options {
         endpoints: Endpoints {
             os_downloads: server.uri(),
             arcgis: server.uri(),
+            ..Endpoints::default()
         },
         force: false,
     }

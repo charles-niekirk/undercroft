@@ -72,6 +72,27 @@ impl TableSpec {
     }
 }
 
+/// A table computed from a dataset's own table in the same load, such as
+/// aggregates of it. It is built from the staging tables after they are
+/// indexed, and swapped in with them, so readers never see one table from
+/// one release and its aggregates from another.
+///
+/// Every name and statement here is interpolated into SQL, so it must come
+/// from code, never from input.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DerivedSpec {
+    /// The live table's name.
+    pub name: &'static str,
+    /// The query whose result is the table, as in `CREATE TABLE … AS`. Write
+    /// `{name}` for the dataset's table or an earlier derived table: it is
+    /// replaced with the staging copy being loaded.
+    pub select: &'static str,
+    /// The primary key's columns, if rows have a unique key.
+    pub primary_key: Option<&'static str>,
+    /// Secondary indexes.
+    pub indexes: &'static [IndexSpec],
+}
+
 /// A row of `datasets`: the release of a dataset that is live now.
 #[derive(Debug, Clone, PartialEq, Eq, sqlx::FromRow)]
 pub struct LoadedDataset {
@@ -123,6 +144,7 @@ pub struct Load<'a> {
     dataset: &'a DatasetMeta,
     table: &'a TableSpec,
     rows: Option<u64>,
+    derived: &'a [DerivedSpec],
     swap_lock_timeout: Duration,
     swap_attempts: u32,
 }
@@ -144,9 +166,18 @@ impl<'a> Load<'a> {
             dataset,
             table,
             rows: None,
+            derived: &[],
             swap_lock_timeout: SWAP_LOCK_TIMEOUT,
             swap_attempts: SWAP_ATTEMPTS,
         })
+    }
+
+    /// Also builds and swaps in `derived`, in order, after the table itself is
+    /// indexed. See [`DerivedSpec`].
+    #[must_use]
+    pub fn with_derived(mut self, derived: &'a [DerivedSpec]) -> Self {
+        self.derived = derived;
+        self
     }
 
     /// Changes how long each swap attempt waits for the live table's lock,
@@ -299,6 +330,7 @@ impl<'a> Load<'a> {
             secs = started.elapsed().as_secs(),
             "indexed staging"
         );
+        self.build_derived().await?;
 
         self.swap().await?;
 
@@ -323,6 +355,45 @@ impl<'a> Load<'a> {
         self.tx.commit().await?;
         tracing::info!(table = name, version = release.version, rows, "swapped in");
         Ok(rows)
+    }
+
+    /// Builds each derived table's staging copy from the staging tables.
+    async fn build_derived(&mut self) -> Result<(), IngestError> {
+        let mut names = vec![self.table.name];
+        for derived in self.derived {
+            let started = Instant::now();
+            names.push(derived.name);
+            let staging = format!("{}_staging", derived.name);
+            let mut select = derived.select.to_owned();
+            for name in &names {
+                select = select.replace(&format!("{{{name}}}"), &format!("{name}_staging"));
+            }
+            let mut statements = vec![
+                format!("DROP TABLE IF EXISTS {staging}"),
+                format!("CREATE TABLE {staging} AS {select}"),
+            ];
+            if let Some(key) = derived.primary_key {
+                statements.push(format!(
+                    "ALTER TABLE {staging} ADD CONSTRAINT {staging}_pkey PRIMARY KEY ({key})"
+                ));
+            }
+            for index in derived.indexes {
+                statements.push(format!(
+                    "CREATE INDEX {staging}_{} ON {staging} {}",
+                    index.suffix, index.definition
+                ));
+            }
+            statements.push(format!("ANALYZE {staging}"));
+            for statement in statements {
+                execute(&mut self.tx, statement).await?;
+            }
+            tracing::info!(
+                table = derived.name,
+                secs = started.elapsed().as_secs(),
+                "built derived table"
+            );
+        }
+        Ok(())
     }
 
     /// Drops the live table and renames the staging one into its place.
@@ -350,6 +421,22 @@ impl<'a> Load<'a> {
                 "ALTER INDEX {staging}_{suffix} RENAME TO {name}_{suffix}",
                 suffix = index.suffix
             ));
+        }
+        for derived in self.derived {
+            let (live, staging) = (derived.name, format!("{}_staging", derived.name));
+            statements.push(format!("DROP TABLE IF EXISTS {live}"));
+            statements.push(format!("ALTER TABLE {staging} RENAME TO {live}"));
+            if derived.primary_key.is_some() {
+                statements.push(format!(
+                    "ALTER TABLE {live} RENAME CONSTRAINT {staging}_pkey TO {live}_pkey"
+                ));
+            }
+            for index in derived.indexes {
+                statements.push(format!(
+                    "ALTER INDEX {staging}_{suffix} RENAME TO {live}_{suffix}",
+                    suffix = index.suffix
+                ));
+            }
         }
 
         let timeout_ms = self.swap_lock_timeout.as_millis();

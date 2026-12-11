@@ -15,6 +15,7 @@
 //! parallel source PRs edit different lines and merge without conflicts.
 
 mod config;
+mod db;
 mod registry;
 
 pub use broadband::KEY_ENV as OFCOM_KEY_ENV;
@@ -55,3 +56,6 @@ pub mod coal;
 pub mod radon;
 // 4.4 EA extras: historic landfill, reservoir flood extents, coastal erosion
 pub mod ea_environment;
+
+// 4.3 deprivation
+pub mod deprivation;

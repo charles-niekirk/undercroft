@@ -14,22 +14,27 @@
 
 mod archive;
 mod dataset;
+mod deprivation;
 mod error;
 mod fetch;
 mod load;
 mod lookup;
 mod onsud;
 mod os_open_uprn;
+mod police;
 mod radon;
 
 pub use archive::{Archive, CsvFile, Row};
 pub use dataset::{Dataset, Options, Outcome, dataset, datasets, ingest, load_archive};
+pub use deprivation::{IMD_LSOAS, WIMD_LSOAS};
 pub use error::IngestError;
 pub use fetch::{Download, Endpoints, Locator, fetch, locate, verify};
 pub use load::{
-    DatasetMeta, IndexSpec, Load, LoadedDataset, Release, RowWriter, TableSpec, loaded_dataset,
+    DatasetMeta, DerivedSpec, IndexSpec, Load, LoadedDataset, Release, RowWriter, TableSpec,
+    loaded_dataset,
 };
 pub use lookup::{
     LookupError, PostcodeUprn, RadonSquare, UprnPoint, postcode_uprns, radon_squares, uprn_point,
 };
+pub use police::{MIN_AREA_MONTH, MONTHS as POLICE_MONTHS, category as police_category};
 pub use radon::{radon_attribution, radon_release_date};
