@@ -220,6 +220,7 @@ exact thresholds; the summary is:
   - Planning: the property is listed, or it is inside an Article 4 direction area.
   - Energy: uninsulated solid walls with EPC E/F/G.
   - Broadband: no superfast broadband.
+  - Noise: modelled road or rail Lden of 75 dB or more (4.5).
 - **AMBER**
   - Planning: conservation area, green belt, world heritage site, TPO zone, a listed
     building within 30 m, or brownfield land within 250 m.
@@ -232,7 +233,7 @@ exact thresholds; the summary is:
     An LSOA with a force gap is not ranked, but its count is a lower bound, so it is
     still AMBER if that reaches the top tenth (4.3).
   - Other: leasehold, a quick resale at an uplift, coal high-risk area, radon ≥ 10%,
-    landfill nearby, noise ≥ 65 dB.
+    landfill nearby, modelled road or rail noise ≥ 65 dB (4.5).
 - **INFO:** context with no adverse threshold.
 - **CLEAR:** the source answered and nothing adverse matched. It always carries the
   open-data caveat.

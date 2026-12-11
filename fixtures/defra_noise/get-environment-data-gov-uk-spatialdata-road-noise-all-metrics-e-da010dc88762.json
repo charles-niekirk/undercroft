@@ -1,0 +1,17 @@
+{
+  "key": "GET https://environment.data.gov.uk/spatialdata/road-noise-all-metrics-england-round-4/wcs?coverageId=562c9d56-7c2d-4d42-83bb-578d6e97a517__Road_Noise_Lden_England_Round_4_All&format=application%2Fgml%2Bxml&request=GetCoverage&service=WCS&subset=E%289985%2C10015%29&subset=N%289985%2C10015%29&version=2.0.1",
+  "recorded_at": "2026-12-11T22:04:02.13528Z",
+  "request": {
+    "method": "GET",
+    "url": "https://environment.data.gov.uk/spatialdata/road-noise-all-metrics-england-round-4/wcs?coverageId=562c9d56-7c2d-4d42-83bb-578d6e97a517__Road_Noise_Lden_England_Round_4_All&format=application%2Fgml%2Bxml&request=GetCoverage&service=WCS&subset=E%289985%2C10015%29&subset=N%289985%2C10015%29&version=2.0.1"
+  },
+  "response": {
+    "status": 404,
+    "headers": {
+      "content-type": "application/xml"
+    },
+    "body": {
+      "text": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><ows:ExceptionReport xmlns:xs=\"http://www.w3.org/2001/XMLSchema\" xmlns:ows=\"http://www.opengis.net/ows/2.0\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" version=\"2.0.0\" xsi:schemaLocation=\"http://www.opengis.net/ows/2.0 http://schemas.opengis.net/ows/2.0/owsExceptionReport.xsd\">\n<ows:Exception exceptionCode=\"InvalidSubsetting\" locator=\"\">\n<ows:ExceptionText>Empty intersection after subsetting</ows:ExceptionText>\n</ows:Exception>\n</ows:ExceptionReport>\n"
+    }
+  }
+}

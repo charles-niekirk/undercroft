@@ -63,5 +63,7 @@ pub mod ea_environment;
 // 4.3 deprivation
 pub mod deprivation;
 
+// 4.5 road and rail noise
+pub mod noise;
 // 4.1 nearby planning applications: PlanIt and the London Planning Datahub
 pub mod planning_applications;

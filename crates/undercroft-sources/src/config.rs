@@ -121,6 +121,9 @@ pub struct Overrides {
     /// The EA data services platform for landfill, reservoir flood extents
     /// and coastal erosion (the base URL; the dataset paths are appended).
     pub ea_environment_url: Option<Url>,
+    /// The Defra data services platform for the road and rail noise rasters
+    /// (the base URL; the WCS paths are appended).
+    pub noise_url: Option<Url>,
     /// PlanIt (the base URL; `/api/applics/json` is appended).
     pub planit_url: Option<Url>,
     /// The London Planning Datahub (the base URL; `/api-guest/applications/_search`

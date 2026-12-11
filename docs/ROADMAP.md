@@ -456,7 +456,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
     - Historic landfill sites within 250 m → AMBER
     - Reservoir flood extents → AMBER
     - NCERM coastal erosion zones → RED/AMBER by epoch
-- [ ] **4.5 Noise** ∥ — `feat/4.5-noise`
+- [x] **4.5 Noise** ∥ — `feat/4.5-noise`
   - Depends on: 2.7
   - Model: **Sonnet 5.5** (a WMS point lookup)
   - Defra Round 4 strategic noise mapping (road and rail Lden), read at the point via
