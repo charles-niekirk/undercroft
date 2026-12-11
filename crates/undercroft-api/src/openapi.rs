@@ -2,7 +2,12 @@
 
 use utoipa::{
     OpenApi,
-    openapi::{ContactBuilder, InfoBuilder, LicenseBuilder},
+    openapi::{
+        ContactBuilder, ContentBuilder, InfoBuilder, LicenseBuilder, ObjectBuilder, Ref,
+        ResponseBuilder, Type,
+        header::HeaderBuilder,
+        security::{HttpAuthScheme, HttpBuilder, SecurityRequirement, SecurityScheme},
+    },
 };
 use utoipa_axum::{router::OpenApiRouter, routes};
 
@@ -53,7 +58,7 @@ pub(crate) fn api_router(
     let mut doc = ApiDoc::openapi();
     doc.info = info;
 
-    OpenApiRouter::with_openapi(doc)
+    let mut router = OpenApiRouter::with_openapi(doc)
         .routes(routes!(health::healthz))
         .routes(routes!(health::readyz))
         .nest(
@@ -64,7 +69,85 @@ pub(crate) fn api_router(
                     .routes(routes!(reports::sources))
                     .routes(routes!(addresses::addresses)),
             ),
+        );
+    document_api_keys(router.get_openapi_mut());
+    router
+}
+
+/// The name of the bearer API key scheme in `components.securitySchemes`.
+const API_KEY_SCHEME: &str = "api_key";
+
+/// Declares the bearer API key that every `/v1` operation needs, and the 401
+/// and 429 problems it can answer. The probes, `/openapi.json` and `/docs`
+/// need no key.
+fn document_api_keys(doc: &mut utoipa::openapi::OpenApi) {
+    doc.components
+        .get_or_insert_with(Default::default)
+        .add_security_scheme(
+            API_KEY_SCHEME,
+            SecurityScheme::Http(
+                HttpBuilder::new()
+                    .scheme(HttpAuthScheme::Bearer)
+                    .bearer_format("uc_live_<public id>_<secret>")
+                    .description(Some(
+                        "An Undercroft API key, sent as `Authorization: Bearer <key>` on every \
+                         `/v1` request. Each key has its own rate limit. A server run with \
+                         `UNDERCROFT_REQUIRE_API_KEY=false` (local development) ignores it.",
+                    ))
+                    .build(),
+            ),
+        );
+
+    let problem = |description: &str| {
+        ResponseBuilder::new().description(description).content(
+            crate::PROBLEM_JSON,
+            ContentBuilder::new()
+                .schema(Some(Ref::from_schema_name("Problem")))
+                .build(),
         )
+    };
+    let unauthorized = problem(
+        "No live API key: missing, malformed, unknown and revoked keys alike (`unauthorized`)",
+    )
+    .build();
+    let rate_limited = problem("This API key's rate limit is used up (`rate-limited`)")
+        .header(
+            "Retry-After",
+            HeaderBuilder::new()
+                .schema(Some(ObjectBuilder::new().schema_type(Type::Integer)))
+                .description(Some("Seconds to wait before retrying"))
+                .build(),
+        )
+        .build();
+
+    for (_, item) in doc
+        .paths
+        .paths
+        .iter_mut()
+        .filter(|(path, _)| path.starts_with("/v1/"))
+    {
+        for operation in [
+            &mut item.get,
+            &mut item.put,
+            &mut item.post,
+            &mut item.delete,
+            &mut item.options,
+            &mut item.head,
+            &mut item.patch,
+            &mut item.trace,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            operation.security = Some(vec![SecurityRequirement::new(
+                API_KEY_SCHEME,
+                Vec::<String>::new(),
+            )]);
+            let responses = &mut operation.responses.responses;
+            responses.insert("401".to_owned(), unauthorized.clone().into());
+            responses.insert("429".to_owned(), rate_limited.clone().into());
+        }
+    }
 }
 
 /// The complete OpenAPI document.

@@ -293,3 +293,32 @@ async fn refused_requests_spend_no_ones_quota(pool: PgPool) {
         StatusCode::OK
     );
 }
+
+#[test]
+fn openapi_documents_the_bearer_key_on_v1_only() {
+    let doc = serde_json::to_value(undercroft_api::openapi()).unwrap();
+
+    let scheme = &doc["components"]["securitySchemes"]["api_key"];
+    assert_eq!(scheme["type"], "http");
+    assert_eq!(scheme["scheme"], "bearer");
+
+    let paths = doc["paths"].as_object().unwrap();
+    for (path, item) in paths {
+        let get = &item["get"];
+        if path.starts_with("/v1/") {
+            assert_eq!(
+                get["security"],
+                serde_json::json!([{"api_key": []}]),
+                "{path}"
+            );
+            assert!(get["responses"]["401"].is_object(), "{path}");
+            assert!(
+                get["responses"]["429"]["headers"]["Retry-After"].is_object(),
+                "{path}"
+            );
+        } else {
+            assert!(get.get("security").is_none(), "{path} must stay open");
+        }
+    }
+    assert!(paths.contains_key("/healthz") && paths.contains_key("/v1/report"));
+}
