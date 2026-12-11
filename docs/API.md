@@ -37,8 +37,9 @@ curl http://localhost:8080/readyz
 What you get depends on what you configure. None of this stops the server starting:
 
 - **No database.** Reports still work with an in-memory cache, but the sources that read
-  bulk datasets (`RADON`, `DEPRIVATION`, and the UPRN lookup) answer
-  `UNAVAILABLE` / `NOT_CONFIGURED`.
+  bulk datasets (`RADON` and `DEPRIVATION`) answer `UNAVAILABLE` / `NOT_CONFIGURED`. A
+  `?uprn=` report cannot be checked against OS Open UPRN, so it falls back to the
+  postcode's centre, with `precision_note.reason` of `UPRN_LOOKUP_UNAVAILABLE`.
 - **No bulk datasets loaded.** `cargo run -p undercroft -- ingest <name>` loads one.
   The names are `os-open-uprn`, `onsud`, `radon`, `police-archive`, `imd` and `wimd`.
   OS Open UPRN and ONSUD are large (about 8.5 GB loaded), and are what make a `?uprn=`
@@ -58,7 +59,7 @@ The report for one property.
 
 ```bash
 curl 'http://localhost:8080/v1/report?postcode=ZZ1%201ZZ'
-curl 'http://localhost:8080/v1/report?postcode=ZZ1%201ZZ&uprn=100000000001'
+curl 'http://localhost:8080/v1/report?postcode=ZZ1%201ZZ&uprn=900000000001'
 ```
 
 | Parameter | Required | Meaning |
@@ -105,8 +106,8 @@ An abridged, made-up response:
       "details": {},
       "provenance": {
         "source_id": "DEFRA_NOISE",
-        "source_dataset": "Defra strategic noise maps, round 4",
-        "source_url": "https://environment.data.gov.uk/",
+        "source_dataset": "Defra strategic noise mapping, England round 4: road and rail Lden",
+        "source_url": "https://www.gov.uk/government/publications/strategic-noise-mapping-2022",
         "licence": "OGL-UK-3.0",
         "match_type": "PROXIMITY_METRES",
         "distance_metres": 30.0,
@@ -174,7 +175,7 @@ An abridged, made-up response:
   "centre": { "wgs84": { "latitude": 51.5, "longitude": -1.5 } },
   "addresses": [
     {
-      "uprn": 100000000001,
+      "uprn": "900000000001",
       "address": ["Flat 1", "1 Example Street"],
       "energy_band": "C",
       "uprn_confidence": "ASSESSOR",
@@ -182,7 +183,7 @@ An abridged, made-up response:
       "precision": "BUILDING_UPRN"
     },
     {
-      "uprn": 100000000002,
+      "uprn": "900000000002",
       "precision": "BUILDING_UPRN"
     }
   ],
@@ -213,18 +214,34 @@ cached, its licence and the attributions it requires.
 curl http://localhost:8080/v1/sources
 ```
 
-An abridged, made-up entry:
+The response is `{"sources": [...]}`. The geocoder, `POSTCODES_IO`, is listed first, then
+the fan-out sources in registration order. An abridged response, with illustrative
+values:
 
 ```json
 {
-  "id": "DEFRA_NOISE",
-  "name": "Defra strategic noise maps",
-  "coverage": ["ENGLAND"],
-  "ttl_seconds": 7776000,
-  "licence": "OGL-UK-3.0",
-  "url": "https://environment.data.gov.uk/",
-  "attributions": [ { "text": "© Department for Environment, Food & Rural Affairs copyright and/or database right 2023. All rights reserved.", "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" } ],
-  "circuit": "CLOSED"
+  "sources": [
+    {
+      "id": "POSTCODES_IO",
+      "name": "postcodes.io",
+      "coverage": ["ENGLAND", "WALES", "SCOTLAND", "NORTHERN_IRELAND"],
+      "ttl_seconds": 2592000,
+      "licence": "OGL-UK-3.0",
+      "url": "https://postcodes.io/",
+      "attributions": [ { "text": "Contains OS data © Crown copyright and database right 2026. ...", "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" } ],
+      "circuit": "CLOSED"
+    },
+    {
+      "id": "DEFRA_NOISE",
+      "name": "Defra noise mapping",
+      "coverage": ["ENGLAND"],
+      "ttl_seconds": 7776000,
+      "licence": "OGL-UK-3.0",
+      "url": "https://www.gov.uk/government/publications/strategic-noise-mapping-2022",
+      "attributions": [ { "text": "© Department for Environment, Food & Rural Affairs copyright and/or database right 2023. All rights reserved.", "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/" } ],
+      "circuit": "CLOSED"
+    }
+  ]
 }
 ```
 
@@ -243,6 +260,7 @@ A card is one finding about one thing.
 | `severity` | See below. |
 | `caveats` | What the finding does not tell you. Read them: they carry the open-data caveat and the limits of the match. |
 | `details` | Structured data for the card, which differs by card. |
+| `geometry` | Only on cards that matched a feature: the matched feature as GeoJSON in WGS84, for drawing on a map. |
 | `provenance` | Where it came from and how it matched. |
 | `unavailable_reason` | Only on `UNAVAILABLE` cards. |
 
@@ -341,9 +359,9 @@ Errors are `application/problem+json`, with a stable `type` of
 | 404 | `route-not-found` | No such route. |
 | 405 | `method-not-allowed` | The route does not take that method. |
 | 422 | `invalid-postcode` | The postcode is not a valid UK postcode. |
-| 422 | `invalid-uprn` | The UPRN is not a valid UPRN. |
+| 422 | `invalid-uprn` | The `uprn` parameter is not a valid UPRN. |
 | 422 | `unsupported-territory` | The postcode is in the Channel Islands or the Isle of Man. |
 | 503 | `geocoder-unavailable` | The postcode lookup service is down. |
 | 503 | `not-ready` | Reports are not configured, or the database is not reachable. |
-| 504 | `timeout` | The request ran past the server's time limit. |
+| 504 | `timeout` | The postcode lookup (geocoder) did not answer in time, or the request as a whole ran past the server's time limit. |
 | 500 | `internal` | An unexpected error. |
