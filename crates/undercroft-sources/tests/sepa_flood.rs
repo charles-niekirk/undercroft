@@ -163,9 +163,14 @@ fn arcgis(body: &Value) -> ResponseTemplate {
         .set_body_json(body)
 }
 
+/// A river feature.
 fn feature(prob: &str) -> Value {
+    feature_of("River", prob)
+}
+
+fn feature_of(source: &str, prob: &str) -> Value {
     json!({"attributes": {
-        "PROB": prob, "SCENARIO": "Present Day", "BAND_DESC": "Appropriate",
+        "PROB": prob, "SOURCE": source, "SCENARIO": "Present Day", "BAND_DESC": "Appropriate",
         "REFERENCE": "HA_015", "ISSUE_DATE": 1_740_441_600_000_i64,
     }})
 }
@@ -223,7 +228,7 @@ async fn the_worst_likelihood_over_rivers_and_the_coast_decides() {
     let server = MockServer::start().await;
     serve(&server, 2, arcgis(&features(&[feature("L")]))).await;
     serve(&server, 1, arcgis(&features(&[feature("M")]))).await;
-    serve(&server, 8, arcgis(&features(&[feature("L")]))).await;
+    serve(&server, 8, arcgis(&features(&[feature_of("Coastal", "L")]))).await;
     serve_empty(&server, &[0, 3, 4, 5, 6, 7]).await;
 
     let report = against(&server).report(perth()).await;
@@ -240,7 +245,12 @@ async fn the_worst_likelihood_over_rivers_and_the_coast_decides() {
 #[tokio::test]
 async fn low_likelihood_alone_is_clear_with_the_caveat() {
     let server = MockServer::start().await;
-    serve(&server, 5, arcgis(&features(&[feature("L")]))).await;
+    serve(
+        &server,
+        5,
+        arcgis(&features(&[feature_of("Surface Water", "L")])),
+    )
+    .await;
     serve_empty(&server, &[0, 1, 2, 3, 4, 6, 7, 8]).await;
 
     let report = against(&server).report(perth()).await;
@@ -327,6 +337,36 @@ async fn a_layer_serving_the_wrong_band_or_scenario_is_unavailable() {
             card(&report, "flood.rivers-sea").severity(),
             Severity::Unavailable,
             "{prob} {scenario}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_layer_serving_another_hazard_is_unavailable_not_clear() {
+    // SEPA renumbering its layers must not read a coastal layer as the river
+    // one (or the reverse): every feature says what it is.
+    for (layer, source) in [(0, "Coastal"), (3, "River"), (6, "Surface Water")] {
+        let server = MockServer::start().await;
+        serve(
+            &server,
+            layer,
+            arcgis(&features(&[feature_of(source, "H")])),
+        )
+        .await;
+        let others: Vec<u8> = (0..=8).filter(|id| *id != layer).collect();
+        serve_empty(&server, &others).await;
+
+        let report = against(&server).report(perth()).await;
+
+        let id = if layer == 3 {
+            "flood.surface-water"
+        } else {
+            "flood.rivers-sea"
+        };
+        assert_eq!(
+            card(&report, id).severity(),
+            Severity::Unavailable,
+            "layer {layer} serving {source}"
         );
     }
 }

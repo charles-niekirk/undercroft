@@ -40,8 +40,24 @@ pub(super) enum ReadError {
     NoAttributes,
     #[error("a feature has `PROB` {found}, but this layer holds {expected:?} likelihood")]
     WrongBand { found: String, expected: Band },
+    #[error("a feature has `SOURCE` {found}, but this layer holds {expected} flooding")]
+    WrongSource {
+        found: String,
+        expected: &'static str,
+    },
     #[error("a feature is for the scenario {0}, not the present day")]
     WrongScenario(String),
+}
+
+/// What `SOURCE` holds on every feature of a layer for `layer`. The layers are
+/// asked for by number, so this is what notices SEPA renumbering them: an
+/// inland point read from a coastal layer would come back clear.
+const fn source_of(layer: Layer) -> &'static str {
+    match layer {
+        Layer::Rivers => "River",
+        Layer::Sea => "Coastal",
+        Layer::SurfaceWater => "Surface Water",
+    }
 }
 
 impl Answer {
@@ -69,6 +85,13 @@ impl Answer {
                 return Err(ReadError::WrongBand {
                     found: found.to_owned(),
                     expected,
+                });
+            }
+            let source = text("SOURCE").unwrap_or("").trim();
+            if !source.eq_ignore_ascii_case(source_of(layer)) {
+                return Err(ReadError::WrongSource {
+                    found: source.to_owned(),
+                    expected: source_of(layer),
                 });
             }
             let scenario = text("SCENARIO").unwrap_or("").trim();
@@ -122,7 +145,7 @@ mod tests {
 
     fn feature(prob: &str) -> Value {
         json!({"attributes": {
-            "PROB": prob, "SCENARIO": "Present Day", "BAND_DESC": "Appropriate",
+            "PROB": prob, "SOURCE": "River", "SCENARIO": "Present Day", "BAND_DESC": "Appropriate",
             "REFERENCE": "HA_015", "ISSUE_DATE": 1_740_441_600_000_i64,
         }})
     }
@@ -168,7 +191,7 @@ mod tests {
     }
 
     #[test]
-    fn a_feature_of_the_wrong_band_or_scenario_is_an_error() {
+    fn a_feature_of_the_wrong_band_source_or_scenario_is_an_error() {
         assert!(matches!(
             answer(json!({"features": [feature("L")]})).matches(Layer::Rivers, Band::High),
             Err(ReadError::WrongBand { .. })
@@ -176,6 +199,18 @@ mod tests {
         assert!(matches!(
             answer(json!({"features": [feature("")]})).matches(Layer::Rivers, Band::High),
             Err(ReadError::WrongBand { .. })
+        ));
+        let mut other = feature("H");
+        other["attributes"]["SOURCE"] = json!("Coastal");
+        assert!(matches!(
+            answer(json!({"features": [other]})).matches(Layer::Rivers, Band::High),
+            Err(ReadError::WrongSource { .. })
+        ));
+        let mut unlabelled = feature("H");
+        unlabelled["attributes"]["SOURCE"] = Value::Null;
+        assert!(matches!(
+            answer(json!({"features": [unlabelled]})).matches(Layer::Rivers, Band::High),
+            Err(ReadError::WrongSource { .. })
         ));
         let mut future = feature("M");
         future["attributes"]["SCENARIO"] = json!("Climate Change");
@@ -194,7 +229,7 @@ mod tests {
         let mut undated = feature("H");
         undated["attributes"]["ISSUE_DATE"] = Value::Null;
         let (matches, issued) = answer(json!({"features": [undated]}))
-            .matches(Layer::SurfaceWater, Band::High)
+            .matches(Layer::Rivers, Band::High)
             .unwrap();
         assert_eq!(matches.len(), 1);
         assert_eq!(issued, None);
