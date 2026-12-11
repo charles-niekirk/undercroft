@@ -141,6 +141,35 @@ impl<E: Error + 'static> Error for CacheError<E> {
     }
 }
 
+/// Metric names. Labels: `source` (a [`SourceId`] wire name), `tier` (`l1`,
+/// `l2`) and `result` (`hit`, `stale`, `miss`; for fetches `ok`, `stale`,
+/// `error`). Never the cache key, which holds postcodes and UPRNs.
+mod metric {
+    /// Counter: reads of a tier, by `source`, `tier` and `result`. A cache hit
+    /// ratio is `result="hit"` over all results for `tier="l1"`.
+    pub(super) const LOOKUPS: &str = "undercroft_cache_lookups_total";
+    /// Counter: callers that joined a fetch already in flight, by `source`.
+    pub(super) const COALESCED: &str = "undercroft_cache_coalesced_total";
+    /// Counter: upstream fetches the cache ran, by `source` and `result`:
+    /// `ok`, `stale` (failed, stale entry served) or `error`.
+    pub(super) const FETCHES: &str = "undercroft_cache_fetches_total";
+}
+
+fn lookup(source: SourceId, tier: &'static str, entry: Option<&Entry>, now: OffsetDateTime) {
+    let result = match entry.map(|entry| entry.timing.age(now)) {
+        Some(Age::Fresh) => "hit",
+        Some(Age::Stale) => "stale",
+        Some(Age::Dead) | None => "miss",
+    };
+    metrics::counter!(
+        metric::LOOKUPS,
+        "source" => source.as_str(),
+        "tier" => tier,
+        "result" => result,
+    )
+    .increment(1);
+}
+
 /// One cached payload.
 #[derive(Debug)]
 pub(crate) struct Entry {
@@ -643,7 +672,9 @@ impl Cache {
             key: key.to_owned(),
         };
 
-        if let Some(entry) = self.inner.l1.get(&key).await
+        let l1 = self.inner.l1.get(&key).await;
+        lookup(source, "l1", l1.as_deref(), self.inner.clock.now());
+        if let Some(entry) = l1
             && entry.timing.age(self.inner.clock.now()) == Age::Fresh
             && let Some(hit) = entry.hit::<T>(Freshness::Cached)
         {
@@ -700,6 +731,7 @@ impl Cache {
         if let Some(slot) = inflight.get(&key)
             && let Some(typed) = slot.as_any().downcast_ref::<TypedSlot<T, E>>()
         {
+            metrics::counter!(metric::COALESCED, "source" => key.source.as_str()).increment(1);
             return typed.flight.clone();
         }
 
@@ -747,6 +779,7 @@ impl Cache {
 }
 
 /// The body of a flight: shared by every caller waiting on the key.
+#[allow(clippy::too_many_lines)]
 async fn resolve<T, E, F, Fut>(
     inner: Arc<Inner>,
     key: Key,
@@ -769,6 +802,9 @@ where
     }
 
     let l2 = inner.l2_get(&key).await;
+    if inner.l2.is_some() {
+        lookup(key.source, "l2", l2.as_deref(), inner.clock.now());
+    }
     if let Some(entry) = &l2
         && entry.timing.age(inner.clock.now()) == Age::Fresh
         && let Some(hit) = entry.hit(Freshness::Cached)
@@ -807,8 +843,13 @@ where
             Err(Failure::TimedOut)
         }
     };
+    let fetch_result = |result: &'static str| {
+        metrics::counter!(metric::FETCHES, "source" => key.source.as_str(), "result" => result)
+            .increment(1);
+    };
     match fetched {
         Ok(Fetched { value, data_as_of }) => {
+            fetch_result("ok");
             // Postgres keeps microseconds; truncate so L1 and L2 agree.
             let now = inner.clock.now();
             let fetched_at = now
@@ -834,10 +875,11 @@ where
                 .filter(|entry| entry.timing.age(now) != Age::Dead)
                 .collect();
             candidates.sort_by_key(|entry| std::cmp::Reverse(entry.timing.fetched_at));
-            match candidates
+            let stale = candidates
                 .iter()
-                .find_map(|entry| entry.hit(Freshness::Stale))
-            {
+                .find_map(|entry| entry.hit(Freshness::Stale));
+            fetch_result(if stale.is_some() { "stale" } else { "error" });
+            match stale {
                 Some(hit) => {
                     tracing::warn!(
                         source = %key.source,

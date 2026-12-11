@@ -3369,6 +3369,8 @@ name = "undercroft-cache"
 version = "0.1.0"
 dependencies = [
  "futures-util",
+ "metrics",
+ "metrics-util",
  "moka",
  "serde",
  "serde_json",
