@@ -100,12 +100,13 @@ impl Read {
         }
     }
 
+    /// How many records could not be read: at least this many, since the
+    /// search for major developments may meet the same ones again.
     fn skipped(&self) -> u32 {
-        self.near.skipped
-            + match &self.majors {
-                Majors::Read(page) => page.skipped,
-                _ => 0,
-            }
+        match &self.majors {
+            Majors::Read(page) => self.near.skipped.max(page.skipped),
+            _ => self.near.skipped,
+        }
     }
 }
 
@@ -382,12 +383,10 @@ fn with_gaps(mut card: CatchCard, gathered: &Gathered<'_>, rating: Rating) -> Ca
         );
     }
     if gathered.skipped > 0 {
-        let skipped = gathered.skipped;
-        card = card.with_caveat(format!(
-            "{skipped} record{} from the sources could not be read and {} left out.",
-            if skipped == 1 { "" } else { "s" },
-            if skipped == 1 { "was" } else { "were" },
-        ));
+        card = card.with_caveat(
+            "Some records from the sources could not be read, or had no usable location, and \
+             were left out.",
+        );
     }
     if !gathered.majors_checked && rating != Rating::Amber {
         card = card.with_caveat(

@@ -18,8 +18,8 @@ use std::time::Duration;
 use geo::Point;
 use undercroft_core::SourceId;
 use undercroft_upstream::{
-    BreakerState, Budget, BuildError, Instant, RateLimit, RetryPolicy, SourcePolicy, StatusCode,
-    UpstreamClient, UpstreamConfig, UpstreamError, Url,
+    BreakerState, Budget, BuildError, FixtureMode, Instant, RateLimit, RetryPolicy, SourcePolicy,
+    StatusCode, UpstreamClient, UpstreamConfig, UpstreamError, Url,
 };
 
 use super::model::{Collected, Page, PlanitResponse, planit_application};
@@ -64,6 +64,9 @@ pub struct PlanitClient {
     budget: Budget,
     /// The time between requests.
     interval: Duration,
+    /// Whether the limits apply: not when replaying recorded answers, which
+    /// asks no one.
+    limited: bool,
     /// Not before: when the next request may be sent. Set at each request,
     /// and further out when PlanIt asks us to stop. Checked before the
     /// budget is spent or the client's own limiter is queued on, so a
@@ -113,6 +116,7 @@ impl PlanitClient {
                 &RateLimit::new(DAILY_REQUESTS, Duration::from_hours(24)).with_burst(DAILY_BURST),
             ),
             interval: rate_limit.period() / rate_limit.requests().get(),
+            limited: config.fixtures != FixtureMode::Replay,
             not_before: Arc::default(),
         })
     }
@@ -151,8 +155,10 @@ impl PlanitClient {
         size: Option<&str>,
         deadline: Instant,
     ) -> Result<Page, UpstreamError> {
-        self.reserve()?;
-        if !self.budget.try_take() {
+        if self.limited {
+            self.reserve()?;
+        }
+        if self.limited && !self.budget.try_take() {
             // A token a day's budget comes back every few minutes.
             return Err(UpstreamError::RateLimited {
                 retry_after: Some(Duration::from_secs(

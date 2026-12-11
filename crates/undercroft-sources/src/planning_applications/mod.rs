@@ -54,7 +54,7 @@ pub const TTL: Duration = Duration::from_hours(24);
 
 /// The pace of requests to a mock server given in
 /// [`Overrides`](crate::Overrides), where PlanIt's own limit has no meaning.
-const MOCK_RATE_LIMIT: RateLimit = RateLimit::per_second(100);
+const MOCK_RATE_LIMIT: RateLimit = RateLimit::per_second(100_000);
 
 /// Where Greater London is, roughly: a box around it, so that the Datahub is
 /// asked only about properties it can know. Outside the boroughs it holds
