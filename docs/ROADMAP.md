@@ -527,6 +527,10 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
       `site_name`/`site_add` can identify a site run by an individual (4.4).
     - Coal Authority Low Risk Area: data.gov.uk lists its licence as
       `notspecified`, while gov.uk says OGL. Confirm with the Authority (4.2).
+    - SEPA flood maps: the `Open/Flood_Maps` service says OGL v3.0, but the terms for
+      SEPA's flood map viewer limit the maps to personal use, with no commercial use and
+      no derived products. Confirm with SEPA that the service's OGL applies to what
+      Undercroft serves (4.6).
   - Privacy notes: EPC data is personal data under UK GDPR, cache retention equals
     the TTL, and no query logging of postcodes beyond operational needs.
   - `docs/API.md` quickstart.

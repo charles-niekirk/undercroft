@@ -32,7 +32,8 @@ under "Upstream notes" in the PR body.
 | data.police.uk archives (bulk) | LSOA crime baselines | None | E, W, NI | n/a | Monthly | 4.3 |
 | EA historic landfill (OGC API), reservoir flood extents (WFS), NCERM (OGC API) | Environmental extras | None | England | None published | 30 d | 4.4 |
 | Defra strategic noise maps | Road and rail noise | None | England | Unknown | 90 d | 4.5 |
-| NRW / SEPA flood maps | Devolved flood | None | Wales / Scotland | Unknown | 30 d | 4.6 |
+| NRW Flood Risk Assessment Wales (WFS) | Flood risk, Wales | None | Wales | None published | 30 d | 4.6 |
+| SEPA flood maps (ArcGIS REST) | Flood likelihood, Scotland | None | Scotland | None published | 30 d | 4.6 |
 
 The default licence is the
 [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/)
@@ -414,6 +415,139 @@ with the differences below. Checked live in December 2026.
     All rights reserved."
   - The EA's warnings: for guidance only, cannot give details for an individual property,
     does not show the precise future shoreline, and erosion may be faster or slower.
+
+## Natural Resources Wales and SEPA — devolved flood maps
+
+Wales and Scotland have their own flood maps, so they get their own sources (`NRW_FLOOD`,
+`SEPA_FLOOD`) instead of branches inside the EA's. Each covers only its own country
+(`coverage::WALES`, `coverage::SCOTLAND`), so the jurisdiction map and the banners stay
+accurate: the EA's flood sources are out of jurisdiction in Wales and Scotland, NRW's and
+SEPA's are out of jurisdiction everywhere else, and Northern Ireland stays out of
+jurisdiction for all of them.
+
+They emit the same card ids as the EA's long-term flood cards, `flood.rivers-sea` and
+`flood.surface-water`, so a client reads one shape in every country, and they share the
+`flood.zone` stand-in id (the engine drops the stand-ins of the sources that do not cover the
+country). Neither has Flood Zones, so a Welsh or Scottish report has no `flood.zone` card of
+its own: the EA's out-of-jurisdiction one stays in the report.
+
+Severity follows 2.4: **High → RED, Medium → AMBER, Low or nothing mapped → CLEAR** (with the
+open-data caveat). The words are each agency's own, and what they mean in annual chance differs
+(see below), so each card says which chance it means. The worst band over every layer that holds
+the point decides, and a layer that could not be read is never taken to be clear: the card is
+`UNAVAILABLE` unless a layer that was read already says Medium or High, when the rating stands
+with a caveat that the unread layer might be worse.
+
+### NRW Flood Risk Assessment Wales (FRAW)
+
+- **Service:** DataMapWales' GeoServer WFS 2.0.0,
+  `https://datamap.gov.wales/geoserver/ows`, workspace `inspire-nrw` (checked December 2026).
+- **Layers** (all `MultiSurface`, stored in EPSG:27700):
+
+  | Layer | Card | Geometry property |
+  | --- | --- | --- |
+  | `NRW_FLOOD_RISK_FROM_RIVERS` | `flood.rivers-sea` | `geom` |
+  | `NRW_FLOOD_RISK_FROM_SEA` | `flood.rivers-sea` | `geom` |
+  | `NRW_FLOOD_RISK_FROM_SURFACE_WATER_SMALL_WATERCOURSES` | `flood.surface-water` | `fme_geometry` |
+
+  The geometry property differs between layers, and the filter must name it.
+- **Fields:** `risk` is `High`, `Medium` or `Low` (`risk_cy` is the Welsh; the surface water
+  layer has none), `mm_id` names the model, `pub_date` is a date (`2026-11-26`) on rivers and
+  sea and a dateTime on surface water.
+  Anything else in `risk` makes the card `UNAVAILABLE`.
+- **Bands** (NRW's metadata): High is a greater than 1 in 30 (3.3%) chance a year. Medium is
+  1 in 100 (1%) to 1 in 30 for rivers and surface water, and 1 in 200 (0.5%) to 1 in 30 for the
+  sea. Low is 1 in 1,000 (0.1%) to 1 in 100 for rivers and surface water, and 0.1% to 0.5% for
+  the sea. Flood defences are taken into account "where we have information". The bands are
+  "onion skins" with no overlap (a point in a High polygon is in no Medium or Low one).
+- **Querying:**
+  - `GetFeature` with `outputFormat=application/json`, `srsName=CRS:84`, `count=500` and
+    `cql_filter=INTERSECTS(<geometry>,SRID=4326;POINT(<lon> <lat>))`. That is an exact
+    geometry test on the server, not an envelope match.
+  - **Longitude first.** `POINT(lat lon)` is not an error: it matches nothing, which would
+    read as "no risk". The GeoJSON comes back as longitude, latitude.
+  - The geometry is read back, because the point is tested against it again locally (a
+    feature that does not hold the point, or lies nowhere near it, is an error). A point query
+    returns 30–60 KB and answers in 0.2–0.5 s. `propertyName` without the geometry property
+    drops the geometry, which is useful to a probe but not to the source.
+  - The answer carries `numberMatched` and `numberReturned`; the count must equal the features
+    sent, and with no count a full page (500) is an error, never the whole answer.
+  - A WFS exception report (XML, or JSON with `exceptions`) has no `features`, so it cannot
+    pass for an empty answer, whatever its HTTP status. A bad parameter answers HTTP 400.
+- **Not used:**
+  - *Flood Map for Planning* (`NRW_FLOODZONE_RIVERS_SEAS_MERGED`, `…_RIVERS`, `…_SEAS`,
+    `…_SURFACE_WATER_AND_SMALL_WATERCOURSES`; `risk` is `Flood Zone 2`/`Flood Zone 3`). NRW's
+    dataset page (updated 16 September 2026) says the new TAN 15 and the Flood Map for Planning
+    are **suspended** pending a further consultation, so these zones are not yet the planning
+    designation, and they include a climate change allowance, so they would not be comparable
+    with the likelihood cards. The map still in force for planning is the Development Advice
+    Map, which this WFS does not list.
+  - FRAW's *Risk Level Under Review* layer, and the NRW climate change layers.
+- **Caveats on every card:** NRW's: "The flood mapping is based on areas at risk of flooding
+  and is not specific to individual properties." FRAW has no official status for planning.
+  Unmapped areas can still flood.
+- **Rate limit:** none published. **Cache:** 30 days (the layer group was published 21 May 2026 and its newest features dated 26 November 2026).
+- **Licence:** OGL v3.0. Attribution (the statement on the FRAW layer group's metadata page, shown
+  as one attribution): "Contains Natural Resources Wales information © Natural Resources Body for
+  Wales and database right. All rights reserved." followed by the FEH/UKCEH and Ordnance Survey
+  statements.
+- **Metadata:** https://datamap.gov.wales/layergroups/inspire-nrw:FloodRiskAssessmentWales
+
+### SEPA flood maps
+
+- **Service:** `https://map.sepa.org.uk/server/rest/services/Open/Flood_Maps/MapServer`
+  (ArcGIS 11.5, native EPSG:27700, `maxRecordCount` 2000).
+- **Layers used** (each is one hazard at one likelihood; the `minScale` of 85,000 only affects
+  drawing, not `query`):
+
+  | Layers | Hazard | Card |
+  | --- | --- | --- |
+  | 0, 1, 2 | River, High / Medium / Low | `flood.rivers-sea` |
+  | 6, 7, 8 | Coastal, High / Medium / Low | `flood.rivers-sea` |
+  | 3, 4, 5 | Surface water and small watercourses, High / Medium / Low | `flood.surface-water` |
+
+  Layers 9–11 (Future Flood Maps: river, coastal and surface water at Medium likelihood plus
+  climate change) are not read.
+- **Bands** (from the service's own descriptions): High is a **10 year** return period (a 10%
+  chance a year), Medium 200 years (0.5%), Low 1,000 years (0.1%). Each layer is the extent of a
+  flood of that likelihood, so the extents nest: a point in High is also in Medium and Low.
+  These are not the EA's or NRW's thresholds: SEPA's High is rarer-flood-sized than their 1 in
+  30, and SEPA's Medium (0.5%) is AMBER where the EA's Low (0.1%–1%) is CLEAR.
+- **Fields:** `PROB` (`H`, `M`, `L`), `SCENARIO` (`Present Day`), `BAND_DESC` (`Appropriate`:
+  the only value the open service holds), `GRIDCODE`, `VERSION` (`v3_0`), `ISSUE_DATE` (epoch
+  milliseconds, null on some surface water polygons) and, except for the coastal layers,
+  `REFERENCE`. A feature whose `PROB` is not its layer's band, or whose `SCENARIO` is not
+  `Present Day`, makes the card `UNAVAILABLE`.
+- **Querying:**
+  - `layer/query` with `f=json`, `geometry={"x":<lon>,"y":<lat>,"spatialReference":{"wkid":4326}}`,
+    `geometryType=esriGeometryPoint`, `inSR=4326`, `spatialRel=esriSpatialRelIntersects`,
+    `outFields=*` and `returnGeometry=false`. `x` is longitude. Latitude first matches nothing,
+    silently.
+  - **No geometry is fetched.** One surface of a single Low river extent at Perth is 25 MB of
+    GeoJSON (4.5 s). ArcGIS intersects the point with the real polygon, not its envelope (a
+    point inside a polygon's envelope but outside it returns nothing; checked December 2026), so
+    there is no envelope match to correct. Without geometry, an empty answer cannot be told from
+    swapped axes except by the recorded fixtures and the nightly smoke canary (`FK7 7LF`).
+  - **Errors come back with HTTP 200:** `{"error":{"code":400,"message":"Failed to execute
+    query."}}` (and `{"error":{"code":404,"message":"Layer not found"}}`). They are errors here.
+  - A long answer is cut off with `"exceededTransferLimit": true`; that is an error too, never a
+    shorter answer.
+  - Point queries answer in 0.1–1.3 s. A Scottish report asks nine layers (six for rivers and
+    sea, three for surface water), each cached on its own for 30 days.
+- **Caveats on every card:** SEPA's terms for its flood maps say they are "indicative and of a
+  strategic nature" and that "it is inappropriate for these Flood Maps to be used to assess flood
+  risk to an individual property". SEPA leaves out areas where its confidence is too low or where
+  it has no data, so an unmapped area can still flood.
+- **Rate limit:** none published. **Cache:** 30 days (the maps were revised 25 February 2025).
+- **Licence: to be confirmed by the owner before launch.** The service says "©SEPA 2025; this
+  SEPA product is licensed under the Open Government Licence version 3.0", which is the
+  attribution used. But the terms for SEPA's flood map *viewer*
+  (https://www.sepa.org.uk/flood-map-help-pages/terms-conditions/) say the maps are for personal
+  use only and cannot be used for "any commercial, business, professional or other income
+  generating purpose", or for derived products. The service's own wording is OGL; the two do not
+  agree about who may reuse the data. The service also points to an attribution statements PDF
+  (`…/media/5zidnja5/sepa_flood_maps_data_attribution_statements.pdf`) that answers 404, so any
+  longer per-dataset statement is not shown.
 
 ## data.police.uk
 
@@ -1096,11 +1230,8 @@ Verified in PR 4.2.
 - **EA:** historic landfill, reservoir flood extents and NCERM: done in 4.4, see
   [its section](#environment-agency--historic-landfill-reservoir-flood-extents-and-ncerm).
   (Landfill is not OGL.)
-- **Wales (NRW / DataMapWales):** Flood Map for Planning and Flood Risk Assessment
-  Wales, as WMS/WFS, under OGL. Note that bringing the new TAN 15 Flood Map for
-  Planning into force has been suspended pending consultation.
-- **Scotland (SEPA):** flood maps under OGL v3, commercial use allowed.
-  `https://map.sepa.org.uk/server/rest/services/Open/Flood_Maps/MapServer`.
+- **Wales (NRW / DataMapWales) and Scotland (SEPA):** done in 4.6, see
+  [their section](#natural-resources-wales-and-sepa--devolved-flood-maps).
 - **Northern Ireland (DfI Flood Maps NI):** **not** open for reuse; licensed through
   Land & Property Services at cost. Stays `OUT_OF_JURISDICTION`.
 
