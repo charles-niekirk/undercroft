@@ -12,11 +12,14 @@ mod classify;
 use std::time::Duration;
 
 use sqlx::PgPool;
+use time::OffsetDateTime;
 use undercroft_core::{Attribution, CatchCard, Category, Country, Freshness, SourceId};
 use undercroft_engine::{
     Fetcher, ReportContext, Requirements, Retrieval, Source, SourceError, StandIn, coverage,
 };
-use undercroft_ingest::{LookupError, loaded_dataset, radon_squares};
+use undercroft_ingest::{
+    LookupError, loaded_dataset, radon_attribution, radon_release_date, radon_squares,
+};
 use undercroft_upstream::UpstreamError;
 
 use crate::SourcesConfig;
@@ -28,11 +31,6 @@ pub use classify::{
 /// The name `undercroft ingest` loads the atlas under, and the setting a
 /// deployment needs for it.
 const DATABASE_ENV: &str = "UNDERCROFT_DATABASE_URL";
-
-/// The acknowledgement BGS asks for with the radon data
-/// (<https://www.bgs.ac.uk/bgs-intellectual-property-rights/open-government-licence-and-ukhsa-acknowledgement/>).
-pub const ATTRIBUTION: &str = "Contains British Geological Survey materials © UKRI 2022. \
-    Radon Potential classification UK Health Security Agency © Crown copyright 2022";
 
 /// The Open Government Licence v3.0.
 const OGL_URL: &str = "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/";
@@ -110,7 +108,7 @@ impl Source for Radon {
 
     fn attributions(&self) -> Vec<Attribution> {
         vec![Attribution {
-            text: ATTRIBUTION.into(),
+            text: radon_attribution(),
             url: Some(OGL_URL.into()),
         }]
     }
@@ -123,9 +121,7 @@ impl Source for Radon {
         // converts from WGS84 itself, so a property without grid coordinates
         // cannot be placed: that is a failed check, not a low one.
         let Some(bng) = ctx.coordinates.bng else {
-            return Err(SourceError::from(UpstreamError::decode(
-                "the property has no British National Grid coordinates",
-            )));
+            return Err(SourceError::NoPropertyMatch);
         };
         let margin = classify::margin_metres(ctx.precision);
         let (east, north) = classify::wanted(bng.easting, bng.northing, margin);
@@ -137,18 +133,19 @@ impl Source for Radon {
             .map_err(|error| unavailable(LookupError::from(error)))?
             // Squares but no release row: not a load that finished.
             .ok_or(SourceError::NotConfigured)?;
-        // Read from our own copy: dated by when it was loaded.
+        // Read from our own copy, now. It is the release, not the load, that
+        // dates the data: a load's age must not count against how long a
+        // report that used it may be cached.
         fx.record(Retrieval {
-            retrieved_at: release.loaded_at,
+            retrieved_at: OffsetDateTime::now_utc(),
             freshness: Freshness::Cached,
-            data_as_of: None,
+            data_as_of: radon_release_date(&release.version),
         });
         Ok(Findings {
             easting: bng.easting,
             northing: bng.northing,
             margin_metres: margin,
             squares,
-            loaded_at: release.loaded_at,
         })
     }
 

@@ -8,14 +8,14 @@
 //! - **Near an edge, the neighbour counts.** Every square within the
 //!   [margin](margin_metres) of the property's point is looked at, and the
 //!   card is rated by the highest class among them.
-//! - **A missing square is not "low".** If the property's own square is
-//!   missing there is no finding at all, and if only a neighbour within the
-//!   margin is missing a low class is not reported as `CLEAR`.
+//! - **A missing square is not "low".** If only a neighbour within the margin
+//!   is missing a low class is not reported as `CLEAR`. If the property's own
+//!   square is missing, a high (10%+) neighbour within the margin still
+//!   rates the card, with a note of the gap; otherwise there is no finding.
 
 use std::ops::RangeInclusive;
 
 use serde_json::{Map, json};
-use time::OffsetDateTime;
 use undercroft_core::{
     CardId, CatchCard, Category, MatchType, OGL_V3, Precision, Rating, SourceId, SourceRef,
     UnavailableReason,
@@ -52,8 +52,6 @@ pub struct Findings {
     pub margin_metres: f64,
     /// The squares the atlas has among those looked for.
     pub squares: Vec<RadonSquare>,
-    /// When the atlas was loaded here.
-    pub loaded_at: OffsetDateTime,
 }
 
 pub fn margin_metres(precision: Precision) -> f64 {
@@ -84,6 +82,20 @@ pub fn source() -> SourceRef {
         "BGS/UKHSA Indicative Atlas of Radon in Great Britain (1 km grid, v3)",
         "https://www.bgs.ac.uk/datasets/radon-data-indicative-atlas-of-radon/",
         OGL_V3,
+    )
+}
+
+/// The card for a property the atlas has no square for.
+fn no_square() -> CatchCard {
+    CatchCard::unavailable(
+        RADON,
+        Category::Ground,
+        UnavailableReason::NoPropertyMatch,
+        source(),
+        "Radon potential",
+        "The radon atlas has no grid square for this location, so its radon potential is \
+         not known from this data. Check with the local council, or order a radon report \
+         from UKHSA.",
     )
 }
 
@@ -126,32 +138,31 @@ pub fn card(ctx: &ReportContext, findings: &Findings, retrieval: &Retrieval) -> 
         .iter()
         .find(|s| (s.easting_km, s.northing_km) == own)
         .map(|s| s.class_max);
-    let Some(own_class) = own_class else {
-        // The atlas has nothing for the property's own square: coast, a gap,
-        // or a point outside Great Britain. No class is no finding.
-        return CatchCard::unavailable(
-            RADON,
-            Category::Ground,
-            UnavailableReason::NoPropertyMatch,
-            source(),
-            "Radon potential",
-            "The radon atlas has no grid square for this location, so its radon potential is \
-             not known from this data. Check with the local council, or order a radon report \
-             from UKHSA.",
-        );
+    let highest = squares.iter().map(|s| s.class_max).max();
+    let Some(highest) = highest else {
+        return no_square();
     };
-    let highest = squares
-        .iter()
-        .map(|s| s.class_max)
-        .max()
-        .unwrap_or(own_class);
+    // The property's own square is missing (coast, a gap, or a point outside
+    // Great Britain). No class there is no finding, unless a neighbour within
+    // the margin is already high enough to say something: a gap must not hide
+    // that.
+    if own_class.is_none() && highest < 5 {
+        return no_square();
+    }
     let missing = looked_for - i32::try_from(squares.len()).unwrap_or(i32::MAX);
     let place = place(ctx);
     let margin = findings.margin_metres;
 
     // Where the highest class came from, in words.
-    let nearby_only = highest > own_class;
-    let reach = if nearby_only {
+    let own_missing = own_class.is_none();
+    let reach = if own_missing {
+        format!(
+            "The atlas has no grid square for {}, but it is within {margin:.0} m of a square \
+             with {} (class {highest}).",
+            place.to_lowercase(),
+            band_phrase(highest),
+        )
+    } else if let Some(own_class) = own_class.filter(|own| *own < highest) {
         format!(
             "{place} is in a 1 km grid square with radon potential {} (class {own_class}), but \
              is within {margin:.0} m of a square with {} (class {highest}).",
@@ -218,7 +229,7 @@ pub fn card(ctx: &ReportContext, findings: &Findings, retrieval: &Retrieval) -> 
 
 /// The card's `details`.
 fn details(
-    (own_class, highest): (i16, i16),
+    (own_class, highest): (Option<i16>, i16),
     own: (i32, i32),
     margin: f64,
     (looked_for, missing): (i32, i32),
@@ -241,7 +252,6 @@ fn band_phrase(class: i16) -> String {
 
 #[cfg(test)]
 mod tests {
-    use time::macros::datetime;
     use undercroft_core::{
         Bng, Coordinates, Country, Finding, OPEN_DATA_CAVEAT, ReportQuery, Severity, Wgs84,
     };
@@ -283,7 +293,6 @@ mod tests {
             northing,
             margin_metres: margin,
             squares: squares.to_vec(),
-            loaded_at: datetime!(2026-12-11 12:00 UTC),
         }
     }
 
@@ -420,12 +429,12 @@ mod tests {
     }
 
     #[test]
-    fn a_missing_own_square_is_no_finding() {
+    fn a_missing_own_square_with_nothing_high_nearby_is_no_finding() {
         // The neighbours are there, the property's own square is not.
         for squares in [
             vec![],
             vec![square(376, 165, 1)],
-            vec![square(376, 165, 6), square(374, 165, 6)],
+            vec![square(376, 165, 4), square(374, 165, 2)],
         ] {
             let card = rated(&findings(375_950.0, 165_500.0, 100.0, &squares));
 
@@ -435,6 +444,27 @@ mod tests {
                 Some(UnavailableReason::NoPropertyMatch)
             );
         }
+    }
+
+    #[test]
+    fn a_missing_own_square_does_not_hide_a_high_neighbour() {
+        let card = rated(&findings(
+            375_950.0,
+            165_500.0,
+            100.0,
+            &[square(376, 165, 6)],
+        ));
+
+        assert_eq!(rating(&card), Some(Rating::Amber));
+        assert!(
+            card.summary().contains("no grid square"),
+            "{}",
+            card.summary()
+        );
+        let details = card.details().unwrap();
+        assert_eq!(details["radon_class"], serde_json::Value::Null);
+        assert_eq!(details["highest_class_nearby"], 6);
+        assert_eq!(details["squares_missing"], 1);
     }
 
     #[test]

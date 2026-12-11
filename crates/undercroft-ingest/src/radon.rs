@@ -9,6 +9,8 @@
 
 use std::io::Read;
 
+use time::{Date, macros::date};
+
 use crate::archive::Archive;
 use crate::dataset::Dataset;
 use crate::{DatasetMeta, IngestError, Locator, Release, RowWriter, TableSpec};
@@ -44,7 +46,47 @@ const MAX_BYTES: u64 = 64 << 20;
 /// (<https://www.bgs.ac.uk/bgs-intellectual-property-rights/open-government-licence-and-ukhsa-acknowledgement/>).
 /// A release not listed here is refused, not guessed at, because its
 /// acknowledgement would need checking.
-const KNOWN_RELEASES: [(&str, &str); 1] = [("Radon Indicative Atlas GB v3", "2022")];
+const KNOWN_RELEASES: [KnownRelease; 1] = [KnownRelease {
+    label: "Radon Indicative Atlas GB v3",
+    year: "2022",
+    released: date!(2022 - 12 - 01),
+}];
+
+struct KnownRelease {
+    /// The `VERSION` column's text.
+    label: &'static str,
+    /// The year in BGS's acknowledgement.
+    year: &'static str,
+    /// When BGS released it (the atlas page: "GB v3, 1 December 2022").
+    released: Date,
+}
+
+/// The acknowledgement BGS asks for with the atlas, for the release it gives
+/// `year` for. The one place the wording lives.
+fn attribution(year: &str) -> String {
+    format!(
+        "Contains British Geological Survey materials © UKRI {year}. \
+         Radon Potential classification UK Health Security Agency © Crown copyright {year}"
+    )
+}
+
+/// The acknowledgement for the newest release this build knows. It is what a
+/// report credits, as the report does not know which release is loaded; a
+/// newer release is refused at ingest until it is added here.
+#[must_use]
+pub fn radon_attribution() -> String {
+    attribution(KNOWN_RELEASES[KNOWN_RELEASES.len() - 1].year)
+}
+
+/// When BGS released the atlas whose `datasets.version` is `version` (for
+/// example `GB v3`), if it is one this build knows.
+#[must_use]
+pub fn radon_release_date(version: &str) -> Option<Date> {
+    KNOWN_RELEASES
+        .iter()
+        .find(|known| known.label.strip_prefix("Radon Indicative Atlas ") == Some(version))
+        .map(|known| known.released)
+}
 
 /// The OS grid's letters, without `I`, in order.
 const GRID_LETTERS: &[u8; 25] = b"ABCDEFGHJKLMNOPQRSTUVWXYZ";
@@ -85,9 +127,9 @@ impl Dataset for Radon {
             Ok(())
         })?;
         let label = label.ok_or_else(|| layout("no squares".to_owned()))?;
-        let (_, year) = KNOWN_RELEASES
+        let known = KNOWN_RELEASES
             .iter()
-            .find(|(known, _)| *known == label)
+            .find(|known| known.label == label)
             .ok_or_else(|| {
                 layout(format!(
                     "unknown release `{label}`; check BGS's licence acknowledgement for it \
@@ -99,10 +141,7 @@ impl Dataset for Radon {
                 .strip_prefix("Radon Indicative Atlas ")
                 .unwrap_or(&label)
                 .to_owned(),
-            attribution: format!(
-                "Contains British Geological Survey materials © UKRI {year}. \
-                 Radon Potential classification UK Health Security Agency © Crown copyright {year}"
-            ),
+            attribution: attribution(known.year),
         })
     }
 

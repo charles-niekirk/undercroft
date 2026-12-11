@@ -32,3 +32,4 @@ pub use load::{
 pub use lookup::{
     LookupError, PostcodeUprn, RadonSquare, UprnPoint, postcode_uprns, radon_squares, uprn_point,
 };
+pub use radon::{radon_attribution, radon_release_date};

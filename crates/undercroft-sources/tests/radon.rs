@@ -15,7 +15,7 @@ use undercroft_core::{
 };
 use undercroft_engine::{Engine, ReportContext};
 use undercroft_sources::SourcesConfig;
-use undercroft_sources::radon::{ATTRIBUTION, INDICATIVE_CAVEAT, Radon};
+use undercroft_sources::radon::{INDICATIVE_CAVEAT, Radon};
 use zip::ZipWriter;
 use zip::write::SimpleFileOptions;
 
@@ -80,7 +80,7 @@ fn the_card(report: &PropertyReport) -> &CatchCard {
 }
 
 #[sqlx::test(migrations = "../../migrations")]
-async fn central_bath_is_amber_with_the_atlas_dated_by_its_load(pool: PgPool) {
+async fn central_bath_is_amber_with_the_atlas_dated_by_its_release(pool: PgPool) {
     load_sample(&pool).await;
 
     let report = engine(Radon::with_pool(pool))
@@ -94,14 +94,48 @@ async fn central_bath_is_amber_with_the_atlas_dated_by_its_load(pool: PgPool) {
     assert_eq!(details["grid_square_km"], serde_json::json!([375, 165]));
     assert_eq!(details["potential"], "10% to less than 30%");
     assert!(card.caveats().iter().any(|c| c == INDICATIVE_CAVEAT));
-    // Read from our own copy of the atlas, dated by when it was loaded.
+    // Read from our own copy of the atlas just now, dated by its release.
     let provenance = card.provenance().unwrap();
     assert_eq!(provenance.freshness, Freshness::Cached);
     assert!(
         (time::OffsetDateTime::now_utc() - provenance.retrieved_at).whole_minutes() < 5,
         "{provenance:?}"
     );
-    assert!(report.attributions.iter().any(|a| a.text == ATTRIBUTION));
+    assert_eq!(
+        provenance.data_as_of,
+        Some(time::macros::date!(2022 - 12 - 01))
+    );
+    assert!(
+        report
+            .attributions
+            .iter()
+            .any(|a| a.text == undercroft_ingest::radon_attribution()
+                && a.text.contains("© UKRI 2022")),
+        "{:?}",
+        report.attributions
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_old_load_does_not_stop_reports_being_cached(pool: PgPool) {
+    load_sample(&pool).await;
+    // Loaded a year ago: more than the source's 30-day TTL.
+    sqlx::query("UPDATE datasets SET loaded_at = now() - interval '400 days' WHERE name = 'radon'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let engine = engine(Radon::with_pool(pool));
+
+    let deadline = tokio::time::Instant::now() + engine.deadline();
+    let run = engine.run_until(at(375_500.0, 165_500.0), deadline).await;
+
+    assert_eq!(the_card(&run.report).severity(), Severity::Amber);
+    // The age of the load is not the age of the answer: it was read now.
+    let cache_for = run.cache_for.expect("an old load must not stop caching");
+    assert!(
+        cache_for > std::time::Duration::from_secs(60),
+        "{cache_for:?}"
+    );
 }
 
 #[sqlx::test(migrations = "../../migrations")]
@@ -135,6 +169,24 @@ async fn a_square_the_atlas_lacks_is_no_finding_and_never_clear(pool: PgPool) {
         card.unavailable_reason(),
         Some(UnavailableReason::NoPropertyMatch),
         "{card:#?}"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_missing_own_square_does_not_hide_a_high_neighbour_beside_it(pool: PgPool) {
+    load_sample(&pool).await;
+
+    // Square (379, 165) is not in the sample, 50 m east of (378, 165), class 6.
+    let report = engine(Radon::with_pool(pool))
+        .report(at(379_050.0, 165_500.0))
+        .await;
+
+    let card = the_card(&report);
+    assert_eq!(card.severity(), Severity::Amber, "{card:#?}");
+    assert!(card.summary().contains("no grid square"), "{card:#?}");
+    assert_eq!(
+        card.details().unwrap()["radon_class"],
+        serde_json::Value::Null
     );
 }
 
@@ -198,7 +250,7 @@ async fn a_property_without_grid_coordinates_cannot_be_placed(pool: PgPool) {
     let card = the_card(&report);
     assert_eq!(
         card.unavailable_reason(),
-        Some(UnavailableReason::UpstreamError)
+        Some(UnavailableReason::NoPropertyMatch)
     );
     assert_ne!(card.severity(), Severity::Clear);
 }
