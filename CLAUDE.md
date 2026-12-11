@@ -75,6 +75,7 @@ cargo run -p undercroft -- migrate         # apply migrations/ to UNDERCROFT_DAT
 cargo build --workspace
 cargo run -p undercroft -- serve           # API on :8080
 cargo run -p undercroft -- ingest <name>   # bulk dataset loaders (from PR 3.1)
+cargo run -p undercroft -- keys create --name <name>   # client API key (from PR 5.1)
 cargo test --workspace
 cargo xtask fixtures record <scenario>     # re-record HTTP fixtures (from PR 2.7)
 cargo xtask smoke                          # check live upstream responses still decode (nightly)

@@ -59,6 +59,15 @@ You need Rust (stable) and Docker with Compose.
    curl http://localhost:8080/healthz   # from another terminal: ok
    ```
 
+   `/v1` needs an API key unless `UNDERCROFT_REQUIRE_API_KEY=false`, which
+   `.env.example` sets for local development. To try it with keys, create one
+   (it is printed once) and send it as a bearer token:
+
+   ```bash
+   cargo run -p undercroft -- keys create --name local
+   curl -H "Authorization: Bearer <key>" 'http://localhost:8080/v1/sources'
+   ```
+
 ### Bulk datasets
 
 `undercroft ingest <dataset>` downloads a dataset's current release, verifies it
