@@ -10,7 +10,8 @@ use undercroft_upstream::Downloader;
 use crate::archive::Archive;
 use crate::fetch::{Endpoints, Locator, fetch, locate};
 use crate::{
-    DatasetMeta, DerivedSpec, IngestError, Load, Release, RowWriter, TableSpec, onsud, os_open_uprn,
+    DatasetMeta, DerivedSpec, IngestError, Load, Release, RowWriter, TableSpec, onsud,
+    os_open_uprn, police,
 };
 
 /// A bulk dataset: where its table goes and how to read its releases.
@@ -41,7 +42,11 @@ pub trait Dataset: Send + Sync + 'static {
 
 /// Every dataset, in the order to load them.
 pub fn datasets() -> &'static [&'static dyn Dataset] {
-    static DATASETS: &[&dyn Dataset] = &[&os_open_uprn::OsOpenUprn, &onsud::Onsud];
+    static DATASETS: &[&dyn Dataset] = &[
+        &os_open_uprn::OsOpenUprn,
+        &onsud::Onsud,
+        &police::PoliceArchive,
+    ];
     DATASETS
 }
 

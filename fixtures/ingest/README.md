@@ -42,3 +42,22 @@ Contains OS data © Crown copyright and database right 2026; Contains Royal Mail
 data © Royal Mail copyright and database right 2026; Contains GeoPlace data © Local
 Government Information House Limited copyright and database right 2026; Source:
 Office for National Statistics licensed under the Open Government Licence v.3.0.
+
+## `police-archive/`
+
+From data.police.uk's October 2026 archive (`2026-10.zip`, MD5
+`a0897895844ccbc873e21309c805371f`): every street crime within 1.7 km of the
+middle of the 250 m grid cell around GL20 5SL (Tewkesbury, 51.991875,
+−2.159388) in the 24 months November 2024 to October 2026, 1,917 rows from
+Gloucestershire and the five other forces with a crime placed there. Also
+three rows of October 2024 (outside the window, so not loaded) and of the
+October 2026 Gloucestershire outcomes and stop-and-search files (not read).
+Rows are as published except the `Crime ID`, which is never read and is
+blanked, as anti-social behaviour's already is.
+
+`fixtures/police_uk/get-data-police-uk-api-crimes-street-all-crime-ad537dbdaa6a.json`
+is the API's answer for the same cell centre and March 2026, recorded on
+2026-12-11, for the test that the two count alike.
+
+Contains public sector information from data.police.uk licensed under the Open
+Government Licence v3.0.

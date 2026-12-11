@@ -20,6 +20,7 @@ mod load;
 mod lookup;
 mod onsud;
 mod os_open_uprn;
+mod police;
 
 pub use archive::{Archive, CsvFile, Row};
 pub use dataset::{Dataset, Options, Outcome, dataset, datasets, ingest, load_archive};
@@ -30,3 +31,4 @@ pub use load::{
     loaded_dataset,
 };
 pub use lookup::{LookupError, PostcodeUprn, UprnPoint, postcode_uprns, uprn_point};
+pub use police::{MIN_AREA_MONTH, MONTHS as POLICE_MONTHS, category as police_category};
