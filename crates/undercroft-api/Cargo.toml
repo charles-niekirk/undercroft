@@ -9,14 +9,16 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
-axum = { workspace = true, features = ["query"] }
+axum = { workspace = true, features = ["matched-path", "query"] }
 futures-util.workspace = true
+metrics.workspace = true
+metrics-exporter-prometheus.workspace = true
 moka.workspace = true
 serde.workspace = true
 sqlx.workspace = true
 thiserror.workspace = true
 time.workspace = true
-tokio = { workspace = true, features = ["net", "signal", "time"] }
+tokio = { workspace = true, features = ["net", "rt", "signal", "time"] }
 tower-http = { workspace = true, features = [
     "compression-gzip",
     "cors",
@@ -38,6 +40,7 @@ utoipa-scalar.workspace = true
 [dev-dependencies]
 geo.workspace = true
 insta.workspace = true
+metrics-util.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "rt-multi-thread", "sync"] }

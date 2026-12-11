@@ -7,6 +7,7 @@
 mod addresses;
 mod config;
 mod health;
+mod metrics;
 mod openapi;
 mod problem;
 mod reports;
@@ -20,6 +21,7 @@ pub use addresses::{
     AddressList, AddressNotice, PickerAddress, SourceStatus, Unchecked, UprnConfidence,
 };
 pub use config::{Config, ConfigError, CorsOrigins, LogFormat};
+pub use metrics::{Metrics, MetricsMode, metrics_router};
 pub use openapi::openapi;
 pub use problem::{ApiError, PROBLEM_JSON, Problem};
 pub use reports::{DEFAULT_REPORT_CAPACITY, Reports, SourceList};
