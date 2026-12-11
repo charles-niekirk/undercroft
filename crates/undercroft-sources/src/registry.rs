@@ -130,6 +130,9 @@ pub fn register(
         None => crate::coal::CoalMining::new(&config.upstream)?,
     });
 
+    // 4.2 radon (UNAVAILABLE / NOT_CONFIGURED without a database)
+    let builder = builder.source(crate::radon::Radon::new(config));
+
     Ok(builder)
 }
 

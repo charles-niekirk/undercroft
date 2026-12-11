@@ -10,7 +10,7 @@ use axum::{
     body::Body,
     http::{Response, StatusCode, header},
 };
-use common::{Setup, UprnRow, body, card, get, load_uprns, reports_from, stable};
+use common::{Setup, UprnRow, body, card, get, load_radon, load_uprns, reports_from, stable};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use time::OffsetDateTime;
@@ -343,6 +343,9 @@ async fn a_report_for_bath_has_a_card_from_every_source() {
         if card["id"] == "epc.certificate" {
             // A postcode-only report has no property to match a certificate to.
             assert_eq!(card["unavailable_reason"], "NO_PROPERTY_MATCH", "{card:#}");
+        } else if card["id"] == "ground.radon" {
+            // These reports have no database to read the radon atlas from.
+            assert_eq!(card["unavailable_reason"], "NOT_CONFIGURED", "{card:#}");
         } else {
             assert_ne!(card["severity"], "UNAVAILABLE", "{card:#}");
         }
@@ -363,8 +366,8 @@ async fn a_report_is_served_again_from_the_cache() {
 
     assert_eq!(server.received_requests().await.unwrap().len(), asked);
     assert_eq!(second["generated_at"], first["generated_at"]);
-    // Every card but EPC's, which has no property to match and so no
-    // provenance.
+    // Every card but EPC's, which has no property to match, and radon's,
+    // which has no database to read: neither has provenance.
     let rated = |report: &Value| -> Vec<Value> {
         report["cards"]
             .as_array()
@@ -376,7 +379,7 @@ async fn a_report_is_served_again_from_the_cache() {
     };
     assert_eq!(
         rated(&first).len(),
-        first["cards"].as_array().unwrap().len() - 1
+        first["cards"].as_array().unwrap().len() - 2
     );
     for card in rated(&first) {
         assert_eq!(card["provenance"]["cached"], false, "{card:#}");
@@ -676,10 +679,16 @@ async fn sources_lists_postcodes_io_then_every_source_with_its_circuit() {
             "HMLR_PRICE_PAID",
             "OFCOM_BROADBAND",
             "COAL_AUTHORITY",
+            "RADON",
         ]
     );
     for source in &sources {
-        assert_eq!(source["circuit"], "CLOSED", "{source:#}");
+        if source["id"] == "RADON" {
+            // It reads our own database, so has no upstream to break.
+            assert_eq!(source["circuit"], Value::Null, "{source:#}");
+        } else {
+            assert_eq!(source["circuit"], "CLOSED", "{source:#}");
+        }
         assert_ne!(source["attributions"], json!([]), "{source:#}");
     }
     let ttl = |id: &str| {
@@ -873,6 +882,29 @@ async fn a_uprn_in_the_postcode_puts_every_source_at_the_building(pool: PgPool) 
         assert!(attributions.contains(owed), "{owed}: {attributions}");
     }
     insta::assert_json_snapshot!(stable(report));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn radon_is_read_from_the_loaded_atlas_at_the_building(pool: PgPool) {
+    load_bath(&pool).await;
+    // The building (374330, 165740) is in the 374/165 km square.
+    load_radon(&pool, &[(374, 165, 5), (373, 165, 1), (375, 165, 2)]).await;
+    let server = MockServer::start().await;
+    let reports = bath_with_uprns(&server, &pool).await;
+
+    let response = get(&reports, "/v1/report?postcode=BA1%201LN&uprn=900000000001").await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let report = body(response).await;
+    let radon = card(&report, "ground.radon");
+    assert_eq!(radon["severity"], "AMBER", "{radon:#}");
+    assert_eq!(radon["details"]["radon_class"], 5);
+    assert_eq!(radon["provenance"]["match_type"], "CONTAINED_IN_POLYGON");
+    let attributions = report["attributions"].to_string();
+    assert!(
+        attributions.contains("British Geological Survey"),
+        "{attributions}"
+    );
 }
 
 /// The report's cards with every `cached` flag cleared.

@@ -4730,6 +4730,23 @@ expression: stable(report)
       "summary": "This check needs the specific property (its UPRN). Choose the address to see it.",
       "title": "Energy Performance Certificate",
       "unavailable_reason": "NO_PROPERTY_MATCH"
+    },
+    {
+      "category": "GROUND",
+      "caveats": [],
+      "id": "ground.radon",
+      "provenance": {
+        "cached": false,
+        "licence": "OGL-UK-3.0",
+        "source_dataset": "BGS/UKHSA Indicative Atlas of Radon in Great Britain (1 km grid, v3)",
+        "source_id": "RADON",
+        "source_url": "https://www.bgs.ac.uk/datasets/radon-data-indicative-atlas-of-radon/",
+        "stale": false
+      },
+      "severity": "UNAVAILABLE",
+      "summary": "This service is not set up to use this source, so this check was not made.",
+      "title": "Radon potential",
+      "unavailable_reason": "NOT_CONFIGURED"
     }
   ],
   "coordinates": {
@@ -4756,6 +4773,6 @@ expression: stable(report)
     "clear": 4,
     "info": 2,
     "red": 3,
-    "unavailable": 2
+    "unavailable": 3
   }
 }

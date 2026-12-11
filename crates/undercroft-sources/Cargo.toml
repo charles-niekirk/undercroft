@@ -13,6 +13,7 @@ futures-util.workspace = true
 geo.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sqlx.workspace = true
 thiserror.workspace = true
 time.workspace = true
 tokio = { workspace = true, features = ["macros", "rt", "time"] }
@@ -21,11 +22,14 @@ undercroft-cache = { path = "../undercroft-cache" }
 undercroft-core = { path = "../undercroft-core" }
 undercroft-engine = { path = "../undercroft-engine" }
 undercroft-geo = { path = "../undercroft-geo" }
+undercroft-ingest = { path = "../undercroft-ingest" }
 undercroft-upstream = { path = "../undercroft-upstream" }
 
 [dev-dependencies]
-tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "test-util"] }
 wiremock.workspace = true
+zip.workspace = true
 
 [lints]
 workspace = true

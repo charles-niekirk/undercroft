@@ -317,6 +317,23 @@ expression: stable(report)
       "unavailable_reason": "OUT_OF_JURISDICTION"
     },
     {
+      "category": "GROUND",
+      "caveats": [],
+      "id": "ground.radon",
+      "provenance": {
+        "cached": false,
+        "licence": "OGL-UK-3.0",
+        "source_dataset": "BGS/UKHSA Indicative Atlas of Radon in Great Britain (1 km grid, v3)",
+        "source_id": "RADON",
+        "source_url": "https://www.bgs.ac.uk/datasets/radon-data-indicative-atlas-of-radon/",
+        "stale": false
+      },
+      "severity": "UNAVAILABLE",
+      "summary": "This service is not set up to use this source, so this check was not made.",
+      "title": "Radon potential",
+      "unavailable_reason": "NOT_CONFIGURED"
+    },
+    {
       "category": "RENOVATION_RESTRICTIONS",
       "caveats": [],
       "id": "planning.constraints",
@@ -363,6 +380,6 @@ expression: stable(report)
     "clear": 2,
     "info": 1,
     "red": 0,
-    "unavailable": 5
+    "unavailable": 6
   }
 }
