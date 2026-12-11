@@ -98,7 +98,7 @@ fn chance(layer: Layer, band: Band) -> &'static str {
 const AGENCY: Agency = Agency {
     name: "Natural Resources Wales",
     short: "NRW",
-    map: "Flood Risk Assessment Wales",
+    map: "Flood Risk Assessment Wales map",
     noun: "risk",
     caveats: &[
         INDIVIDUAL_PROPERTY_CAVEAT,

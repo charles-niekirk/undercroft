@@ -99,15 +99,17 @@ pub fn banner_message(country: Country) -> Option<&'static str> {
         Country::England => None,
         Country::Wales => Some(
             "Coverage in Wales is partial. Several national datasets used here cover \
-             England only, so their checks are marked out of jurisdiction. Check \
-             planning constraints with the local council and flood risk with Natural \
-             Resources Wales.",
+             England only, so their checks are marked out of jurisdiction. Flood risk \
+             comes from Natural Resources Wales's flood risk map, which has no status for \
+             planning. Check planning constraints with the local council, and planning \
+             flood zones with Natural Resources Wales.",
         ),
         Country::Scotland => Some(
             "Coverage in Scotland is limited. Many national datasets used here cover \
              England, or England and Wales, only, so their checks are marked out of \
-             jurisdiction. Check planning constraints with the local council, flood \
-             risk with SEPA, and the energy certificate on the Scottish EPC register.",
+             jurisdiction. Flood risk comes from SEPA's flood maps. Check planning \
+             constraints with the local council, and the energy certificate on the \
+             Scottish EPC register.",
         ),
         Country::NorthernIreland => Some(
             "Coverage in Northern Ireland is limited. Most national datasets used here \

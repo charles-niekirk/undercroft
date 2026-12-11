@@ -105,6 +105,12 @@ pub struct Overrides {
     /// The EA data services platform for landfill, reservoir flood extents
     /// and coastal erosion (the base URL; the dataset paths are appended).
     pub ea_environment_url: Option<Url>,
+    /// `DataMapWales`, for NRW's flood risk (the base URL; `/geoserver/ows` is
+    /// appended).
+    pub nrw_flood_url: Option<Url>,
+    /// SEPA's `ArcGIS` server, for its flood maps (the base URL; the service
+    /// path is appended).
+    pub sepa_flood_url: Option<Url>,
 }
 
 /// A setting could not be read.

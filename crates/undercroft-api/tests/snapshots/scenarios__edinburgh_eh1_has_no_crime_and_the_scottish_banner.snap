@@ -11,9 +11,65 @@ expression: stable(report)
     {
       "text": "Contains public sector information licensed under the Open Government Licence v3.0. Source: Coal Authority (Mining Remediation Authority).",
       "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
+    },
+    {
+      "text": "©SEPA 2025; this SEPA product is licensed under the Open Government Licence version 3.0",
+      "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
     }
   ],
   "cards": [
+    {
+      "category": "FLOOD_RISK",
+      "caveats": [
+        "None recorded in national open data; verify with the local council.",
+        "SEPA's terms for its flood maps say they are indicative and of a strategic nature, and that it is inappropriate to use them to assess flood risk to an individual property.",
+        "SEPA's maps leave out areas where it has too little confidence in the data or has none, so an area with no mapped flood extent can still flood."
+      ],
+      "details": {
+        "layers": [],
+        "risk_band": null
+      },
+      "id": "flood.rivers-sea",
+      "provenance": {
+        "cached": false,
+        "licence": "OGL-UK-3.0",
+        "match_type": "CONTAINED_IN_POLYGON",
+        "retrieved_at": "[timestamp]",
+        "source_dataset": "SEPA Flood Maps: river and coastal flooding, present day",
+        "source_id": "SEPA_FLOOD",
+        "source_url": "https://map.sepa.org.uk/server/rest/services/Open/Flood_Maps/MapServer",
+        "stale": false
+      },
+      "severity": "CLEAR",
+      "summary": "This postcode's centre is outside every area shown on SEPA's flood maps as at risk of flooding from rivers and the sea. That does not rule flooding out: the maps cover only what the agency has modelled.",
+      "title": "No mapped flood risk from rivers and the sea"
+    },
+    {
+      "category": "FLOOD_RISK",
+      "caveats": [
+        "None recorded in national open data; verify with the local council.",
+        "SEPA's terms for its flood maps say they are indicative and of a strategic nature, and that it is inappropriate to use them to assess flood risk to an individual property.",
+        "SEPA's maps leave out areas where it has too little confidence in the data or has none, so an area with no mapped flood extent can still flood."
+      ],
+      "details": {
+        "layers": [],
+        "risk_band": null
+      },
+      "id": "flood.surface-water",
+      "provenance": {
+        "cached": false,
+        "licence": "OGL-UK-3.0",
+        "match_type": "CONTAINED_IN_POLYGON",
+        "retrieved_at": "[timestamp]",
+        "source_dataset": "SEPA Flood Maps: surface water and small watercourses flooding, present day",
+        "source_id": "SEPA_FLOOD",
+        "source_url": "https://map.sepa.org.uk/server/rest/services/Open/Flood_Maps/MapServer",
+        "stale": false
+      },
+      "severity": "CLEAR",
+      "summary": "This postcode's centre is outside every area shown on SEPA's flood maps as at risk of flooding from surface water. That does not rule flooding out: the maps cover only what the agency has modelled.",
+      "title": "No mapped flood risk from surface water"
+    },
     {
       "category": "GROUND",
       "caveats": [
@@ -226,7 +282,7 @@ expression: stable(report)
   },
   "generated_at": "[timestamp]",
   "jurisdiction": {
-    "banner_message": "Coverage in Scotland is limited. Many national datasets used here cover England, or England and Wales, only, so their checks are marked out of jurisdiction. Check planning constraints with the local council, flood risk with SEPA, and the energy certificate on the Scottish EPC register.",
+    "banner_message": "Coverage in Scotland is limited. Many national datasets used here cover England, or England and Wales, only, so their checks are marked out of jurisdiction. Flood risk comes from SEPA's flood maps. Check planning constraints with the local council, and the energy certificate on the Scottish EPC register.",
     "country": "SCOTLAND",
     "unsupported_sources": [
       "PLANNING_DATA",
@@ -236,7 +292,8 @@ expression: stable(report)
       "EPC",
       "HMLR_PRICE_PAID",
       "DEPRIVATION",
-      "EA_ENVIRONMENT"
+      "EA_ENVIRONMENT",
+      "NRW_FLOOD"
     ]
   },
   "precision": "POSTCODE_CENTROID_ONLY",
@@ -245,7 +302,7 @@ expression: stable(report)
   },
   "summary": {
     "amber": 0,
-    "clear": 1,
+    "clear": 3,
     "info": 0,
     "red": 0,
     "unavailable": 10

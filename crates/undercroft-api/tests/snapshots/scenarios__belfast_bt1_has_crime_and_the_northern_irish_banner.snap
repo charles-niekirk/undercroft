@@ -371,7 +371,9 @@ expression: stable(report)
       "COAL_AUTHORITY",
       "RADON",
       "DEPRIVATION",
-      "EA_ENVIRONMENT"
+      "EA_ENVIRONMENT",
+      "NRW_FLOOD",
+      "SEPA_FLOOD"
     ]
   },
   "precision": "POSTCODE_CENTROID_ONLY",

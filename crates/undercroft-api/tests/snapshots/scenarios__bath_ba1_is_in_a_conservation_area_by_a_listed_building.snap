@@ -3437,7 +3437,10 @@ expression: stable(report)
   "generated_at": "[timestamp]",
   "jurisdiction": {
     "country": "ENGLAND",
-    "unsupported_sources": []
+    "unsupported_sources": [
+      "NRW_FLOOD",
+      "SEPA_FLOOD"
+    ]
   },
   "precision": "POSTCODE_CENTROID_ONLY",
   "query": {

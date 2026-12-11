@@ -292,6 +292,8 @@ fn reports_with(server: &MockServer, setup: Setup) -> Reports {
             ofcom_url: Some(base.clone()),
             coal_url: Some(base.clone()),
             ea_environment_url: Some(base.clone()),
+            nrw_flood_url: Some(base.clone()),
+            sepa_flood_url: Some(base.clone()),
         },
         epc_token: Some(EpcToken::new("test-token").unwrap()),
         ofcom_key: Some(OfcomKey::new("test-key").unwrap()),
@@ -718,6 +720,8 @@ async fn sources_lists_postcodes_io_then_every_source_with_its_circuit() {
             "RADON",
             "EA_ENVIRONMENT",
             "DEPRIVATION",
+            "NRW_FLOOD",
+            "SEPA_FLOOD",
         ]
     );
     for source in &sources {

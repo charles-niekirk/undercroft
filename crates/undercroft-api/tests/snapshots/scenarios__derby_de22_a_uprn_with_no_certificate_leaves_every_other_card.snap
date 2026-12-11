@@ -796,7 +796,10 @@ expression: stable(report)
   "generated_at": "[timestamp]",
   "jurisdiction": {
     "country": "ENGLAND",
-    "unsupported_sources": []
+    "unsupported_sources": [
+      "NRW_FLOOD",
+      "SEPA_FLOOD"
+    ]
   },
   "precision": "BUILDING_UPRN",
   "query": {

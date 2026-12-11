@@ -22,7 +22,7 @@ pub struct Agency {
     pub name: &'static str,
     /// The short form, e.g. `NRW`.
     pub short: &'static str,
-    /// The map's name, e.g. `Flood Risk Assessment Wales`.
+    /// The map, as a noun phrase, e.g. `Flood Risk Assessment Wales map`.
     pub map: &'static str,
     /// `risk` or `likelihood`: the agency's word for its bands.
     pub noun: &'static str,
@@ -118,20 +118,20 @@ fn hazard_card(
                 rating,
                 format!("{} {noun} of flooding from {what}", band.label()),
                 format!(
-                    "{place} is in an area {short}'s {map} maps at {level} {noun} of flooding \
-                     from {what} ({}){defences}.",
+                    "{place} is in an area shown on {short}'s {map} at {level} {noun} of \
+                     flooding from {what} ({}){defences}.",
                     chances(agency, &of_worst, band)
                 ),
             )
         }
         None => (
             Rating::Clear,
-            format!("No mapped flood {} from {what}", agency.noun),
+            format!("No mapped flood risk from {what}"),
             format!(
-                "{place} is outside every area {}'s {} maps at {} of flooding from {what}. \
-                 That does not rule flooding out: the maps show the areas the agency \
-                 has modelled.",
-                agency.short, agency.map, agency.noun
+                "{place} is outside every area shown on {}'s {} as at risk of flooding \
+                 from {what}. That does not rule flooding out: the maps cover only what the \
+                 agency has modelled.",
+                agency.short, agency.map
             ),
         ),
     };
@@ -216,7 +216,7 @@ fn unavailable(agency: &Agency, hazard: Hazard, source: SourceRef, err: &SourceE
         Category::FloodRisk,
         reason,
         source,
-        format!("Flood {} from {}", agency.noun, hazard.label()),
+        format!("Flood risk from {}", hazard.label()),
         summary,
     )
 }
@@ -269,7 +269,7 @@ mod tests {
         Agency {
             name: "Natural Resources Wales",
             short: "NRW",
-            map: "Flood Risk Assessment Wales",
+            map: "Flood Risk Assessment Wales map",
             noun: "risk",
             caveats: &["Not for individual properties."],
             defences: Some(", taking flood defences into account"),
@@ -340,9 +340,9 @@ mod tests {
         );
         assert_eq!(
             high.summary(),
-            "This postcode's centre is in an area NRW's Flood Risk Assessment Wales maps at \
-             high risk of flooding from rivers and the sea (more than 3.3% a year), taking \
-             flood defences into account."
+            "This postcode's centre is in an area shown on NRW's Flood Risk Assessment Wales \
+             map at high risk of flooding from rivers and the sea (more than 3.3% a year), \
+             taking flood defences into account."
         );
         assert_eq!(high.details().unwrap()["risk_band"], "High");
         assert_eq!(high.details().unwrap()["layers"], json!(["the sea"]));
