@@ -306,6 +306,54 @@ pub struct Page {
 }
 
 impl Page {
+    /// The page for what was `collected` for a query at `point`, which the
+    /// upstream says matched `total` applications. Nearest first.
+    ///
+    /// A short list is acceptable only if it is the nearest, so a list that
+    /// was cut off and is not ordered by distance is an error.
+    pub(super) fn build(
+        point: geo::Point<f64>,
+        collected: Collected,
+        total: u64,
+    ) -> Result<Self, undercroft_upstream::UpstreamError> {
+        use undercroft_upstream::UpstreamError;
+
+        let Collected {
+            applications,
+            skipped,
+        } = collected;
+        let found = applications.len() as u64 + u64::from(skipped);
+        if found > total {
+            return Err(UpstreamError::decode(format!(
+                "{found} records but a total of {total}"
+            )));
+        }
+        let mut measured: Vec<(f64, Application)> = applications
+            .into_iter()
+            .map(|app| {
+                let at = geo::Point::new(app.longitude, app.latitude);
+                (
+                    undercroft_geo::measure::geodesic_distance_metres(point, at),
+                    app,
+                )
+            })
+            .collect();
+        let cut_off = found < total;
+        if cut_off && measured.windows(2).any(|w| w[1].0 + 1.0 < w[0].0) {
+            return Err(UpstreamError::decode(
+                "a cut-off answer was not ordered nearest first",
+            ));
+        }
+        measured.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let reach_metres = measured.last().map_or(0.0, |(metres, _)| *metres);
+        Ok(Self {
+            applications: measured.into_iter().map(|(_, app)| app).collect(),
+            total,
+            skipped,
+            reach_metres,
+        })
+    }
+
     /// Whether every match is in `applications`: the upstream's count is
     /// covered and no record was unreadable.
     pub fn is_complete(&self) -> bool {
@@ -415,7 +463,18 @@ pub(super) fn planit_application(raw: serde_json::Value) -> Option<Application> 
 /// The envelope of an Elasticsearch `_search`.
 #[derive(Debug, Deserialize)]
 pub(super) struct DatahubResponse {
+    /// Elasticsearch answers with what it had when it ran out of time.
+    #[serde(default)]
+    pub timed_out: bool,
+    #[serde(rename = "_shards", default)]
+    pub shards: Option<DatahubShards>,
     pub hits: DatahubHits,
+}
+
+#[derive(Debug, Deserialize)]
+pub(super) struct DatahubShards {
+    #[serde(default)]
+    pub failed: u64,
 }
 
 #[derive(Debug, Deserialize)]
