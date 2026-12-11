@@ -26,6 +26,7 @@ pub use dataset::{Dataset, Options, Outcome, dataset, datasets, ingest, load_arc
 pub use error::IngestError;
 pub use fetch::{Download, Endpoints, Locator, fetch, locate, verify};
 pub use load::{
-    DatasetMeta, IndexSpec, Load, LoadedDataset, Release, RowWriter, TableSpec, loaded_dataset,
+    DatasetMeta, DerivedSpec, IndexSpec, Load, LoadedDataset, Release, RowWriter, TableSpec,
+    loaded_dataset,
 };
 pub use lookup::{LookupError, PostcodeUprn, UprnPoint, postcode_uprns, uprn_point};

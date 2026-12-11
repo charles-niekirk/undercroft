@@ -4,7 +4,8 @@ use std::time::Duration;
 
 use sqlx::PgPool;
 use undercroft_ingest::{
-    DatasetMeta, IndexSpec, IngestError, Load, Release, RowWriter, TableSpec, loaded_dataset,
+    DatasetMeta, DerivedSpec, IndexSpec, IngestError, Load, Release, RowWriter, TableSpec,
+    loaded_dataset,
 };
 
 const DATASET: DatasetMeta = DatasetMeta {
@@ -341,4 +342,109 @@ async fn a_swap_retries_until_readers_let_go(pool: PgPool) {
 
     assert_eq!(loaded, 2);
     assert_eq!(labels(&pool).await.len(), 2);
+}
+
+/// Labelled rows per label, then the labels that have more than one row,
+/// built from the first.
+const DERIVED: &[DerivedSpec] = &[
+    DerivedSpec {
+        name: "test_label_counts",
+        select: "SELECT label, count(*)::int AS n FROM {test_points} \
+                 WHERE label IS NOT NULL GROUP BY label",
+        primary_key: Some("label"),
+        indexes: &[IndexSpec {
+            suffix: "n_idx",
+            definition: "(n)",
+        }],
+    },
+    DerivedSpec {
+        name: "test_label_repeats",
+        select: "SELECT label FROM {test_label_counts} WHERE n > 1",
+        primary_key: None,
+        indexes: &[],
+    },
+];
+
+async fn load_with_derived(
+    pool: &PgPool,
+    version: &str,
+    data: &'static [(&'static str, Option<&'static str>)],
+) -> Result<u64, IngestError> {
+    let mut load = Load::begin(pool, &DATASET, &TABLE)
+        .await?
+        .with_derived(DERIVED);
+    load.copy(rows(data)).await?;
+    load.commit(&release(version), false).await
+}
+
+async fn label_counts(pool: &PgPool) -> Vec<(String, i32)> {
+    sqlx::query_as("SELECT label, n FROM test_label_counts ORDER BY label")
+        .fetch_all(pool)
+        .await
+        .unwrap()
+}
+
+const V3: &[(&str, Option<&str>)] = &[
+    ("1", Some("a")),
+    ("2", Some("a")),
+    ("3", Some("b")),
+    ("4", None),
+];
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn derived_tables_are_built_from_the_staged_rows_and_swapped_in(pool: PgPool) {
+    load_with_derived(&pool, "v1", V3).await.unwrap();
+
+    assert_eq!(
+        label_counts(&pool).await,
+        [("a".to_owned(), 2), ("b".to_owned(), 1)]
+    );
+    let repeats: Vec<String> = sqlx::query_scalar("SELECT label FROM test_label_repeats")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(repeats, ["a"]);
+    let indexes: Vec<String> = sqlx::query_scalar(
+        "SELECT indexname::text FROM pg_indexes WHERE tablename = 'test_label_counts' ORDER BY 1",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        indexes,
+        ["test_label_counts_n_idx", "test_label_counts_pkey"]
+    );
+    assert_eq!(tables_like(&pool, "%staging").await, Vec::<String>::new());
+
+    // A new release replaces them together.
+    load_with_derived(&pool, "v2", V2).await.unwrap();
+    assert_eq!(
+        label_counts(&pool).await,
+        [("tab\there".to_owned(), 1), ("ten".to_owned(), 1)]
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_failing_derived_table_leaves_every_live_table_in_place(pool: PgPool) {
+    const BROKEN: &[DerivedSpec] = &[DerivedSpec {
+        name: "test_label_counts",
+        select: "SELECT label, 1 / 0 AS n FROM {test_points}",
+        primary_key: None,
+        indexes: &[],
+    }];
+    load_with_derived(&pool, "v1", V3).await.unwrap();
+    let mut load = Load::begin(&pool, &DATASET, &TABLE)
+        .await
+        .unwrap()
+        .with_derived(BROKEN);
+    load.copy(rows(V2)).await.unwrap();
+    let error = load.commit(&release("v2"), false).await.unwrap_err();
+
+    assert!(matches!(error, IngestError::Database(_)), "{error:?}");
+    assert_eq!(
+        label_counts(&pool).await,
+        [("a".to_owned(), 2), ("b".to_owned(), 1)]
+    );
+    let record = loaded_dataset(&pool, "test-points").await.unwrap().unwrap();
+    assert_eq!(record.version, "v1");
 }

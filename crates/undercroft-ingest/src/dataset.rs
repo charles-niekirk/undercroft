@@ -9,7 +9,9 @@ use undercroft_upstream::Downloader;
 
 use crate::archive::Archive;
 use crate::fetch::{Endpoints, Locator, fetch, locate};
-use crate::{DatasetMeta, IngestError, Load, Release, RowWriter, TableSpec, onsud, os_open_uprn};
+use crate::{
+    DatasetMeta, DerivedSpec, IngestError, Load, Release, RowWriter, TableSpec, onsud, os_open_uprn,
+};
 
 /// A bulk dataset: where its table goes and how to read its releases.
 pub trait Dataset: Send + Sync + 'static {
@@ -29,6 +31,12 @@ pub trait Dataset: Send + Sync + 'static {
     /// Writes every row of `archive`, in the order of the table's
     /// [`TableSpec::copy_columns`]. Fails on the first row it can't use.
     fn write_rows(&self, archive: &mut Archive, out: &mut RowWriter) -> Result<(), IngestError>;
+
+    /// Tables computed from the dataset's table in the same load, and
+    /// swapped in with it. None by default.
+    fn derived(&self) -> &'static [DerivedSpec] {
+        &[]
+    }
 }
 
 /// Every dataset, in the order to load them.
@@ -173,7 +181,9 @@ pub async fn load_archive(
     let release = blocking(move || dataset.inspect(&mut Archive::open(&path)?)).await?;
     let name = dataset.meta().name;
 
-    let mut load = Load::begin(pool, dataset.meta(), dataset.table()).await?;
+    let mut load = Load::begin(pool, dataset.meta(), dataset.table())
+        .await?
+        .with_derived(dataset.derived());
     if !force && let Some(live) = load.live_version().await? {
         if live == release.version {
             tracing::info!(dataset = name, version = release.version, "already loaded");
