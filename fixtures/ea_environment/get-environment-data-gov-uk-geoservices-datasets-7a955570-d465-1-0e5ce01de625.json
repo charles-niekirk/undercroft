@@ -1,0 +1,219 @@
+{
+  "key": "GET https://environment.data.gov.uk/geoservices/datasets/7a955570-d465-11e4-a37c-f0def148f590/ogc/features/v1/collections/Historic_Landfill_Sites/items?bbox=-0.382449%2C50.834152%2C-0.375351%2C50.838648&bbox-crs=http%3A%2F%2Fwww.opengis.net%2Fdef%2Fcrs%2FOGC%2F1.3%2FCRS84&crs=http%3A%2F%2Fwww.opengis.net%2Fdef%2Fcrs%2FOGC%2F1.3%2FCRS84&limit=25&startIndex=0",
+  "recorded_at": "2026-12-11T17:52:31.078531Z",
+  "request": {
+    "method": "GET",
+    "url": "https://environment.data.gov.uk/geoservices/datasets/7a955570-d465-11e4-a37c-f0def148f590/ogc/features/v1/collections/Historic_Landfill_Sites/items?bbox=-0.382449%2C50.834152%2C-0.375351%2C50.838648&bbox-crs=http%3A%2F%2Fwww.opengis.net%2Fdef%2Fcrs%2FOGC%2F1.3%2FCRS84&crs=http%3A%2F%2Fwww.opengis.net%2Fdef%2Fcrs%2FOGC%2F1.3%2FCRS84&limit=25&startIndex=0",
+    "headers": {
+      "accept": "application/geo+json, application/json;q=0.9"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/geo+json"
+    },
+    "body": {
+      "json": {
+        "features": [
+          {
+            "bbox": [
+              -0.380758,
+              50.834706,
+              -0.376993,
+              50.835508
+            ],
+            "geometry": {
+              "coordinates": [
+                [
+                  [
+                    -0.380758,
+                    50.834706
+                  ],
+                  [
+                    -0.380739,
+                    50.834723
+                  ],
+                  [
+                    -0.380718,
+                    50.834804
+                  ],
+                  [
+                    -0.380313,
+                    50.834827
+                  ],
+                  [
+                    -0.379752,
+                    50.834866
+                  ],
+                  [
+                    -0.37851,
+                    50.834977
+                  ],
+                  [
+                    -0.37853,
+                    50.835192
+                  ],
+                  [
+                    -0.379699,
+                    50.835069
+                  ],
+                  [
+                    -0.379746,
+                    50.835313
+                  ],
+                  [
+                    -0.378542,
+                    50.83539
+                  ],
+                  [
+                    -0.377015,
+                    50.835508
+                  ],
+                  [
+                    -0.376993,
+                    50.835327
+                  ],
+                  [
+                    -0.378055,
+                    50.835127
+                  ],
+                  [
+                    -0.378226,
+                    50.834955
+                  ],
+                  [
+                    -0.378516,
+                    50.834802
+                  ],
+                  [
+                    -0.380758,
+                    50.834706
+                  ]
+                ]
+              ],
+              "type": "Polygon"
+            },
+            "geometry_name": "shape",
+            "id": "Historic_Landfill_Sites.2",
+            "properties": {
+              "bgs_num": null,
+              "buff_point": null,
+              "commercial": null,
+              "ea_area": "Sussex SO",
+              "ea_region": "SO",
+              "ea_wmlr": 0,
+              "easting": 514300,
+              "exempt": null,
+              "firstinput": null,
+              "gascontrol": null,
+              "hld_ref": "EAHLD19920",
+              "household": null,
+              "industrial": null,
+              "inert": null,
+              "lastinput": null,
+              "leachatcnt": null,
+              "lic_hold": null,
+              "lic_issue": "1991-06-21Z",
+              "lic_surren": "1993-03-11Z",
+              "licenced": "Yes",
+              "licholdadd": null,
+              "liqsludge": null,
+              "nolicreq": null,
+              "northing": 105400,
+              "os_prefix": "TQ",
+              "regis_no": null,
+              "site_add": "Hillbarn Lane, Worthing, Sussex",
+              "site_name": "Hillbarn Recreation Ground",
+              "site_ref": "27-063,  WD27/324",
+              "siteopadd": null,
+              "siteopname": null,
+              "special": null,
+              "wasteunk": "Yes",
+              "wrc_ref": null
+            },
+            "type": "Feature"
+          }
+        ],
+        "links": [
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/7a955570-d465-11e4-a37c-f0def148f590/ogc/features/v1/collections/Historic_Landfill_Sites/items?f=text%2Fhtml",
+            "rel": "alternate",
+            "title": "This document as text/html",
+            "type": "text/html"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/7a955570-d465-11e4-a37c-f0def148f590/ogc/features/v1/collections/Historic_Landfill_Sites/items?f=application%2Fvnd.google-earth.kml%2Bxml",
+            "rel": "alternate",
+            "title": "This document as application/vnd.google-earth.kml+xml",
+            "type": "application/vnd.google-earth.kml+xml"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/7a955570-d465-11e4-a37c-f0def148f590/ogc/features/v1/collections/Historic_Landfill_Sites/items?f=application%2Fvnd.ogc.fg%2Bjson",
+            "rel": "alternate",
+            "title": "This document as application/vnd.ogc.fg+json",
+            "type": "application/vnd.ogc.fg+json"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/7a955570-d465-11e4-a37c-f0def148f590/ogc/features/v1/collections/Historic_Landfill_Sites/items?f=application%2Fgeo%2Bjson",
+            "rel": "self",
+            "title": "This document",
+            "type": "application/geo+json"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/7a955570-d465-11e4-a37c-f0def148f590/ogc/features/v1/collections/Historic_Landfill_Sites/items?f=application%2Fx-gpkg",
+            "rel": "alternate",
+            "title": "This document as application/x-gpkg",
+            "type": "application/x-gpkg"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/7a955570-d465-11e4-a37c-f0def148f590/ogc/features/v1/collections/Historic_Landfill_Sites/items?f=application%2Fgeopackage%2Bsqlite3",
+            "rel": "alternate",
+            "title": "This document as application/geopackage+sqlite3",
+            "type": "application/geopackage+sqlite3"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/7a955570-d465-11e4-a37c-f0def148f590/ogc/features/v1/collections/Historic_Landfill_Sites/items?f=application%2Fgml%2Bxml%3Bversion%3D3.2",
+            "rel": "alternate",
+            "title": "This document as application/gml+xml;version=3.2",
+            "type": "application/gml+xml;version=3.2"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/7a955570-d465-11e4-a37c-f0def148f590/ogc/features/v1/collections/Historic_Landfill_Sites/items?f=text%2Fcsv",
+            "rel": "alternate",
+            "title": "This document as text/csv",
+            "type": "text/csv"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/7a955570-d465-11e4-a37c-f0def148f590/ogc/features/v1/collections/Historic_Landfill_Sites/items?f=application%2Fjson",
+            "rel": "alternate",
+            "title": "This document as application/json",
+            "type": "application/json"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/7a955570-d465-11e4-a37c-f0def148f590/ogc/features/v1/collections/Historic_Landfill_Sites?f=application%2Fx-yaml",
+            "rel": "collection",
+            "title": "The collection description as application/x-yaml",
+            "type": "application/x-yaml"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/7a955570-d465-11e4-a37c-f0def148f590/ogc/features/v1/collections/Historic_Landfill_Sites?f=application%2Fjson",
+            "rel": "collection",
+            "title": "The collection description as application/json",
+            "type": "application/json"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/7a955570-d465-11e4-a37c-f0def148f590/ogc/features/v1/collections/Historic_Landfill_Sites?f=text%2Fhtml",
+            "rel": "collection",
+            "title": "The collection description as text/html",
+            "type": "text/html"
+          }
+        ],
+        "numberMatched": 1,
+        "numberReturned": 1,
+        "timeStamp": "2026-12-11T17:52:31.064Z",
+        "type": "FeatureCollection"
+      }
+    }
+  }
+}

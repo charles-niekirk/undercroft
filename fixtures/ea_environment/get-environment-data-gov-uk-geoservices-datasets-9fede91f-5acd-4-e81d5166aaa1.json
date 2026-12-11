@@ -1,0 +1,541 @@
+{
+  "key": "GET https://environment.data.gov.uk/geoservices/datasets/9fede91f-5acd-4fd2-9bd8-98153fa3c2ff/ogc/features/v1/collections/NCERM_SMP_2105_0CC/items?bbox=1.538435%2C52.821741%2C1.538465%2C52.821759&bbox-crs=http%3A%2F%2Fwww.opengis.net%2Fdef%2Fcrs%2FOGC%2F1.3%2FCRS84&crs=http%3A%2F%2Fwww.opengis.net%2Fdef%2Fcrs%2FOGC%2F1.3%2FCRS84&limit=25&startIndex=0",
+  "recorded_at": "2026-12-11T17:52:22.090201Z",
+  "request": {
+    "method": "GET",
+    "url": "https://environment.data.gov.uk/geoservices/datasets/9fede91f-5acd-4fd2-9bd8-98153fa3c2ff/ogc/features/v1/collections/NCERM_SMP_2105_0CC/items?bbox=1.538435%2C52.821741%2C1.538465%2C52.821759&bbox-crs=http%3A%2F%2Fwww.opengis.net%2Fdef%2Fcrs%2FOGC%2F1.3%2FCRS84&crs=http%3A%2F%2Fwww.opengis.net%2Fdef%2Fcrs%2FOGC%2F1.3%2FCRS84&limit=25&startIndex=0",
+    "headers": {
+      "accept": "application/geo+json, application/json;q=0.9"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/geo+json"
+    },
+    "body": {
+      "json": {
+        "features": [
+          {
+            "bbox": [
+              1.537094,
+              52.820401,
+              1.54068,
+              52.822592
+            ],
+            "geometry": {
+              "coordinates": [
+                [
+                  [
+                    [
+                      1.540151,
+                      52.820817,
+                      0
+                    ],
+                    [
+                      1.539623,
+                      52.820445,
+                      0
+                    ],
+                    [
+                      1.53956,
+                      52.820401,
+                      0
+                    ],
+                    [
+                      1.53955,
+                      52.820405,
+                      0
+                    ],
+                    [
+                      1.539469,
+                      52.820436,
+                      0
+                    ],
+                    [
+                      1.539462,
+                      52.820438,
+                      0
+                    ],
+                    [
+                      1.539419,
+                      52.820457,
+                      0
+                    ],
+                    [
+                      1.539378,
+                      52.820476,
+                      0
+                    ],
+                    [
+                      1.539339,
+                      52.820498,
+                      0
+                    ],
+                    [
+                      1.539302,
+                      52.820521,
+                      0
+                    ],
+                    [
+                      1.539268,
+                      52.820545,
+                      0
+                    ],
+                    [
+                      1.539236,
+                      52.820571,
+                      0
+                    ],
+                    [
+                      1.539208,
+                      52.820598,
+                      0
+                    ],
+                    [
+                      1.539188,
+                      52.820619,
+                      0
+                    ],
+                    [
+                      1.53911,
+                      52.820707,
+                      0
+                    ],
+                    [
+                      1.539088,
+                      52.820731,
+                      0
+                    ],
+                    [
+                      1.53906,
+                      52.820742,
+                      0
+                    ],
+                    [
+                      1.539028,
+                      52.820756,
+                      0
+                    ],
+                    [
+                      1.538986,
+                      52.820776,
+                      0
+                    ],
+                    [
+                      1.538947,
+                      52.820797,
+                      0
+                    ],
+                    [
+                      1.538943,
+                      52.8208,
+                      0
+                    ],
+                    [
+                      1.538816,
+                      52.820875,
+                      0
+                    ],
+                    [
+                      1.538783,
+                      52.820896,
+                      0
+                    ],
+                    [
+                      1.538752,
+                      52.820918,
+                      0
+                    ],
+                    [
+                      1.53864,
+                      52.821002,
+                      0
+                    ],
+                    [
+                      1.538637,
+                      52.821005,
+                      0
+                    ],
+                    [
+                      1.538606,
+                      52.821031,
+                      0
+                    ],
+                    [
+                      1.538586,
+                      52.821048,
+                      0
+                    ],
+                    [
+                      1.53849,
+                      52.821141,
+                      0
+                    ],
+                    [
+                      1.538481,
+                      52.82115,
+                      0
+                    ],
+                    [
+                      1.538469,
+                      52.821162,
+                      0
+                    ],
+                    [
+                      1.538424,
+                      52.821211,
+                      0
+                    ],
+                    [
+                      1.53841,
+                      52.821227,
+                      0
+                    ],
+                    [
+                      1.538401,
+                      52.821238,
+                      0
+                    ],
+                    [
+                      1.538369,
+                      52.821278,
+                      0
+                    ],
+                    [
+                      1.538355,
+                      52.821296,
+                      0
+                    ],
+                    [
+                      1.538347,
+                      52.821308,
+                      0
+                    ],
+                    [
+                      1.538318,
+                      52.821351,
+                      0
+                    ],
+                    [
+                      1.538291,
+                      52.821377,
+                      0
+                    ],
+                    [
+                      1.538277,
+                      52.82139,
+                      0
+                    ],
+                    [
+                      1.538265,
+                      52.821403,
+                      0
+                    ],
+                    [
+                      1.538214,
+                      52.821459,
+                      0
+                    ],
+                    [
+                      1.538197,
+                      52.821474,
+                      0
+                    ],
+                    [
+                      1.538123,
+                      52.821477,
+                      0
+                    ],
+                    [
+                      1.538033,
+                      52.821486,
+                      0
+                    ],
+                    [
+                      1.537944,
+                      52.821497,
+                      0
+                    ],
+                    [
+                      1.537856,
+                      52.821512,
+                      0
+                    ],
+                    [
+                      1.53777,
+                      52.821531,
+                      0
+                    ],
+                    [
+                      1.537687,
+                      52.821553,
+                      0
+                    ],
+                    [
+                      1.537605,
+                      52.821578,
+                      0
+                    ],
+                    [
+                      1.537527,
+                      52.821607,
+                      0
+                    ],
+                    [
+                      1.537452,
+                      52.821638,
+                      0
+                    ],
+                    [
+                      1.537381,
+                      52.821673,
+                      0
+                    ],
+                    [
+                      1.537313,
+                      52.82171,
+                      0
+                    ],
+                    [
+                      1.53725,
+                      52.821749,
+                      0
+                    ],
+                    [
+                      1.537191,
+                      52.821792,
+                      0
+                    ],
+                    [
+                      1.537136,
+                      52.821836,
+                      0
+                    ],
+                    [
+                      1.537094,
+                      52.821876,
+                      0
+                    ],
+                    [
+                      1.5371,
+                      52.821878,
+                      0
+                    ],
+                    [
+                      1.537106,
+                      52.82188,
+                      0
+                    ],
+                    [
+                      1.537584,
+                      52.822058,
+                      0
+                    ],
+                    [
+                      1.538283,
+                      52.822317,
+                      0
+                    ],
+                    [
+                      1.538955,
+                      52.822592,
+                      0
+                    ],
+                    [
+                      1.539066,
+                      52.822532,
+                      0
+                    ],
+                    [
+                      1.539184,
+                      52.822468,
+                      0
+                    ],
+                    [
+                      1.539273,
+                      52.822362,
+                      0
+                    ],
+                    [
+                      1.539397,
+                      52.822309,
+                      0
+                    ],
+                    [
+                      1.539402,
+                      52.822177,
+                      0
+                    ],
+                    [
+                      1.539432,
+                      52.822081,
+                      0
+                    ],
+                    [
+                      1.539497,
+                      52.821958,
+                      0
+                    ],
+                    [
+                      1.539542,
+                      52.821888,
+                      0
+                    ],
+                    [
+                      1.53962,
+                      52.821805,
+                      0
+                    ],
+                    [
+                      1.539717,
+                      52.821724,
+                      0
+                    ],
+                    [
+                      1.539785,
+                      52.821665,
+                      0
+                    ],
+                    [
+                      1.539878,
+                      52.821561,
+                      0
+                    ],
+                    [
+                      1.53999,
+                      52.821502,
+                      0
+                    ],
+                    [
+                      1.540081,
+                      52.821461,
+                      0
+                    ],
+                    [
+                      1.540252,
+                      52.821395,
+                      0
+                    ],
+                    [
+                      1.54055,
+                      52.821215,
+                      0
+                    ],
+                    [
+                      1.54068,
+                      52.821136,
+                      0
+                    ],
+                    [
+                      1.540151,
+                      52.820817,
+                      0
+                    ]
+                  ]
+                ]
+              ],
+              "type": "MultiPolygon"
+            },
+            "geometry_name": "shape",
+            "id": "NCERM_SMP_2105_0CC.1648",
+            "properties": {
+              "def_type": "Natural",
+              "frontageid": 23850,
+              "lt_smp": "Managed Realignment",
+              "lt_smp_int": "Erosion unrestricted",
+              "maxoverlap": 94,
+              "mt_smp": "Managed Realignment",
+              "mt_smp_int": "Erosion unrestricted",
+              "published": 2026,
+              "shape_leng": 711.0387525,
+              "smp2105_0": 54,
+              "smp_name": "Kelling Hard to Lowestoft",
+              "smp_no": 6,
+              "smp_pu": "6.12"
+            },
+            "type": "Feature"
+          }
+        ],
+        "links": [
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/9fede91f-5acd-4fd2-9bd8-98153fa3c2ff/ogc/features/v1/collections/NCERM_SMP_2105_0CC/items?f=text%2Fhtml",
+            "rel": "alternate",
+            "title": "This document as text/html",
+            "type": "text/html"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/9fede91f-5acd-4fd2-9bd8-98153fa3c2ff/ogc/features/v1/collections/NCERM_SMP_2105_0CC/items?f=application%2Fvnd.google-earth.kml%2Bxml",
+            "rel": "alternate",
+            "title": "This document as application/vnd.google-earth.kml+xml",
+            "type": "application/vnd.google-earth.kml+xml"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/9fede91f-5acd-4fd2-9bd8-98153fa3c2ff/ogc/features/v1/collections/NCERM_SMP_2105_0CC/items?f=application%2Fvnd.ogc.fg%2Bjson",
+            "rel": "alternate",
+            "title": "This document as application/vnd.ogc.fg+json",
+            "type": "application/vnd.ogc.fg+json"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/9fede91f-5acd-4fd2-9bd8-98153fa3c2ff/ogc/features/v1/collections/NCERM_SMP_2105_0CC/items?f=application%2Fgeo%2Bjson",
+            "rel": "self",
+            "title": "This document",
+            "type": "application/geo+json"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/9fede91f-5acd-4fd2-9bd8-98153fa3c2ff/ogc/features/v1/collections/NCERM_SMP_2105_0CC/items?f=application%2Fx-gpkg",
+            "rel": "alternate",
+            "title": "This document as application/x-gpkg",
+            "type": "application/x-gpkg"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/9fede91f-5acd-4fd2-9bd8-98153fa3c2ff/ogc/features/v1/collections/NCERM_SMP_2105_0CC/items?f=application%2Fgeopackage%2Bsqlite3",
+            "rel": "alternate",
+            "title": "This document as application/geopackage+sqlite3",
+            "type": "application/geopackage+sqlite3"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/9fede91f-5acd-4fd2-9bd8-98153fa3c2ff/ogc/features/v1/collections/NCERM_SMP_2105_0CC/items?f=application%2Fgml%2Bxml%3Bversion%3D3.2",
+            "rel": "alternate",
+            "title": "This document as application/gml+xml;version=3.2",
+            "type": "application/gml+xml;version=3.2"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/9fede91f-5acd-4fd2-9bd8-98153fa3c2ff/ogc/features/v1/collections/NCERM_SMP_2105_0CC/items?f=text%2Fcsv",
+            "rel": "alternate",
+            "title": "This document as text/csv",
+            "type": "text/csv"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/9fede91f-5acd-4fd2-9bd8-98153fa3c2ff/ogc/features/v1/collections/NCERM_SMP_2105_0CC/items?f=application%2Fjson",
+            "rel": "alternate",
+            "title": "This document as application/json",
+            "type": "application/json"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/9fede91f-5acd-4fd2-9bd8-98153fa3c2ff/ogc/features/v1/collections/NCERM_SMP_2105_0CC?f=application%2Fx-yaml",
+            "rel": "collection",
+            "title": "The collection description as application/x-yaml",
+            "type": "application/x-yaml"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/9fede91f-5acd-4fd2-9bd8-98153fa3c2ff/ogc/features/v1/collections/NCERM_SMP_2105_0CC?f=application%2Fjson",
+            "rel": "collection",
+            "title": "The collection description as application/json",
+            "type": "application/json"
+          },
+          {
+            "href": "https://environment.data.gov.uk/geoservices/datasets/9fede91f-5acd-4fd2-9bd8-98153fa3c2ff/ogc/features/v1/collections/NCERM_SMP_2105_0CC?f=text%2Fhtml",
+            "rel": "collection",
+            "title": "The collection description as text/html",
+            "type": "text/html"
+          }
+        ],
+        "numberMatched": 1,
+        "numberReturned": 1,
+        "timeStamp": "2026-12-11T17:52:22.078Z",
+        "type": "FeatureCollection"
+      }
+    }
+  }
+}
