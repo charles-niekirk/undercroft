@@ -102,6 +102,9 @@ pub struct Overrides {
     /// The Coal Authority's `ArcGIS` services (the base URL;
     /// `/<service>/FeatureServer/0/query` is appended).
     pub coal_url: Option<Url>,
+    /// The EA data services platform for landfill, reservoir flood extents
+    /// and coastal erosion (the base URL; the dataset paths are appended).
+    pub ea_environment_url: Option<Url>,
 }
 
 /// A setting could not be read.

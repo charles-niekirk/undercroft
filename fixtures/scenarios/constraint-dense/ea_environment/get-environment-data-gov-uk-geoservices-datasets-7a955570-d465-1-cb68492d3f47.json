@@ -1,0 +1,27 @@
+{
+  "key": "GET https://environment.data.gov.uk/geoservices/datasets/7a955570-d465-11e4-a37c-f0def148f590/ogc/features/v1/collections/Historic_Landfill_Sites/items?bbox=-2.361454%2C51.378902%2C-2.354272%2C51.383398&bbox-crs=http%3A%2F%2Fwww.opengis.net%2Fdef%2Fcrs%2FOGC%2F1.3%2FCRS84&crs=http%3A%2F%2Fwww.opengis.net%2Fdef%2Fcrs%2FOGC%2F1.3%2FCRS84&limit=25&startIndex=0",
+  "recorded_at": "2026-12-11T17:55:44.407577Z",
+  "request": {
+    "method": "GET",
+    "url": "https://environment.data.gov.uk/geoservices/datasets/7a955570-d465-11e4-a37c-f0def148f590/ogc/features/v1/collections/Historic_Landfill_Sites/items?bbox=-2.361454%2C51.378902%2C-2.354272%2C51.383398&bbox-crs=http%3A%2F%2Fwww.opengis.net%2Fdef%2Fcrs%2FOGC%2F1.3%2FCRS84&crs=http%3A%2F%2Fwww.opengis.net%2Fdef%2Fcrs%2FOGC%2F1.3%2FCRS84&limit=25&startIndex=0",
+    "headers": {
+      "accept": "application/geo+json, application/json;q=0.9"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/geo+json"
+    },
+    "body": {
+      "json": {
+        "crs": null,
+        "features": [],
+        "numberMatched": 0,
+        "numberReturned": 0,
+        "timeStamp": "2026-12-11T17:55:44.393Z",
+        "type": "FeatureCollection"
+      }
+    }
+  }
+}

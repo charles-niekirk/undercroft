@@ -49,6 +49,17 @@ const COAL_PATHS: [&str; 2] = [
     "/DevelopmentLowRiskArea/FeatureServer/0/query",
 ];
 const OFCOM_PATH: &str = "/broadband/coverage/BA11LN";
+const EA_LANDFILL_PATH: &str = "/geoservices/datasets/7a955570-d465-11e4-a37c-f0def148f590/ogc/features/v1/collections/Historic_Landfill_Sites/items";
+const EA_RESERVOIR_PATHS: [&str; 2] = [
+    "/geoservices/datasets/d81646cf-37e5-4e71-bbcf-b7d5b9ca3a1c/wfs",
+    "/geoservices/datasets/c66ee97f-49d2-454e-9a19-d48a47bd22ad/wfs",
+];
+const EA_EROSION_PATHS: [&str; 4] = [
+    "/geoservices/datasets/9fede91f-5acd-4fd2-9bd8-98153fa3c2ff/ogc/features/v1/collections/NCERM_SMP_2055_0CC/items",
+    "/geoservices/datasets/9fede91f-5acd-4fd2-9bd8-98153fa3c2ff/ogc/features/v1/collections/NCERM_SMP_2105_0CC/items",
+    "/geoservices/datasets/9fede91f-5acd-4fd2-9bd8-98153fa3c2ff/ogc/features/v1/collections/NCERM_NFI_2055_0CC/items",
+    "/geoservices/datasets/9fede91f-5acd-4fd2-9bd8-98153fa3c2ff/ogc/features/v1/collections/NCERM_NFI_2105_0CC/items",
+];
 
 /// HM Land Registry's SPARQL endpoint.
 const PRICE_PAID_PATH: &str = "/landregistry/query";
@@ -79,6 +90,26 @@ async fn serve_postcode(server: &MockServer) {
 
 /// Nothing from planning.data or the flood risk maps; a flood warning whose
 /// area covers Bath; and three burglaries a month nearby.
+/// Nothing is mapped near Bath's centre that the EA extras would find.
+async fn serve_ea_environment(server: &MockServer, empty: &Value) {
+    for collection in [EA_LANDFILL_PATH].into_iter().chain(EA_EROSION_PATHS) {
+        serve(
+            server,
+            collection,
+            ResponseTemplate::new(200).set_body_raw(empty.to_string(), "application/geo+json"),
+        )
+        .await;
+    }
+    for path in EA_RESERVOIR_PATHS {
+        serve(
+            server,
+            path,
+            ResponseTemplate::new(200).set_body_raw(empty.to_string(), "application/json"),
+        )
+        .await;
+    }
+}
+
 async fn serve_sources(server: &MockServer) {
     serve(
         server,
@@ -133,6 +164,8 @@ async fn serve_sources(server: &MockServer) {
         )
         .await;
     }
+
+    serve_ea_environment(server, &empty).await;
 
     let dates: Vec<Value> = WINDOW
         .iter()
@@ -258,6 +291,7 @@ fn reports_with(server: &MockServer, setup: Setup) -> Reports {
             price_paid_url: Some(base.join(PRICE_PAID_PATH).unwrap()),
             ofcom_url: Some(base.clone()),
             coal_url: Some(base.clone()),
+            ea_environment_url: Some(base.clone()),
         },
         epc_token: Some(EpcToken::new("test-token").unwrap()),
         ofcom_key: Some(OfcomKey::new("test-key").unwrap()),
@@ -680,6 +714,7 @@ async fn sources_lists_postcodes_io_then_every_source_with_its_circuit() {
             "OFCOM_BROADBAND",
             "COAL_AUTHORITY",
             "RADON",
+            "EA_ENVIRONMENT",
         ]
     );
     for source in &sources {

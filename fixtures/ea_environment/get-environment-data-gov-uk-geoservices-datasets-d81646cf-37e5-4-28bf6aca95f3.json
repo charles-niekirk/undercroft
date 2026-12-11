@@ -1,0 +1,221 @@
+{
+  "key": "GET https://environment.data.gov.uk/geoservices/datasets/d81646cf-37e5-4e71-bbcf-b7d5b9ca3a1c/wfs?count=101&cql_filter=INTERSECTS%28shape%2CSRID%3D4326%3BPOINT%28-2.244747+53.473135%29%29&outputFormat=application%2Fjson&propertyName=reservoir%2Cllfa_name%2Crisk_designation&request=GetFeature&service=WFS&typeNames=Reservoir_Flood_Extents_Wet_Day&version=2.0.0",
+  "recorded_at": "2026-12-11T18:30:12.56876Z",
+  "request": {
+    "method": "GET",
+    "url": "https://environment.data.gov.uk/geoservices/datasets/d81646cf-37e5-4e71-bbcf-b7d5b9ca3a1c/wfs?count=101&cql_filter=INTERSECTS%28shape%2CSRID%3D4326%3BPOINT%28-2.244747+53.473135%29%29&outputFormat=application%2Fjson&propertyName=reservoir%2Cllfa_name%2Crisk_designation&request=GetFeature&service=WFS&typeNames=Reservoir_Flood_Extents_Wet_Day&version=2.0.0",
+    "headers": {
+      "accept": "application/json"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json;charset=UTF-8"
+    },
+    "body": {
+      "json": {
+        "crs": null,
+        "features": [
+          {
+            "bbox": [
+              350880,
+              383032,
+              392580,
+              401540
+            ],
+            "geometry": null,
+            "id": "Reservoir_Flood_Extents_Wet_Day.44",
+            "properties": {
+              "llfa_name": "Tameside",
+              "reservoir": "Audenshaw No.1",
+              "risk_designation": "High-risk"
+            },
+            "type": "Feature"
+          },
+          {
+            "bbox": [
+              355842,
+              384748,
+              392622,
+              401540
+            ],
+            "geometry": null,
+            "id": "Reservoir_Flood_Extents_Wet_Day.45",
+            "properties": {
+              "llfa_name": "Tameside",
+              "reservoir": "Audenshaw No.2",
+              "risk_designation": "High-risk"
+            },
+            "type": "Feature"
+          },
+          {
+            "bbox": [
+              355842,
+              384748,
+              392378,
+              401540
+            ],
+            "geometry": null,
+            "id": "Reservoir_Flood_Extents_Wet_Day.46",
+            "properties": {
+              "llfa_name": "Tameside",
+              "reservoir": "Audenshaw No.3",
+              "risk_designation": "High-risk"
+            },
+            "type": "Feature"
+          },
+          {
+            "bbox": [
+              369764,
+              390504,
+              396930,
+              418084
+            ],
+            "geometry": null,
+            "id": "Reservoir_Flood_Extents_Wet_Day.133",
+            "properties": {
+              "llfa_name": "Rochdale",
+              "reservoir": "Blackstone Edge",
+              "risk_designation": "High-risk"
+            },
+            "type": "Feature"
+          },
+          {
+            "bbox": [
+              376599,
+              395544,
+              384929,
+              402063
+            ],
+            "geometry": null,
+            "id": "Reservoir_Flood_Extents_Wet_Day.263",
+            "properties": {
+              "llfa_name": "Salford",
+              "reservoir": "Castle Irwell FSR",
+              "risk_designation": "High-risk"
+            },
+            "type": "Feature"
+          },
+          {
+            "bbox": [
+              371400,
+              392048,
+              384880,
+              428224
+            ],
+            "geometry": null,
+            "id": "Reservoir_Flood_Extents_Wet_Day.313",
+            "properties": {
+              "llfa_name": "Lancashire",
+              "reservoir": "Clowbridge",
+              "risk_designation": "High-risk"
+            },
+            "type": "Feature"
+          },
+          {
+            "bbox": [
+              350172,
+              382962,
+              384930,
+              418274
+            ],
+            "geometry": null,
+            "id": "Reservoir_Flood_Extents_Wet_Day.459",
+            "properties": {
+              "llfa_name": "Blackburn with Darwen",
+              "reservoir": "Entwistle",
+              "risk_designation": "High-risk"
+            },
+            "type": "Feature"
+          },
+          {
+            "bbox": [
+              371654,
+              390296,
+              389451,
+              399540
+            ],
+            "geometry": null,
+            "id": "Reservoir_Flood_Extents_Wet_Day.559",
+            "properties": {
+              "llfa_name": "Manchester",
+              "reservoir": "Gorton Lower",
+              "risk_designation": "High-risk"
+            },
+            "type": "Feature"
+          },
+          {
+            "bbox": [
+              371652,
+              390296,
+              389962,
+              399540
+            ],
+            "geometry": null,
+            "id": "Reservoir_Flood_Extents_Wet_Day.560",
+            "properties": {
+              "llfa_name": "Manchester",
+              "reservoir": "Gorton Upper",
+              "risk_designation": "High-risk"
+            },
+            "type": "Feature"
+          },
+          {
+            "bbox": [
+              352300,
+              382888,
+              385534,
+              409320
+            ],
+            "geometry": null,
+            "id": "Reservoir_Flood_Extents_Wet_Day.665",
+            "properties": {
+              "llfa_name": "Manchester",
+              "reservoir": "Heaton Park Open",
+              "risk_designation": "High-risk"
+            },
+            "type": "Feature"
+          },
+          {
+            "bbox": [
+              353112,
+              383578,
+              396968,
+              415204
+            ],
+            "geometry": null,
+            "id": "Reservoir_Flood_Extents_Wet_Day.998",
+            "properties": {
+              "llfa_name": "Rochdale",
+              "reservoir": "Norman Hill",
+              "risk_designation": "High-risk"
+            },
+            "type": "Feature"
+          },
+          {
+            "bbox": [
+              350172,
+              382962,
+              384930,
+              416348
+            ],
+            "geometry": null,
+            "id": "Reservoir_Flood_Extents_Wet_Day.1521",
+            "properties": {
+              "llfa_name": "Blackburn with Darwen",
+              "reservoir": "Wayoh",
+              "risk_designation": "High-risk"
+            },
+            "type": "Feature"
+          }
+        ],
+        "numberMatched": 12,
+        "numberReturned": 12,
+        "timeStamp": "2026-12-11T18:30:12.557Z",
+        "totalFeatures": 12,
+        "type": "FeatureCollection"
+      }
+    }
+  }
+}

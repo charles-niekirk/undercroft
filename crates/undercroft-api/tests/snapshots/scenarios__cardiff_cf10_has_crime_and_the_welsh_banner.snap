@@ -269,6 +269,23 @@ expression: stable(report)
       "unavailable_reason": "NOT_CONFIGURED"
     },
     {
+      "category": "ENVIRONMENT",
+      "caveats": [],
+      "id": "environment.landfill",
+      "provenance": {
+        "cached": false,
+        "licence": "Environment Agency Conditional Licence",
+        "source_dataset": "Environment Agency historic landfill, reservoir flood extents and coastal erosion",
+        "source_id": "EA_ENVIRONMENT",
+        "source_url": "https://environment.data.gov.uk/dataset/7a955570-d465-11e4-a37c-f0def148f590",
+        "stale": false
+      },
+      "severity": "UNAVAILABLE",
+      "summary": "This source does not cover Wales, so this check was not made.",
+      "title": "Historic landfill",
+      "unavailable_reason": "OUT_OF_JURISDICTION"
+    },
+    {
       "category": "RUNNING_COSTS",
       "caveats": [],
       "id": "epc.certificate",
@@ -371,7 +388,8 @@ expression: stable(report)
     "unsupported_sources": [
       "PLANNING_DATA",
       "EA_FLOOD_WARNINGS",
-      "EA_FLOOD_RISK"
+      "EA_FLOOD_RISK",
+      "EA_ENVIRONMENT"
     ]
   },
   "precision": "POSTCODE_CENTROID_ONLY",
@@ -383,6 +401,6 @@ expression: stable(report)
     "clear": 2,
     "info": 1,
     "red": 0,
-    "unavailable": 6
+    "unavailable": 7
   }
 }

@@ -58,6 +58,7 @@ pub fn register(
         &urls.price_paid_url,
         &urls.ofcom_url,
         &urls.coal_url,
+        &urls.ea_environment_url,
     ]
     .into_iter()
     .flatten()
@@ -133,6 +134,12 @@ pub fn register(
 
     // 4.2 radon (UNAVAILABLE / NOT_CONFIGURED without a database)
     let builder = builder.source(crate::radon::Radon::new(config));
+
+    // 4.4 EA extras (historic landfill, reservoir flood extents, coastal erosion)
+    let builder = builder.source(match &urls.ea_environment_url {
+        Some(url) => crate::ea_environment::EaEnvironment::with_base_url(&mocked.upstream, url)?,
+        None => crate::ea_environment::EaEnvironment::new(&config.upstream)?,
+    });
 
     Ok(builder)
 }

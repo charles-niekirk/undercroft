@@ -53,3 +53,5 @@ pub mod coal;
 
 // 4.2 ground hazards: radon
 pub mod radon;
+// 4.4 EA extras: historic landfill, reservoir flood extents, coastal erosion
+pub mod ea_environment;

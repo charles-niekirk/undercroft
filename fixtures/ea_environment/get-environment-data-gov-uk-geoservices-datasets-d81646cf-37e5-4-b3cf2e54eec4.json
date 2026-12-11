@@ -1,0 +1,28 @@
+{
+  "key": "GET https://environment.data.gov.uk/geoservices/datasets/d81646cf-37e5-4e71-bbcf-b7d5b9ca3a1c/wfs?count=101&cql_filter=INTERSECTS%28shape%2CSRID%3D4326%3BPOINT%28-1.920643+51.803274%29%29&outputFormat=application%2Fjson&propertyName=reservoir%2Cllfa_name%2Cundertaker%2Crisk_designation&request=GetFeature&service=WFS&typeNames=Reservoir_Flood_Extents_Wet_Day&version=2.0.0",
+  "recorded_at": "2026-12-11T17:52:22.354082Z",
+  "request": {
+    "method": "GET",
+    "url": "https://environment.data.gov.uk/geoservices/datasets/d81646cf-37e5-4e71-bbcf-b7d5b9ca3a1c/wfs?count=101&cql_filter=INTERSECTS%28shape%2CSRID%3D4326%3BPOINT%28-1.920643+51.803274%29%29&outputFormat=application%2Fjson&propertyName=reservoir%2Cllfa_name%2Cundertaker%2Crisk_designation&request=GetFeature&service=WFS&typeNames=Reservoir_Flood_Extents_Wet_Day&version=2.0.0",
+    "headers": {
+      "accept": "application/json"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json;charset=UTF-8"
+    },
+    "body": {
+      "json": {
+        "crs": null,
+        "features": [],
+        "numberMatched": 0,
+        "numberReturned": 0,
+        "timeStamp": "2026-12-11T17:52:22.345Z",
+        "totalFeatures": 0,
+        "type": "FeatureCollection"
+      }
+    }
+  }
+}
