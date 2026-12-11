@@ -1,37 +1,53 @@
-//! Reading CSV files out of a downloaded zip archive, without unpacking it.
+//! Reading CSV files out of a downloaded zip archive, without unpacking it,
+//! or out of a release published as a single plain CSV file.
 
 use std::borrow::Cow;
 use std::fs::File;
-use std::io::BufReader;
+use std::io::{BufReader, Read};
 use std::path::{Path, PathBuf};
 
 use csv::ByteRecord;
 use zip::ZipArchive;
-use zip::read::ZipFile;
 
 use crate::IngestError;
 
-/// A downloaded release: a zip archive of CSV files.
+/// A downloaded release: a zip archive of CSV files, or one plain CSV file.
 pub struct Archive {
     path: PathBuf,
-    zip: ZipArchive<BufReader<File>>,
+    /// `None` for a plain CSV file, which is the archive's only file and is
+    /// named by its file name.
+    zip: Option<ZipArchive<BufReader<File>>>,
 }
 
 impl Archive {
-    /// Opens the archive at `path` and reads its central directory.
+    /// Opens the archive at `path` and reads its central directory. A file
+    /// whose name ends in `.csv` is opened as a one-file archive instead.
     pub fn open(path: &Path) -> Result<Self, IngestError> {
         let file = File::open(path).map_err(|error| IngestError::Io {
             path: path.to_path_buf(),
             error,
         })?;
+        if is_plain_csv(path) {
+            return Ok(Self {
+                path: path.to_path_buf(),
+                zip: None,
+            });
+        }
         let zip = ZipArchive::new(BufReader::new(file)).map_err(|error| IngestError::Archive {
             path: path.to_path_buf(),
             error,
         })?;
         Ok(Self {
             path: path.to_path_buf(),
-            zip,
+            zip: Some(zip),
         })
+    }
+
+    /// The plain file's name, for an archive that is one plain CSV file.
+    fn plain_name(&self) -> String {
+        self.path
+            .file_name()
+            .map_or_else(String::new, |name| name.to_string_lossy().into_owned())
     }
 
     /// Where the archive is on disk.
@@ -41,8 +57,10 @@ impl Archive {
 
     /// The names of the files in the archive, in archive order.
     pub fn file_names(&self) -> Result<Vec<String>, IngestError> {
-        self.zip
-            .file_names()
+        let Some(zip) = &self.zip else {
+            return Ok(vec![self.plain_name()]);
+        };
+        zip.file_names()
             .map(|name| name.map(Cow::into_owned))
             .collect::<Result<_, _>>()
             .map_err(|error| IngestError::Archive {
@@ -54,10 +72,23 @@ impl Archive {
     /// Opens the CSV file `name` and reads its header row.
     pub fn csv(&mut self, name: &str) -> Result<CsvFile<'_>, IngestError> {
         let path = self.path.clone();
-        let entry = self
-            .zip
-            .by_name(name)
-            .map_err(|error| IngestError::Archive { path, error })?;
+        let plain_name = self.plain_name();
+        let entry: Box<dyn Read + '_> = if let Some(zip) = &mut self.zip {
+            Box::new(
+                zip.by_name(name)
+                    .map_err(|error| IngestError::Archive { path, error })?,
+            )
+        } else {
+            if name != plain_name {
+                return Err(IngestError::Layout {
+                    file: path.display().to_string(),
+                    reason: format!("no file `{name}` in a plain CSV release"),
+                });
+            }
+            Box::new(BufReader::new(
+                File::open(&path).map_err(|error| IngestError::Io { path, error })?,
+            ))
+        };
         let mut reader = csv::ReaderBuilder::new()
             .has_headers(true)
             .from_reader(entry);
@@ -91,7 +122,7 @@ impl Archive {
 /// A CSV file inside an [`Archive`], past its header row.
 pub struct CsvFile<'a> {
     name: String,
-    reader: csv::Reader<ZipFile<'a, BufReader<File>>>,
+    reader: csv::Reader<Box<dyn Read + 'a>>,
     headers: Vec<String>,
 }
 
@@ -185,4 +216,10 @@ impl<'r> Row<'r> {
             reason: reason.into(),
         }
     }
+}
+
+/// Whether `path` names a plain CSV file rather than a zip archive.
+fn is_plain_csv(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("csv"))
 }
