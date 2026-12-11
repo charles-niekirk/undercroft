@@ -19,7 +19,10 @@ mod db;
 mod registry;
 
 pub use broadband::KEY_ENV as OFCOM_KEY_ENV;
-pub use config::{ConfigError, Database, Overrides, POSTCODES_URL_ENV, SourcesConfig};
+pub use config::{
+    ConfigError, Database, LONDON_DATAHUB_ENABLE_ENV, Overrides, PLANIT_ENABLE_ENV,
+    POSTCODES_URL_ENV, SourcesConfig,
+};
 pub use epc::TOKEN_ENV as EPC_TOKEN_ENV;
 pub use registry::{SourcesError, register};
 
