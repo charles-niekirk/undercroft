@@ -3664,9 +3664,11 @@ dependencies = [
  "time",
  "tokio",
  "tracing",
+ "tracing-subscriber",
  "undercroft-cache",
  "undercroft-core",
  "undercroft-upstream",
+ "wiremock",
 ]
 
 [[package]]

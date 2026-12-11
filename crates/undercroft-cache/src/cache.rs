@@ -17,6 +17,7 @@ use futures_util::future::{BoxFuture, FutureExt, Shared};
 use serde::{Serialize, de::DeserializeOwned};
 use sqlx::PgPool;
 use time::{Date, OffsetDateTime};
+use tracing::Instrument as _;
 use undercroft_core::{Freshness, SourceId};
 
 use crate::{
@@ -142,8 +143,9 @@ impl<E: Error + 'static> Error for CacheError<E> {
 }
 
 /// Metric names. Labels: `source` (a [`SourceId`] wire name), `tier` (`l1`,
-/// `l2`) and `result` (`hit`, `stale`, `miss`; for fetches `ok`, `stale`,
-/// `error`). Never the cache key, which holds postcodes and UPRNs.
+/// `l2`) and `result` (`hit`, `stale`, `miss`, and for L2 `error` when the read
+/// failed or timed out, so a database outage shows; for fetches `ok`,
+/// `stale`, `error`). Never the cache key, which holds postcodes and UPRNs.
 mod metric {
     /// Counter: reads of a tier, by `source`, `tier` and `result`. A cache hit
     /// ratio is `result="hit"` over all results for `tier="l1"`.
@@ -153,6 +155,16 @@ mod metric {
     /// Counter: upstream fetches the cache ran, by `source` and `result`:
     /// `ok`, `stale` (failed, stale entry served) or `error`.
     pub(super) const FETCHES: &str = "undercroft_cache_fetches_total";
+}
+
+fn lookup_failed(source: SourceId, tier: &'static str) {
+    metrics::counter!(
+        metric::LOOKUPS,
+        "source" => source.as_str(),
+        "tier" => tier,
+        "result" => "error",
+    )
+    .increment(1);
 }
 
 fn lookup(source: SourceId, tier: &'static str, entry: Option<&Entry>, now: OffsetDateTime) {
@@ -323,18 +335,23 @@ impl Inner {
         let pool = self.l2.as_ref()?;
         let now = self.clock.now();
         let Ok(read) = tokio::time::timeout(self.l2_timeout, l2::get(pool, key, now)).await else {
+            lookup_failed(key.source, "l2");
             tracing::warn!(source = %key.source, key = %key.key, timeout = ?self.l2_timeout, "L2 cache read timed out");
             return None;
         };
         match read {
-            Ok(entry) => entry
-                .map(|mut entry| {
+            Ok(entry) => {
+                let entry = entry.map(|mut entry| {
                     entry.timing = self.policy.clamp(key.source, entry.timing);
                     entry
-                })
-                .filter(|entry| entry.timing.age(now) != Age::Dead)
-                .map(Arc::new),
+                });
+                lookup(key.source, "l2", entry.as_ref(), now);
+                entry
+                    .filter(|entry| entry.timing.age(now) != Age::Dead)
+                    .map(Arc::new)
+            }
             Err(err) => {
+                lookup_failed(key.source, "l2");
                 tracing::warn!(source = %key.source, key = %key.key, error = %err, "L2 cache read failed");
                 None
             }
@@ -738,23 +755,31 @@ impl Cache {
         let id = self.inner.next_flight.fetch_add(1, Ordering::Relaxed);
         let inner = Arc::clone(&self.inner);
         let task_key = key.clone();
-        let task = tokio::spawn(async move {
-            // A panic inside a `Shared` future poisons it without waking the
-            // other waiters, and a panicking task would never land, so no
-            // panic may escape. `resolve` catches the fetch's own panics; this
-            // catches any other.
-            let outcome = AssertUnwindSafe(resolve::<T, E, F, Fut>(
-                Arc::clone(&inner),
-                task_key.clone(),
-                ttl,
-                fetch,
-            ))
-            .catch_unwind()
-            .await
-            .unwrap_or_else(|panic| Err(CacheError::Panicked(panic_message(&*panic))));
-            inner.land(&task_key, id);
-            outcome
-        });
+        // The flight runs on its own task, which would start a new trace: carry
+        // the first caller's span over, so what the fetch does (an upstream
+        // call's span) nests under the caller's (its source's). Callers that
+        // join the flight share that parent.
+        let parent = tracing::Span::current();
+        let task = tokio::spawn(
+            async move {
+                // A panic inside a `Shared` future poisons it without waking the
+                // other waiters, and a panicking task would never land, so no
+                // panic may escape. `resolve` catches the fetch's own panics; this
+                // catches any other.
+                let outcome = AssertUnwindSafe(resolve::<T, E, F, Fut>(
+                    Arc::clone(&inner),
+                    task_key.clone(),
+                    ttl,
+                    fetch,
+                ))
+                .catch_unwind()
+                .await
+                .unwrap_or_else(|panic| Err(CacheError::Panicked(panic_message(&*panic))));
+                inner.land(&task_key, id);
+                outcome
+            }
+            .instrument(parent),
+        );
         let flight = async move {
             task.await.unwrap_or_else(|err| {
                 // Only a runtime shutting down cancels the task.
@@ -802,9 +827,6 @@ where
     }
 
     let l2 = inner.l2_get(&key).await;
-    if inner.l2.is_some() {
-        lookup(key.source, "l2", l2.as_deref(), inner.clock.now());
-    }
     if let Some(entry) = &l2
         && entry.timing.age(inner.clock.now()) == Age::Fresh
         && let Some(hit) = entry.hit(Freshness::Cached)

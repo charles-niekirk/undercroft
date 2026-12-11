@@ -164,3 +164,57 @@ fn labels_are_bounded_and_never_carry_the_key() {
         }
     }
 }
+
+fn snapshot(recorder: &DebuggingRecorder) -> Series {
+    recorder
+        .snapshotter()
+        .snapshot()
+        .into_vec()
+        .into_iter()
+        .filter_map(|(key, _, _, value)| {
+            let DebugValue::Counter(n) = value else {
+                return None;
+            };
+            let mut labels: Vec<_> = key
+                .key()
+                .labels()
+                .map(|l| (l.key().to_owned(), l.value().to_owned()))
+                .collect();
+            labels.sort();
+            Some(((key.key().name().to_owned(), labels), n))
+        })
+        .collect()
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_l2_read_that_fails_is_an_error_not_a_miss(pool: sqlx::PgPool) {
+    let recorder = DebuggingRecorder::new();
+    let _guard = metrics::set_default_local_recorder(&recorder);
+    let fetches = Counter::default();
+    let l2 = |series: &Series, result| {
+        count(
+            series,
+            "undercroft_cache_lookups_total",
+            &[("source", "EPC"), ("tier", "l2"), ("result", result)],
+        )
+    };
+
+    // A working database that has no row: a miss.
+    let cache = Cache::builder().postgres(pool.clone()).build();
+    cache
+        .get_or_fetch(SOURCE, "a", DAY, fetches.ok(1))
+        .await
+        .unwrap();
+    let series = snapshot(&recorder);
+    assert_eq!((l2(&series, "miss"), l2(&series, "error")), (1, 0));
+
+    // A database that is down: an error, so an outage shows. (A snapshot
+    // reads the counters and resets them, so these are the new counts.)
+    pool.close().await;
+    cache
+        .get_or_fetch(SOURCE, "b", DAY, fetches.ok(2))
+        .await
+        .unwrap();
+    let series = snapshot(&recorder);
+    assert_eq!((l2(&series, "miss"), l2(&series, "error")), (0, 1));
+}
