@@ -12,7 +12,7 @@
 
 use std::{
     num::{NonZero, NonZeroU32},
-    sync::Arc,
+    sync::{Arc, LazyLock},
     time::Duration,
 };
 
@@ -70,6 +70,8 @@ pub(crate) struct Authenticator {
 
 impl Authenticator {
     pub(crate) fn new(db: Option<PgPool>) -> Self {
+        // Pay for the dummy hash now, not on the first unknown key.
+        LazyLock::force(&DUMMY_HASH);
         let cpus = std::thread::available_parallelism().map_or(2, NonZero::get);
         Self::with_hashing_permits(db, (cpus / 2).max(1))
     }
@@ -279,7 +281,7 @@ mod tests {
     async fn when_every_hash_check_is_busy_new_checks_are_refused_not_queued(pool: PgPool) {
         let (key, _) = keys::create(&pool, "test client", None).await.unwrap();
         let auth = Authenticator::with_hashing_permits(Some(pool), 1);
-        let good = headers(&format!("Bearer {}", key.expose()));
+        let good = headers(&format!("Bearer {}", key.expose().as_str()));
         auth.authenticate(&good).await.unwrap();
 
         // Take the only turn, as a flood of junk keys would.

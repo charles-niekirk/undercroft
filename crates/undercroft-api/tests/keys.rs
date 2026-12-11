@@ -10,7 +10,8 @@ async fn create_stores_only_a_hash_and_returns_the_key_once(pool: PgPool) {
     assert_eq!(record.name, "test client");
     assert_eq!(record.public_id, key.public_id());
     assert_eq!(record.revoked_at, None);
-    assert_eq!(ApiKey::parse(&key.expose()), Some(key.clone()));
+    let parsed = ApiKey::parse(&key.expose()).unwrap();
+    assert_eq!(parsed.public_id(), key.public_id());
 
     let full = key.expose();
     let secret = full.rsplit('_').next().unwrap();

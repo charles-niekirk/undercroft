@@ -39,11 +39,20 @@ pub(crate) enum KeysCommand {
     },
 }
 
-#[derive(Debug, Args)]
+#[derive(Args)]
 pub(crate) struct Database {
     /// Postgres connection URL.
     #[arg(long, env = "UNDERCROFT_DATABASE_URL", hide_env_values = true)]
     database_url: String,
+}
+
+/// The URL can carry the database password, so `Debug` leaves it out.
+impl std::fmt::Debug for Database {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Database")
+            .field("database_url", &"<redacted>")
+            .finish()
+    }
 }
 
 /// Applies any pending migrations (the commands need the `api_keys` table),
@@ -77,7 +86,7 @@ async fn execute(command: KeysCommand, pool: &PgPool) -> anyhow::Result<()> {
                  and only its hash is kept.",
                 record.public_id, record.name
             );
-            println!("{}", key.expose());
+            println!("{}", key.expose().as_str());
         }
         KeysCommand::List { .. } => {
             let records = keys::list(pool).await?;
@@ -157,6 +166,15 @@ mod tests {
             let error = public_id_of(input).unwrap_err().to_string();
             assert!(!error.contains("ffff"), "{error}");
         }
+    }
+
+    #[test]
+    fn debug_hides_the_database_url() {
+        let db = super::Database {
+            database_url: "postgres://user:hunter2@db/undercroft".to_owned(),
+        };
+
+        assert!(!format!("{db:?}").contains("hunter2"));
     }
 
     #[test]

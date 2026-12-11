@@ -61,6 +61,8 @@ utoipa-axum = "0.3.0"
 utoipa-scalar = { version = "0.4.0", features = ["axum"] }
 wkt = "0.15.0"
 wiremock = "0.6.5"
+# Zeroes API key secrets when they are dropped (5.1).
+zeroize = "1.9.2"
 # Pure-Rust deflate (zlib-rs); the other compression methods are not needed.
 zip = { version = "9.9.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 

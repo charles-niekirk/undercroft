@@ -20,6 +20,7 @@ use std::{
 use argon2::{Algorithm, Argon2, Params, PasswordHasher as _, PasswordVerifier as _, Version};
 use sqlx::{FromRow, PgPool, Row as _, postgres::PgRow};
 use time::OffsetDateTime;
+use zeroize::Zeroizing;
 
 /// Every key starts with this, so leaked keys are recognisable in code and logs.
 pub const PREFIX: &str = "uc_live_";
@@ -35,17 +36,18 @@ const CREATE_ATTEMPTS: usize = 3;
 ///
 /// `Debug` shows the public id only. The full key is available through
 /// [`expose`](Self::expose), which exists to show a new key to its owner once.
-#[derive(Clone, PartialEq, Eq)]
+/// The secret is zeroed when the key is dropped. There is deliberately no
+/// `Clone` or `PartialEq`.
 pub struct ApiKey {
     public_id: String,
-    secret: String,
+    secret: Zeroizing<String>,
 }
 
 impl ApiKey {
     /// A new random key from the operating system's CSPRNG.
     pub fn generate() -> Result<Self, KeyError> {
         Ok(Self {
-            public_id: random_hex::<PUBLIC_ID_BYTES>()?,
+            public_id: random_hex::<PUBLIC_ID_BYTES>()?.as_str().to_owned(),
             secret: random_hex::<SECRET_BYTES>()?,
         })
     }
@@ -62,7 +64,7 @@ impl ApiKey {
         (well_formed(public_id, PUBLIC_ID_BYTES) && well_formed(secret, SECRET_BYTES)).then(|| {
             Self {
                 public_id: public_id.to_owned(),
-                secret: secret.to_owned(),
+                secret: Zeroizing::new(secret.to_owned()),
             }
         })
     }
@@ -72,10 +74,18 @@ impl ApiKey {
         &self.public_id
     }
 
-    /// The full key, secret included. Show it to the key's owner once, and
-    /// never log it.
-    pub fn expose(&self) -> String {
-        format!("{PREFIX}{}_{}", self.public_id, self.secret)
+    /// The full key, secret included, zeroed when dropped. Show it to the
+    /// key's owner once, and never log it.
+    pub fn expose(&self) -> Zeroizing<String> {
+        // Sized up front, so no reallocation leaves a copy behind.
+        let mut full = Zeroizing::new(String::with_capacity(
+            PREFIX.len() + self.public_id.len() + 1 + self.secret.len(),
+        ));
+        full.push_str(PREFIX);
+        full.push_str(&self.public_id);
+        full.push('_');
+        full.push_str(&self.secret);
+        full
     }
 
     pub(crate) fn secret(&self) -> &[u8] {
@@ -92,16 +102,17 @@ impl fmt::Debug for ApiKey {
     }
 }
 
-/// `N` random bytes from the OS CSPRNG, as lowercase hex.
-fn random_hex<const N: usize>() -> Result<String, KeyError> {
-    let mut bytes = [0u8; N];
-    getrandom::fill(&mut bytes).map_err(|error| KeyError::Random(error.to_string()))?;
-    Ok(bytes
-        .iter()
-        .fold(String::with_capacity(N * 2), |mut hex, b| {
-            let _ = write!(hex, "{b:02x}");
-            hex
-        }))
+/// `N` random bytes from the OS CSPRNG, as lowercase hex. Both are zeroed
+/// when dropped.
+fn random_hex<const N: usize>() -> Result<Zeroizing<String>, KeyError> {
+    let mut bytes = Zeroizing::new([0u8; N]);
+    getrandom::fill(bytes.as_mut_slice()).map_err(|error| KeyError::Random(error.to_string()))?;
+    // Sized up front, so no reallocation leaves a copy behind.
+    let mut hex = Zeroizing::new(String::with_capacity(N * 2));
+    for b in bytes.iter() {
+        let _ = write!(hex, "{b:02x}");
+    }
+    Ok(hex)
 }
 
 /// Argon2id with the OWASP-recommended cost (19 MiB, 2 passes, 1 lane).
@@ -125,9 +136,13 @@ pub(crate) fn verify_secret(secret: &[u8], hash: &str) -> bool {
 
 /// The hash checked when a request names a public id that does not exist, so
 /// an unknown key costs the same hash check as a known one.
+///
+/// Computed once, at startup ([`crate::router`] forces it). It panics rather
+/// than fall back to something cheaper, which would make unknown keys
+/// measurably faster than known ones.
 pub(crate) static DUMMY_HASH: LazyLock<String> = LazyLock::new(|| {
-    let secret = random_hex::<SECRET_BYTES>().unwrap_or_default();
-    hash_secret(secret.as_bytes()).unwrap_or_default()
+    let secret = random_hex::<SECRET_BYTES>().expect("the OS random number generator works");
+    hash_secret(secret.as_bytes()).expect("Argon2id can hash a 64-character secret")
 });
 
 /// Why a key could not be made or stored.
@@ -323,7 +338,9 @@ mod tests {
 
         assert!(full.starts_with(PREFIX));
         assert_eq!(full.len(), PREFIX.len() + 12 + 1 + 64);
-        assert_eq!(ApiKey::parse(&full), Some(key));
+        let parsed = ApiKey::parse(&full).unwrap();
+        assert_eq!(parsed.public_id(), key.public_id());
+        assert_eq!(*parsed.expose(), *full);
     }
 
     #[test]
@@ -332,7 +349,7 @@ mod tests {
         let b = ApiKey::generate().unwrap();
 
         assert_ne!(a.public_id(), b.public_id());
-        assert_ne!(a.secret, b.secret);
+        assert_ne!(*a.secret, *b.secret);
     }
 
     #[test]
@@ -356,7 +373,7 @@ mod tests {
             format!("uc_live_{id}_{secret} "),
             format!("uc_live_{id}_{}_{}", &secret[..32], &secret[33..]),
         ] {
-            assert_eq!(ApiKey::parse(&token), None, "{token:?}");
+            assert!(ApiKey::parse(&token).is_none(), "{token:?}");
         }
     }
 
@@ -366,7 +383,7 @@ mod tests {
         let debug = format!("{key:?}");
 
         assert!(debug.contains(key.public_id()), "{debug}");
-        assert!(!debug.contains(&key.secret), "{debug}");
+        assert!(!debug.contains(key.secret.as_str()), "{debug}");
     }
 
     #[test]

@@ -40,6 +40,7 @@ undercroft-upstream = { path = "../undercroft-upstream" }
 utoipa.workspace = true
 utoipa-axum.workspace = true
 utoipa-scalar.workspace = true
+zeroize.workspace = true
 
 [dev-dependencies]
 geo.workspace = true

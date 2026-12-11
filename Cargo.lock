@@ -3317,6 +3317,7 @@ dependencies = [
  "utoipa-axum",
  "utoipa-scalar",
  "wiremock",
+ "zeroize",
 ]
 
 [[package]]

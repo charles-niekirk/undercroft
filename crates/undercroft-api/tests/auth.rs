@@ -124,7 +124,7 @@ async fn a_live_key_gets_in(pool: PgPool) {
     let app = app(Some(pool));
 
     for scheme in ["Bearer", "bearer"] {
-        let authorization = format!("{scheme} {}", key.expose());
+        let authorization = format!("{scheme} {}", key.expose().as_str());
         // Twice: the second request takes the recently-verified path.
         for _ in 0..2 {
             let response = get(&app, "/v1/sources", Some(&authorization)).await;
@@ -140,7 +140,7 @@ async fn every_refusal_looks_the_same(pool: PgPool) {
     keys::revoke(&pool, revoked.public_id()).await.unwrap();
     let app = app(Some(pool));
 
-    let live = live.expose();
+    let live = live.expose().as_str().to_owned();
     let wrong_secret = format!(
         "{}{}",
         &live[..live.len() - 1],
@@ -154,7 +154,7 @@ async fn every_refusal_looks_the_same(pool: PgPool) {
         Some(format!("Basic {live}")),
         Some(format!("Bearer {}", fake_key())),
         Some(format!("Bearer {wrong_secret}")),
-        Some(format!("Bearer {}", revoked.expose())),
+        Some(format!("Bearer {}", revoked.expose().as_str())),
     ];
 
     let mut seen = Vec::new();
@@ -170,7 +170,7 @@ async fn every_refusal_looks_the_same(pool: PgPool) {
 async fn revocation_takes_effect_at_once(pool: PgPool) {
     let (key, _) = keys::create(&pool, "test client", None).await.unwrap();
     let app = app(Some(pool.clone()));
-    let authorization = format!("Bearer {}", key.expose());
+    let authorization = format!("Bearer {}", key.expose().as_str());
 
     assert_eq!(
         get(&app, "/v1/sources", Some(&authorization))
@@ -207,7 +207,7 @@ impl std::io::Write for Captured {
 async fn keys_never_reach_the_logs(pool: PgPool) {
     let (key, _) = keys::create(&pool, "test client", None).await.unwrap();
     let app = app(Some(pool));
-    let full = key.expose();
+    let full = key.expose().as_str().to_owned();
     let secret = full.rsplit('_').next().unwrap().to_owned();
 
     let logs = Captured::default();
@@ -241,8 +241,8 @@ async fn each_key_has_its_own_rate_limit(pool: PgPool) {
     })
     .unwrap();
     let app = router(AppState::new(Some(pool)).with_reports(reports()), &config);
-    let first = format!("Bearer {}", first.expose());
-    let second = format!("Bearer {}", second.expose());
+    let first = format!("Bearer {}", first.expose().as_str());
+    let second = format!("Bearer {}", second.expose().as_str());
 
     for _ in 0..2 {
         let response = get(&app, "/v1/sources", Some(&first)).await;
@@ -278,7 +278,7 @@ async fn refused_requests_spend_no_ones_quota(pool: PgPool) {
     })
     .unwrap();
     let app = router(AppState::new(Some(pool)).with_reports(reports()), &config);
-    let full = key.expose();
+    let full = key.expose().as_str().to_owned();
     let last = if full.ends_with('0') { '1' } else { '0' };
     let wrong = format!("Bearer {}{last}", &full[..full.len() - 1]);
 
@@ -386,7 +386,7 @@ async fn keys_are_limited_at_their_own_rates(pool: PgPool) {
     let app = router(AppState::new(Some(pool)).with_reports(reports()), &config);
 
     for (key, expected) in [(&one, 1), (&five, 5), (&default, 3)] {
-        let authorization = format!("Bearer {}", key.expose());
+        let authorization = format!("Bearer {}", key.expose().as_str());
         assert_eq!(
             allowed_before_429(&app, &authorization).await,
             expected,
