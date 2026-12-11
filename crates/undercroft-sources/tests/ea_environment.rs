@@ -400,6 +400,61 @@ async fn a_nearer_site_on_page_two_is_not_missed() {
     assert_eq!(landfill.details().unwrap()["count"], 2);
 }
 
+/// A page of exactly 25 landfill sites (the page size), all far away.
+fn full_page_of_far_sites() -> Value {
+    let sites: Vec<Value> = (0..25)
+        .map(|i| landfill_site(&format!("EAHLD-FAR{i}"), 0.002, 0.0005))
+        .collect();
+    json!({"type": "FeatureCollection", "features": sites})
+}
+
+#[tokio::test]
+async fn a_full_page_with_no_count_or_next_link_is_followed_by_another() {
+    let server = MockServer::start().await;
+    serve_empty_except_landfill(&server).await;
+    // The site the property is standing on is on the second page.
+    Mock::given(method("GET"))
+        .and(path(LANDFILL_PATH))
+        .and(query_param("startIndex", "0"))
+        .respond_with(geojson(&full_page_of_far_sites()))
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(LANDFILL_PATH))
+        .and(query_param("startIndex", "25"))
+        .respond_with(geojson(&json!({
+            "type": "FeatureCollection",
+            "features": [landfill_site("EAHLD-HERE", 0.0, 0.001)]
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let report = against(&server).report(at("GL54 4AB", STOW)).await;
+
+    let landfill = card(&report, "environment.landfill");
+    assert_eq!(landfill.title(), "On a historic landfill site");
+}
+
+#[tokio::test]
+async fn a_full_page_that_never_ends_and_has_no_count_is_an_upstream_error() {
+    let server = MockServer::start().await;
+    serve_empty_except_landfill(&server).await;
+    Mock::given(method("GET"))
+        .and(path(LANDFILL_PATH))
+        .respond_with(geojson(&full_page_of_far_sites()))
+        .mount(&server)
+        .await;
+
+    let report = against(&server).report(at("GL54 4AB", STOW)).await;
+
+    assert_eq!(
+        card(&report, "environment.landfill").unavailable_reason(),
+        Some(UnavailableReason::UpstreamError)
+    );
+}
+
 #[tokio::test]
 async fn a_truncated_landfill_read_is_unavailable_never_clear() {
     let server = MockServer::start().await;

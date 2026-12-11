@@ -221,7 +221,8 @@ impl EaClient {
                     Some(_) => {}
                 }
             }
-            sent += page.features.len() as u64;
+            let page_len = page.features.len() as u64;
+            sent += page_len;
             let next_link = page.has_next_link();
             let matched = page.number_matched;
             let before = read.len();
@@ -231,7 +232,10 @@ impl EaClient {
                 }
             }
             let distinct = read.len() as u64;
-            let has_next = next_link || matched.is_some_and(|matched| distinct < matched);
+            // Without a count or a `next` link, a full page may be followed
+            // by more: only a short one is known to be the last.
+            let has_next =
+                next_link || matched.map_or(page_len >= PAGE_SIZE, |matched| distinct < matched);
             if !has_next {
                 if let Some(matched) = announced
                     && matched != distinct

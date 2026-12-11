@@ -174,7 +174,7 @@ impl FloodRiskClient {
                 .extend(contained::<M>(new.iter().copied(), point).map_err(UpstreamError::decode)?);
             sent += page.features.len() as u64;
             distinct += new.len() as u64;
-            if !page.has_next(distinct) {
+            if !page.has_next(distinct, PAGE_SIZE) {
                 if let Some(matched) = announced
                     && matched != distinct
                 {
