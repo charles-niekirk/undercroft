@@ -679,9 +679,23 @@ Loaded by `undercroft ingest os-open-uprn` and `undercroft ingest onsud` (PR 3.1
 - **No rows:** a postcode Ofcom has nothing for is
   `404 {"PostCode": "…", "Error": "Post code not found"}`. That includes postcodes
   that exist (LS1 1UR, IV2 7AA and HS1 2AB did) and Jersey. So a 404 is "no
-  prediction", never "has broadband": Undercroft shows `UNAVAILABLE` /
-  `NO_PROPERTY_MATCH`, and treats any other 404 (a moved route is
-  `{"statusCode":404,"message":"Resource not found"}`) as an upstream error.
+  prediction", never "has broadband": Undercroft shows a rated `INFO` card ("Ofcom
+  has no coverage predictions for this postcode (this is not the same as no
+  broadband)"), rated rather than `UNAVAILABLE` so that Ofcom's attribution and
+  disclaimer, which the engine adds only for rated cards, come with it. Any other
+  404 (a moved route is `{"statusCode":404,"message":"Resource not found"}`) is an
+  upstream error.
+- **`Count` and large postcodes:** `Count` equalled the number of rows in every
+  response seen (up to 25 rows). **Not verified for large postcodes**: whether
+  Ofcom caps or pages a postcode with hundreds of UPRNs is unknown. A `Count`
+  above the rows received is read as a truncated listing (the rows are
+  summarised, the card is at best `INFO` and carries a caveat that not all
+  premises were returned); a `Count` below the rows received, or counted rows with
+  none sent, is an upstream error.
+- **Number types:** every number seen is a JSON integer. Undercroft also reads a
+  fractional or numeric-string speed (floored to whole Mbit/s, at least 1) and a
+  numeric-string UPRN, so that no row is lost to its type; a field that is not a
+  number skips the row, which is counted and keeps the card from being `CLEAR`.
 - **Errors:** a wrong key is `401 {"statusCode":401,"message":"Access denied due to
   invalid subscription key. Make sure to provide a valid key for an active
   subscription."}`.
@@ -698,7 +712,8 @@ Loaded by `undercroft ingest os-open-uprn` and `undercroft ingest onsud` (PR 3.1
   | Basic | 100 calls/min | 50,000 per rolling 28 days |
   | Premium | 500 calls/min | 150,000 per rolling 28 days |
 
-  Undercroft paces itself at 100 a minute (bursts of 10). The 28-day quota is not
+  Undercroft paces itself at 90 a minute with bursts of 10, so that a rolling
+  60 seconds never sees more than 100. The 28-day quota is not
   tracked; one call per postcode a week, from the cache, keeps well under it.
 - **Terms** ("Ofcom API terms of use 2025", read 2026-12-11 from
   https://www.ofcom.org.uk/siteassets/ofcom/phones-telecoms-and-internet/advice-for-consumers-/broadband-and-mobile-coverage-checker/ofcom-api-terms-of-use-2025.pdf):

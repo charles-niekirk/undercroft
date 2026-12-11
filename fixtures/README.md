@@ -97,7 +97,7 @@ merge does not bring that history into `main`.
 ## Ofcom broadband fixtures
 
 `fixtures/ofcom_broadband/` holds Ofcom's coverage answers for made-up postcodes
-(`ZZ1 1ZZ` to `ZZ1 3ZZ`). The `ZZ1 1ZZ` file is a real recording of Ofcom's 404 for a
+(`ZZ1 1ZZ` to `ZZ1 3ZZ`) and made-up UPRNs in the `9…` range (`900000000101` to `900000000104`), clear of real allocations. The `ZZ1 1ZZ` file is a real recording of Ofcom's 404 for a
 postcode it does not know. The two 200s follow the structure of a real recording
 (December 2026) with made-up values: Ofcom's rows carry a UPRN and an address for
 every property in a postcode, so a real postcode's rows would publish them.
