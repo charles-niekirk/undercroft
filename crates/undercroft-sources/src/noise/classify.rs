@@ -55,6 +55,11 @@ pub const NO_LEVEL_CAVEAT: &str = "No modelled level is not proof of quiet. It m
     found nothing at or above 40 dB here, from the traffic and railway data it was given: \
     roads and services change, and the data can be wrong.";
 
+/// Added when some of the area read lies outside the mapped area.
+pub const PARTLY_UNMAPPED_CAVEAT: &str = "Part of the area read lies outside the mapped area \
+    (the maps declare no data there, for example over the sea or across the border), so \
+    noise there was not assessed.";
+
 /// The reach to read at a report's precision.
 pub const fn reach_metres(precision: Precision) -> f64 {
     match precision {
@@ -144,7 +149,12 @@ fn detail(read: &Read) -> Value {
             "distance_metres": distance_metres,
             "at_point_db": at_point_db,
         }),
-        Ok((Outcome::NoModelledLevel, _)) => json!({ "result": "NONE_MODELLED" }),
+        // Said only when true, so the usual answer stays a bare result.
+        Ok((Outcome::NoModelledLevel { partly_unmapped }, _)) if *partly_unmapped => json!({
+            "result": "NONE_MODELLED",
+            "partly_unmapped": true,
+        }),
+        Ok((Outcome::NoModelledLevel { .. }, _)) => json!({ "result": "NONE_MODELLED" }),
         Ok((Outcome::NoCoverage, _)) => json!({ "result": "NO_COVERAGE" }),
         Err(err) => json!({
             "result": "UNAVAILABLE",
@@ -222,9 +232,22 @@ pub fn card(ctx: &ReportContext, findings: &Findings) -> CatchCard {
     if findings
         .modes()
         .iter()
-        .any(|(_, read)| matches!(read, Ok((Outcome::NoModelledLevel, _))))
+        .any(|(_, read)| matches!(read, Ok((Outcome::NoModelledLevel { .. }, _))))
     {
         card = card.with_caveat(NO_LEVEL_CAVEAT);
+    }
+    if findings.modes().iter().any(|(_, read)| {
+        matches!(
+            read,
+            Ok((
+                Outcome::NoModelledLevel {
+                    partly_unmapped: true
+                },
+                _
+            ))
+        )
+    }) {
+        card = card.with_caveat(PARTLY_UNMAPPED_CAVEAT);
     }
     if ctx.precision == Precision::PostcodeCentroidOnly {
         card = card.with_caveat(format!(
@@ -348,7 +371,7 @@ fn clause(ctx: &ReportContext, mode: Mode, read: &Read) -> Option<String> {
                 db(*max_db)
             ))
         }
-        Ok((Outcome::NoModelledLevel, _)) => Some(format!(
+        Ok((Outcome::NoModelledLevel { .. }, _)) => Some(format!(
             "no {label} noise is modelled at or above the {} dB mapping cutoff",
             CUTOFF_DB.round()
         )),
@@ -437,7 +460,21 @@ mod tests {
     }
 
     fn none() -> Read {
-        Ok((Outcome::NoModelledLevel, retrieval()))
+        Ok((
+            Outcome::NoModelledLevel {
+                partly_unmapped: false,
+            },
+            retrieval(),
+        ))
+    }
+
+    fn none_partly_unmapped() -> Read {
+        Ok((
+            Outcome::NoModelledLevel {
+                partly_unmapped: true,
+            },
+            retrieval(),
+        ))
     }
 
     fn no_coverage() -> Read {
@@ -496,6 +533,15 @@ mod tests {
             card_of(none(), level(65.0, 0.0)).severity(),
             Severity::Amber
         );
+    }
+
+    #[test]
+    fn a_clear_card_beside_unmapped_cells_says_part_of_the_area_was_not_assessed() {
+        let card = card_of(none_partly_unmapped(), none());
+        assert_eq!(card.severity(), Severity::Clear);
+        assert!(card.caveats().iter().any(|c| c == PARTLY_UNMAPPED_CAVEAT));
+        let plain = card_of(none(), none());
+        assert!(!plain.caveats().iter().any(|c| c == PARTLY_UNMAPPED_CAVEAT));
     }
 
     #[test]
@@ -632,7 +678,15 @@ mod tests {
             freshness: Freshness::Stale,
             ..retrieval()
         };
-        let card = card_of(level(66.0, 0.0), Ok((Outcome::NoModelledLevel, stale)));
+        let card = card_of(
+            level(66.0, 0.0),
+            Ok((
+                Outcome::NoModelledLevel {
+                    partly_unmapped: false,
+                },
+                stale,
+            )),
+        );
         assert_eq!(card.provenance().unwrap().freshness, Freshness::Stale);
     }
 }

@@ -43,6 +43,14 @@ pub enum ModelError {
     CellCount { expected: usize, found: usize },
     #[error("the coverage holds an impossible level of {0} dB")]
     Implausible(f64),
+    #[error(
+        "the coverage's cells {have:?} do not span the {wanted:?} asked for (east and north \
+         index ranges)"
+    )]
+    Clipped {
+        have: [(i64, i64); 2],
+        wanted: [(i64, i64); 2],
+    },
 }
 
 /// A window of the raster.
@@ -90,7 +98,12 @@ pub enum Outcome {
     /// The point's own cell holds no modelled level, and nor does any other
     /// within reach: below the cutoff or no source in range. Not proof of
     /// quiet.
-    NoModelledLevel,
+    NoModelledLevel {
+        /// Some cell within reach is outside the mapped area (nil): the
+        /// area read is only partly covered, as at the border with Wales or
+        /// on the coast.
+        partly_unmapped: bool,
+    },
     /// The point is outside the mapped area: there is no answer.
     NoCoverage,
 }
@@ -221,6 +234,41 @@ impl Grid {
         Ok(grid)
     }
 
+    /// Checks that the window holds every cell whose centre lies strictly
+    /// inside the one asked for (east and north in metres: low, high). A
+    /// grid the service clipped or cut short would otherwise be read as the
+    /// whole neighbourhood, and a loud cell outside it never looked at.
+    ///
+    /// Cells whose centres lie exactly on the window's edge are left out of
+    /// what is required: the service's handling of them is not specified.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
+    pub fn check_covers(&self, east: (f64, f64), north: (f64, f64)) -> Result<(), ModelError> {
+        // Centre of cell (i, j) is (origin.0 + i * step, origin.1 - j * step).
+        let first = |low: f64, origin: f64| ((low - origin) / self.step).floor() as i64 + 1;
+        let last = |high: f64, origin: f64| ((high - origin) / self.step).ceil() as i64 - 1;
+        let columns = (first(east.0, self.origin.0), last(east.1, self.origin.0));
+        // Northing falls as `j` rises.
+        let rows = (
+            first(-north.1, -self.origin.1),
+            last(-north.0, -self.origin.1),
+        );
+        let have_columns = (self.low.0, self.low.0 + self.columns as i64 - 1);
+        let have_rows = (self.low.1, self.low.1 + self.rows as i64 - 1);
+        if columns.0 > columns.1
+            || rows.0 > rows.1
+            || have_columns.0 > columns.0
+            || have_columns.1 < columns.1
+            || have_rows.0 > rows.0
+            || have_rows.1 < rows.1
+        {
+            return Err(ModelError::Clipped {
+                have: [have_columns, have_rows],
+                wanted: [columns, rows],
+            });
+        }
+        Ok(())
+    }
+
     fn cell_value(&self, value: f64) -> Cell {
         if self.nil == Some(value) {
             Cell::Nil
@@ -255,6 +303,7 @@ impl Grid {
         let mut loudest: Option<(f64, f64)> = None;
         let mut own = None;
         let mut at_point = None;
+        let mut saw_nil = false;
         for ((cx, cy), cell) in self.cells() {
             let (dx, dy) = ((cx - easting).abs(), (cy - northing).abs());
             let distance = (dx - half).max(0.0).hypot((dy - half).max(0.0));
@@ -267,6 +316,7 @@ impl Grid {
             if distance > reach {
                 continue;
             }
+            saw_nil |= cell == Cell::Nil;
             if let Cell::Level(db) = cell {
                 let db = round_tenth(db);
                 // The nearer of equally loud cells.
@@ -288,7 +338,9 @@ impl Grid {
             };
         }
         match own {
-            Some(Cell::NoLevel) => Outcome::NoModelledLevel,
+            Some(Cell::NoLevel) => Outcome::NoModelledLevel {
+                partly_unmapped: saw_nil,
+            },
             _ => Outcome::NoCoverage,
         }
     }
@@ -319,6 +371,67 @@ mod tests {
                 at_point_db: Some(60.2),
             }
         );
+    }
+
+    #[test]
+    fn a_grid_must_span_every_cell_centre_inside_the_window_asked_for() {
+        // The recorded grid is 6×6 cells: centres 525780..525830 east and
+        // 181870..181920 north.
+        let grid = Grid::parse(WESTWAY).unwrap();
+        let (east, north) = ((525_775.0, 525_835.0), (181_865.0, 181_925.0));
+        grid.check_covers(east, north).unwrap();
+        // A smaller window is covered too…
+        grid.check_covers((525_795.0, 525_805.0), (181_895.0, 181_905.0))
+            .unwrap();
+        // …a wider one, or one shifted off an edge, is not.
+        for (east, north) in [
+            ((525_765.0, 525_835.0), (181_865.0, 181_925.0)),
+            ((525_775.0, 525_845.0), (181_865.0, 181_925.0)),
+            ((525_775.0, 525_835.0), (181_855.0, 181_925.0)),
+            ((525_775.0, 525_835.0), (181_865.0, 181_935.0)),
+        ] {
+            assert!(
+                matches!(
+                    grid.check_covers(east, north),
+                    Err(ModelError::Clipped { .. })
+                ),
+                "{east:?} {north:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_window_holding_no_cell_centre_is_not_covered_by_anything() {
+        let grid = Grid::parse(WESTWAY).unwrap();
+        assert!(matches!(
+            grid.check_covers((525_801.0, 525_809.0), (181_901.0, 181_909.0)),
+            Err(ModelError::Clipped { .. })
+        ));
+    }
+
+    #[test]
+    fn unmapped_cells_within_reach_of_a_quiet_point_are_remembered() {
+        // A 2×2 grid (centres 318000/318010 east, 177000/176990 north) whose
+        // own cell is 0 and whose neighbours are declared nil.
+        let nil = include_str!("../../tests/noise/nil.gml");
+        let grid =
+            Grid::parse(&nil.replace("-96.0 -96.0 \n-96.0 -96.0 \n", "0.0 -96.0\n-96.0 -96.0"))
+                .unwrap();
+        assert_eq!(
+            grid.sample(318_000.0, 177_000.0, 10.0),
+            Outcome::NoModelledLevel {
+                partly_unmapped: true
+            }
+        );
+        // Out of reach, they are not part of what was read.
+        assert_eq!(
+            grid.sample(318_000.0, 177_000.0, 0.0),
+            Outcome::NoModelledLevel {
+                partly_unmapped: false
+            }
+        );
+        // And a point that is itself unmapped has no coverage.
+        assert_eq!(grid.sample(318_010.0, 177_000.0, 0.0), Outcome::NoCoverage);
     }
 
     #[test]
@@ -376,7 +489,9 @@ mod tests {
         let quiet = Grid::parse(&coverage(HERE, HERE, true, "0.0")).unwrap();
         assert_eq!(
             quiet.sample(525_800.0, 181_900.0, 10.0),
-            Outcome::NoModelledLevel
+            Outcome::NoModelledLevel {
+                partly_unmapped: false
+            }
         );
         let outside = Grid::parse(&coverage(HERE, HERE, true, "-96.0")).unwrap();
         assert_eq!(
@@ -404,7 +519,9 @@ mod tests {
         // Out of reach it is not counted.
         assert_eq!(
             grid.sample(525_796.0, 181_900.0, 1.0),
-            Outcome::NoModelledLevel
+            Outcome::NoModelledLevel {
+                partly_unmapped: false
+            }
         );
     }
 

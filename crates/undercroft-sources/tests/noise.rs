@@ -241,8 +241,8 @@ fn gml(body: &str) -> ResponseTemplate {
         .set_body_string(body)
 }
 
-/// A 1×1 grid holding `value` in the cell centred (525800, 181900), which the
-/// real service would return for a very small window there.
+/// A 1×1 grid holding `value` in the cell centred (525800, 181900): far less
+/// than the window asked for, as a clipped answer would be.
 fn one_cell(value: &str) -> String {
     NIL_GML
         .replace(
@@ -257,20 +257,93 @@ fn one_cell(value: &str) -> String {
         )
 }
 
-async fn serve_both(server: &MockServer, road: ResponseTemplate, rail: ResponseTemplate) {
-    for (p, response) in [(ROAD_PATH, road), (RAIL_PATH, rail)] {
-        Mock::given(method("GET"))
-            .and(path(p))
-            .respond_with(response)
-            .mount(server)
-            .await;
+/// Answers any window with a full grid, as the real service does: every cell
+/// whose centre lies inside the requested `subset`, each holding `value`.
+struct Window {
+    value: &'static str,
+    delay: Option<Duration>,
+}
+
+impl Window {
+    fn of(value: &'static str) -> Self {
+        Self { value, delay: None }
     }
+
+    fn after(mut self, delay: Duration) -> Self {
+        self.delay = Some(delay);
+        self
+    }
+}
+
+impl wiremock::Respond for Window {
+    #[allow(clippy::cast_possible_truncation)]
+    fn respond(&self, request: &wiremock::Request) -> ResponseTemplate {
+        let query = query_of(request);
+        let range = |axis: &str| -> (f64, f64) {
+            let subset = query["subset"]
+                .iter()
+                .find_map(|s| s.strip_prefix(&format!("{axis}(")))
+                .unwrap();
+            let (low, high) = subset.trim_end_matches(')').split_once(',').unwrap();
+            (low.parse().unwrap(), high.parse().unwrap())
+        };
+        let (east, north) = (range("E"), range("N"));
+        // Cell (i, j) is centred (82650 + 10 i, 657600 - 10 j).
+        let columns = (
+            ((east.0 - 82_650.0) / 10.0).floor() as i64 + 1,
+            ((east.1 - 82_650.0) / 10.0).ceil() as i64 - 1,
+        );
+        let rows = (
+            ((657_600.0 - north.1) / 10.0).floor() as i64 + 1,
+            ((657_600.0 - north.0) / 10.0).ceil() as i64 - 1,
+        );
+        let width = usize::try_from(columns.1 - columns.0 + 1).unwrap();
+        let height = usize::try_from(rows.1 - rows.0 + 1).unwrap();
+        let low = format!("<gml:low>{} {}</gml:low>", columns.0, rows.0);
+        let high = format!("<gml:high>{} {}</gml:high>", columns.1, rows.1);
+        let body = NIL_GML
+            .replace(
+                &NIL_GML[NIL_GML.find("<gml:low>").unwrap()
+                    ..NIL_GML.find("</gml:high>").unwrap() + "</gml:high>".len()],
+                &format!("{low}{high}"),
+            )
+            .replace(
+                &NIL_GML[NIL_GML.find("<tupleList>").unwrap()
+                    ..NIL_GML.find("</tupleList>").unwrap() + "</tupleList>".len()],
+                &format!(
+                    "<tupleList>{}</tupleList>",
+                    vec![self.value; width * height].join(" ")
+                ),
+            );
+        let response = gml(&body);
+        match self.delay {
+            Some(delay) => response.set_delay(delay),
+            None => response,
+        }
+    }
+}
+
+async fn serve_both(
+    server: &MockServer,
+    road: impl wiremock::Respond + 'static,
+    rail: impl wiremock::Respond + 'static,
+) {
+    Mock::given(method("GET"))
+        .and(path(ROAD_PATH))
+        .respond_with(road)
+        .mount(server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(RAIL_PATH))
+        .respond_with(rail)
+        .mount(server)
+        .await;
 }
 
 #[tokio::test]
 async fn each_mode_is_asked_of_its_own_service_for_a_window_around_the_point() {
     let server = MockServer::start().await;
-    serve_both(&server, gml(&one_cell("0.0")), gml(&one_cell("0.0"))).await;
+    serve_both(&server, Window::of("0.0"), Window::of("0.0")).await;
 
     against(&server)
         .report(at(WESTWAY, Precision::PostcodeCentroidOnly))
@@ -303,7 +376,7 @@ async fn each_mode_is_asked_of_its_own_service_for_a_window_around_the_point() {
 #[tokio::test]
 async fn at_building_precision_the_window_is_a_cell_and_a_bit() {
     let server = MockServer::start().await;
-    serve_both(&server, gml(&one_cell("0.0")), gml(&one_cell("0.0"))).await;
+    serve_both(&server, Window::of("0.0"), Window::of("0.0")).await;
 
     against(&server)
         .report(at(WESTWAY, Precision::BuildingUprn))
@@ -382,7 +455,7 @@ async fn an_exception_report_served_as_200_is_never_read_as_no_noise() {
                 "<?xml version=\"1.0\"?><ows:ExceptionReport version=\"2.0.0\">\
                  <ows:Exception exceptionCode=\"NoApplicableCode\"/></ows:ExceptionReport>",
             ),
-        gml(&one_cell("0.0")),
+        Window::of("0.0"),
     )
     .await;
 
@@ -406,7 +479,7 @@ async fn an_image_instead_of_a_grid_is_an_upstream_error() {
         ResponseTemplate::new(200)
             .insert_header("content-type", "image/png")
             .set_body_bytes(b"\x89PNG\r\n\x1a\n".to_vec()),
-        gml(&one_cell("0.0")),
+        Window::of("0.0"),
     )
     .await;
 
@@ -423,7 +496,7 @@ async fn an_image_instead_of_a_grid_is_an_upstream_error() {
 #[tokio::test]
 async fn a_failed_mode_beside_a_quiet_one_is_unavailable_not_clear() {
     let server = MockServer::start().await;
-    serve_both(&server, gml(&one_cell("0.0")), ResponseTemplate::new(503)).await;
+    serve_both(&server, Window::of("0.0"), ResponseTemplate::new(503)).await;
 
     let report = against(&server)
         .report(at(WESTWAY, Precision::BuildingUprn))
@@ -440,7 +513,7 @@ async fn a_failed_mode_beside_a_quiet_one_is_unavailable_not_clear() {
 #[tokio::test]
 async fn a_failed_mode_beside_a_loud_one_leaves_the_loud_card_saying_so() {
     let server = MockServer::start().await;
-    serve_both(&server, gml(&one_cell("68.4")), ResponseTemplate::new(503)).await;
+    serve_both(&server, Window::of("68.4"), ResponseTemplate::new(503)).await;
 
     let report = against(&server)
         .report(at(WESTWAY, Precision::BuildingUprn))
@@ -516,7 +589,7 @@ async fn a_grid_with_a_missing_cell_is_an_error_not_a_reading() {
         &WESTWAY_GML[start..end],
         &cells[..cells.len() - 1].join(" "),
     );
-    serve_both(&server, gml(&truncated), gml(&one_cell("0.0"))).await;
+    serve_both(&server, gml(&truncated), Window::of("0.0")).await;
 
     let report = against(&server)
         .report(at(WESTWAY, Precision::BuildingUprn))
@@ -526,6 +599,47 @@ async fn a_grid_with_a_missing_cell_is_an_error_not_a_reading() {
         noise(&report).unavailable_reason(),
         Some(UnavailableReason::UpstreamError)
     );
+}
+
+#[tokio::test]
+async fn a_grid_that_stops_short_of_the_window_is_an_error_not_a_quiet_reading() {
+    // A valid 1×1 grid of zero where a 50 m window was asked for: the cells
+    // that were never sent (a 70 dB road, say) must not read as no noise.
+    for precision in [Precision::PostcodeCentroidOnly, Precision::BuildingUprn] {
+        let server = MockServer::start().await;
+        serve_both(&server, gml(&one_cell("0.0")), Window::of("0.0")).await;
+
+        let report = against(&server).report(at(WESTWAY, precision)).await;
+
+        let card = noise(&report);
+        assert_eq!(card.severity(), Severity::Unavailable, "{card:#?}");
+        assert_eq!(
+            card.unavailable_reason(),
+            Some(UnavailableReason::UpstreamError)
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_clipped_grid_is_never_cached() {
+    let server = MockServer::start().await;
+    serve_both(&server, gml(&one_cell("0.0")), Window::of("0.0")).await;
+    let engine = against(&server);
+
+    for _ in 0..2 {
+        engine
+            .report(at(WESTWAY, Precision::PostcodeCentroidOnly))
+            .await;
+    }
+
+    let road_requests = server
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .filter(|r| r.url.path() == ROAD_PATH)
+        .count();
+    assert!(road_requests >= 2, "a clipped read was cached");
 }
 
 #[tokio::test]
@@ -556,8 +670,8 @@ async fn a_slow_mode_times_out_alone() {
     let server = MockServer::start().await;
     serve_both(
         &server,
-        gml(&one_cell("68.4")),
-        gml(&one_cell("0.0")).set_delay(Duration::from_secs(30)),
+        Window::of("68.4"),
+        Window::of("0.0").after(Duration::from_secs(30)),
     )
     .await;
     let engine = Engine::builder(Cache::builder().build())
@@ -585,7 +699,7 @@ async fn a_slow_mode_times_out_alone() {
 async fn answers_are_cached_for_months_and_dated_by_the_publication() {
     assert_eq!(TTL, Duration::from_hours(90 * 24));
     let server = MockServer::start().await;
-    serve_both(&server, gml(&one_cell("68.4")), gml(&one_cell("0.0"))).await;
+    serve_both(&server, Window::of("68.4"), Window::of("0.0")).await;
     let engine = against(&server);
 
     let first = engine.report(at(WESTWAY, Precision::BuildingUprn)).await;
@@ -607,7 +721,7 @@ async fn answers_are_cached_for_months_and_dated_by_the_publication() {
 #[tokio::test]
 async fn a_finished_report_is_cached_for_the_hour_not_for_the_age_of_the_data() {
     let server = MockServer::start().await;
-    serve_both(&server, gml(&one_cell("68.4")), gml(&one_cell("0.0"))).await;
+    serve_both(&server, Window::of("68.4"), Window::of("0.0")).await;
     let engine = against(&server);
 
     // Asked twice: the second is built from cached reads, whose
@@ -640,7 +754,7 @@ async fn a_failed_read_is_not_cached() {
         .await;
     Mock::given(method("GET"))
         .and(path(RAIL_PATH))
-        .respond_with(gml(&one_cell("0.0")))
+        .respond_with(Window::of("0.0"))
         .mount(&server)
         .await;
     let engine = against(&server);
@@ -666,7 +780,7 @@ async fn a_failed_read_is_not_cached() {
 #[tokio::test]
 async fn outside_england_nothing_is_asked() {
     let server = MockServer::start().await;
-    serve_both(&server, gml(&one_cell("0.0")), gml(&one_cell("0.0"))).await;
+    serve_both(&server, Window::of("0.0"), Window::of("0.0")).await;
 
     let report = against(&server)
         .report(ctx(
@@ -687,7 +801,7 @@ async fn outside_england_nothing_is_asked() {
 #[tokio::test]
 async fn a_property_without_grid_coordinates_is_no_property_match_not_quiet() {
     let server = MockServer::start().await;
-    serve_both(&server, gml(&one_cell("0.0")), gml(&one_cell("0.0"))).await;
+    serve_both(&server, Window::of("0.0"), Window::of("0.0")).await;
     let mut context = at(WESTWAY, Precision::BuildingUprn);
     context.coordinates.bng = None;
 

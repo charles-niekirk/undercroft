@@ -130,10 +130,10 @@ impl NoiseClient {
     ) -> Result<Outcome, UpstreamError> {
         let wide = reach + HALF_CELL_METRES;
         // Whole metres, outwards, so the window never shrinks.
-        let window =
-            |centre: f64| format!("({},{})", (centre - wide).floor(), (centre + wide).ceil());
-        let east = format!("E{}", window(easting));
-        let north = format!("N{}", window(northing));
+        let window = |centre: f64| ((centre - wide).floor(), (centre + wide).ceil());
+        let (east_window, north_window) = (window(easting), window(northing));
+        let east = format!("E({},{})", east_window.0, east_window.1);
+        let north = format!("N({},{})", north_window.0, north_window.1);
         let response = self
             .http
             .get(format!("{}{}", self.base, mode.path()))
@@ -159,12 +159,19 @@ impl NoiseClient {
             return Err(UpstreamError::Status { status });
         }
         let grid = Grid::parse(response.text()?).map_err(UpstreamError::decode)?;
+        // A grid that stops short of the window asked for is not the point's
+        // neighbourhood: a loud cell beyond its edge was never looked at.
+        grid.check_covers(east_window, north_window)
+            .map_err(UpstreamError::decode)?;
         Ok(grid.sample(easting, northing, reach))
     }
 }
 
 fn is_empty_intersection(body: &str) -> bool {
-    body.contains("ExceptionReport") && body.contains("exceptionCode=\"InvalidSubsetting\"")
+    // Other subsetting errors are the request's fault, not a gap in the map.
+    body.contains("ExceptionReport")
+        && body.contains("exceptionCode=\"InvalidSubsetting\"")
+        && body.contains("Empty intersection")
 }
 
 #[cfg(test)]
@@ -180,5 +187,10 @@ mod tests {
             "../../tests/noise/no-such-coverage.xml"
         )));
         assert!(!is_empty_intersection("<html>Not found</html>"));
+        // Another subsetting complaint is the request's fault, and must not
+        // be taken for a gap in the map (and cached as one for months).
+        let other = include_str!("../../tests/noise/empty-intersection.xml")
+            .replace("Empty intersection", "Bad subset");
+        assert!(!is_empty_intersection(&other));
     }
 }

@@ -112,38 +112,63 @@ async fn serve_ea_environment(server: &MockServer, empty: &Value) {
     }
 }
 
-/// A grid of cells with no modelled noise around Bath's centre (E 375191,
-/// N 164739), in the shape the noise service answers in.
-fn quiet_noise_grid() -> String {
-    // Raster indices of the cells around the point: (375191 - 82650) / 10 and
-    // (657600 - 164739) / 10, plus and minus fifteen.
-    let (low, high) = ((29_239, 49_271), (29_269, 49_301));
-    let cells = (high.0 - low.0 + 1) * (high.1 - low.1 + 1);
-    format!(
-        "<gml:RectifiedGridCoverage><gml:limits><gml:GridEnvelope>\
-         <gml:low>{} {}</gml:low><gml:high>{} {}</gml:high></gml:GridEnvelope></gml:limits>\
-         <gml:origin><gml:Point><gml:pos>82650.0 657600.0</gml:pos></gml:Point></gml:origin>\
-         <gml:offsetVector>10.0 0.0</gml:offsetVector>\
-         <gml:offsetVector>0.0 -10.0</gml:offsetVector>\
-         <swe:nilValues><swe:NilValues><swe:nilValue>-96.0</swe:nilValue></swe:NilValues>\
-         </swe:nilValues><tupleList>{}</tupleList></gml:RectifiedGridCoverage>",
-        low.0,
-        low.1,
-        high.0,
-        high.1,
-        vec!["0.0"; cells].join(" ")
-    )
+/// Answers a noise request as the service does: a grid of every cell whose
+/// centre lies in the requested window, none of them with a modelled level.
+struct QuietNoise;
+
+impl wiremock::Respond for QuietNoise {
+    #[allow(clippy::cast_possible_truncation)]
+    fn respond(&self, request: &wiremock::Request) -> ResponseTemplate {
+        let subset = |axis: &str| -> (f64, f64) {
+            let value = request
+                .url
+                .query_pairs()
+                .find_map(|(key, value)| {
+                    (key == "subset" && value.starts_with(axis)).then(|| value.into_owned())
+                })
+                .unwrap();
+            let (low, high) = value[axis.len() + 1..value.len() - 1]
+                .split_once(',')
+                .unwrap();
+            (low.parse().unwrap(), high.parse().unwrap())
+        };
+        let (east, north) = (subset("E"), subset("N"));
+        // Cell (i, j) is centred (82650 + 10 i, 657600 - 10 j).
+        let columns = (
+            ((east.0 - 82_650.0) / 10.0).floor() as i64 + 1,
+            ((east.1 - 82_650.0) / 10.0).ceil() as i64 - 1,
+        );
+        let rows = (
+            ((657_600.0 - north.1) / 10.0).floor() as i64 + 1,
+            ((657_600.0 - north.0) / 10.0).ceil() as i64 - 1,
+        );
+        let cells = usize::try_from((columns.1 - columns.0 + 1) * (rows.1 - rows.0 + 1)).unwrap();
+        let body = format!(
+            "<gml:RectifiedGridCoverage><gml:limits><gml:GridEnvelope>\
+             <gml:low>{} {}</gml:low><gml:high>{} {}</gml:high></gml:GridEnvelope></gml:limits>\
+             <gml:origin><gml:Point><gml:pos>82650.0 657600.0</gml:pos></gml:Point></gml:origin>\
+             <gml:offsetVector>10.0 0.0</gml:offsetVector>\
+             <gml:offsetVector>0.0 -10.0</gml:offsetVector>\
+             <swe:nilValues><swe:NilValues><swe:nilValue>-96.0</swe:nilValue></swe:NilValues>\
+             </swe:nilValues><tupleList>{}</tupleList></gml:RectifiedGridCoverage>",
+            columns.0,
+            rows.0,
+            columns.1,
+            rows.1,
+            vec!["0.0"; cells].join(" ")
+        );
+        ResponseTemplate::new(200).set_body_raw(body, "application/gml+xml")
+    }
 }
 
-/// Nothing is modelled near Bath's centre by either noise service.
+/// Nothing is modelled near the point by either noise service.
 async fn serve_noise(server: &MockServer) {
     for service in [NOISE_ROAD_PATH, NOISE_RAIL_PATH] {
-        serve(
-            server,
-            service,
-            ResponseTemplate::new(200).set_body_raw(quiet_noise_grid(), "application/gml+xml"),
-        )
-        .await;
+        Mock::given(method("GET"))
+            .and(path(service))
+            .respond_with(QuietNoise)
+            .mount(server)
+            .await;
     }
 }
 
