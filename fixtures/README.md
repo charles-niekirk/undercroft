@@ -93,3 +93,22 @@ down to made-up values first, then add them to the allow-list.
 The first version of these fixtures, in the history of the pull request that added
 them (PR 3.2), kept the real postcode and the real dates and ratings. A squash
 merge does not bring that history into `main`.
+
+## Ofcom broadband fixtures
+
+`fixtures/ofcom_broadband/` holds Ofcom's coverage answers for made-up postcodes
+(`ZZ1 1ZZ` to `ZZ1 3ZZ`). The `ZZ1 1ZZ` file is a real recording of Ofcom's 404 for a
+postcode it does not know. The two 200s follow the structure of a real recording
+(December 2026) with made-up values: Ofcom's rows carry a UPRN and an address for
+every property in a postcode, so a real postcode's rows would publish them.
+`the_fixtures_hold_no_key_and_only_fictional_identifying_values` fails unless every
+postcode, UPRN and address (and the request) is on its allow-list, every recorded
+request header is `REDACTED`, and no file holds a 32-character hex run (the shape of
+the subscription key). It checks `fixtures/ofcom_broadband/` and the `ofcom_broadband/`
+directory of every scenario. A fresh recording does not drop in: edit it down to
+made-up values first.
+
+Recording needs `UNDERCROFT_OFCOM_KEY` (a single key; the developer portal shows a
+primary and a secondary, and the value must be one of them). The recorder redacts the
+`Ocp-Apim-Subscription-Key` header, and `recording_redacts_the_subscription_key` records
+through the real client and checks the file.
