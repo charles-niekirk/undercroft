@@ -43,7 +43,10 @@ pub(crate) async fn serve(listen: SocketAddr, config: Config) -> anyhow::Result<
         tracing::warn!("UNDERCROFT_DATABASE_URL is not set: /readyz will report not ready");
     }
 
-    let sources = SourcesConfig::from_env().context("reading source configuration")?;
+    let sources = SourcesConfig {
+        db: pool.clone(),
+        ..SourcesConfig::from_env().context("reading source configuration")?
+    };
     let cache = cache(pool.clone());
     let mut reports = reports(cache.clone(), &sources)?;
     if let Some(pool) = &pool {

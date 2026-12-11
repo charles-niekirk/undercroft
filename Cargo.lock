@@ -3347,6 +3347,8 @@ dependencies = [
  "geo",
  "serde",
  "serde_json",
+ "sqlx",
+ "tempfile",
  "thiserror 2.0.21",
  "time",
  "tokio",
@@ -3355,8 +3357,10 @@ dependencies = [
  "undercroft-core",
  "undercroft-engine",
  "undercroft-geo",
+ "undercroft-ingest",
  "undercroft-upstream",
  "wiremock",
+ "zip",
 ]
 
 [[package]]

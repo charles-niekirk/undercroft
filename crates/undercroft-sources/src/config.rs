@@ -1,5 +1,6 @@
 //! What source constructors need from the deployment.
 
+use sqlx::PgPool;
 use undercroft_upstream::{InvalidFixtureMode, RateLimit, UpstreamConfig, Url};
 
 use crate::broadband::{self, OfcomKey};
@@ -10,7 +11,7 @@ pub const POSTCODES_URL_ENV: &str = "UNDERCROFT_POSTCODES_URL";
 
 /// Settings shared by the source modules. Later PRs add the keys and URLs
 /// that individual sources read (`UNDERCROFT_OFCOM_KEY` and so on).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default)]
 pub struct SourcesConfig {
     /// Live, record or replay transport for every upstream client.
     pub upstream: UpstreamConfig,
@@ -23,6 +24,11 @@ pub struct SourcesConfig {
     /// Ofcom's API subscription key. `None` leaves the broadband source
     /// `NOT_CONFIGURED`; it does not stop startup.
     pub ofcom_key: Option<OfcomKey>,
+    /// The PostGIS pool, for sources that read the bulk datasets
+    /// `undercroft ingest` loads (the police archive, the deprivation
+    /// indices). Not read from the environment: `serve` sets it to its pool.
+    /// `None` leaves crime on the API alone and deprivation `NOT_CONFIGURED`.
+    pub db: Option<PgPool>,
     /// Where `Epc::new` keeps the deployment's one EPC client, so that its
     /// rate limit is shared. Leave it at its default.
     pub epc_instance: SharedEpc,
@@ -83,6 +89,7 @@ impl SourcesConfig {
             postcodes_url: postcodes_url(std::env::var(POSTCODES_URL_ENV).ok().as_deref())?,
             epc_token: epc_token(std::env::var(epc::TOKEN_ENV).ok().as_deref())?,
             ofcom_key: ofcom_key(std::env::var(broadband::KEY_ENV).ok().as_deref())?,
+            db: None,
             epc_instance: SharedEpc::default(),
             overrides: Overrides::default(),
         })
