@@ -380,6 +380,11 @@ Data Services Platform, under
   The card's empty-month caveat names the four empty months; the near-empty ones are
   not flagged, so the 12-month total reads lower than the area's crime. A force or
   LSOA baseline (4.3) is the better check.
+  - **Update (verified 2026-12-11):** the API now returns 57 crimes for that cell in
+    Mar 2026, and the bulk archive has Tewkesbury crimes in every month. What remains
+    is a real drop in Gloucestershire's force total from Feb 2026 (Mar 2026: 2,452,
+    against about 4,600 a year earlier). The 4.3 gap check flags Tewkesbury's thin
+    months (Mar and Sep 2026 in the October 2026 archive).
 - **Month data is cached per 250 m grid cell**, with the API asked at the cell's centre.
   The 1-mile circle is therefore centred up to about 180 m from the property.
 - **Attribution:** none is stated beyond the OGL; Undercroft shows "Contains public sector
@@ -387,8 +392,35 @@ Data Services Platform, under
 - **Coverage:** England, Wales and Northern Ireland (PSNI). **Police Scotland is
   absent**; an Edinburgh query returns `[]`. Treat Scotland as `OUT_OF_JURISDICTION`,
   never as zero crime.
-- **Bulk:** monthly archives at https://data.police.uk/data/archive/. The CSVs carry
-  **2021 LSOA codes**, which make the LSOA baselines (4.3) possible.
+- **Bulk archive (verified 2026-12-11, used from 4.3):**
+  - `https://data.police.uk/data/archive/latest.zip` answers **302** to the current
+    release on S3, e.g. `https://policeuk-data.s3.amazonaws.com/archive/2026-10.zip`.
+    A HEAD gives its size (1.7 GB for 2026-10) and its MD5 in `x-amz-meta-md5`, which
+    Undercroft checks. The release is named by its newest month.
+  - It holds **36 months** (2023-11 to 2026-10), each a folder `YYYY-MM/` of
+    `YYYY-MM-<force>-street.csv`, `-outcomes.csv` and `-stop-and-search.csv`.
+    Undercroft loads the street files of the latest 24 months only.
+  - Street CSVs: UTF-8, no byte order mark, CRLF. Columns `Crime ID, Month,
+    Reported by, Falls within, Longitude, Latitude, Location, LSOA code, LSOA name,
+    Crime type, Last outcome category, Context`. The crime type is the label (e.g.
+    "Violence and sexual offences"), not the API's slug (`violent-crime`); the last
+    outcome is the same text as the API's `outcome_status.category`, and empty for
+    anti-social behaviour. LSOA codes are **2021** codes.
+  - **The archive matches the API.** For the Tewkesbury cell in Mar 2026, the
+    archive's crimes within 1,609.344 m (geodesic) of the cell's centre were the
+    API's 57 exactly, category by category and outcome by outcome.
+  - 11.8 million street crimes in 24 months; 2.5 GB in PostGIS with its GiST index.
+  - **Forces missing from it:**
+    - **Greater Manchester Police publishes nothing**, in the archive or the API
+      (Manchester queries return `[]`). Manchester's LSOAs appear only through
+      other forces' stray crimes. Undercroft marks every month of an area whose
+      usual month is under 30 crimes as a gap, so they are never ranked as quiet.
+    - **British Transport Police** has only 15 of the 36 months (none after
+      2025-01). Undercroft leaves BTP out of the baselines.
+    - **Nottinghamshire and South Wales** are missing 2026-10, so their LSOAs have
+      a gap in the latest year and are not ranked until the next release.
+    - **Northern Ireland** rows have no LSOA code or name: PSNI crimes are counted
+      around a point, but NI has no LSOA baseline.
 - **Licence:** OGL.
 
 ## OS Open UPRN and ONSUD (bulk)
@@ -826,10 +858,24 @@ Loaded by `undercroft ingest os-open-uprn` and `undercroft ingest onsud` (PR 3.1
 ## Deprivation (bulk)
 
 - **England: English Indices of Deprivation 2025.**
-  - Published 30 Oct 2025 and **corrected 17 Nov 2025**, so use the "v2" files.
+  - Published 30 Oct 2025 and **corrected 17 Nov 2025**, so use the corrected files.
   - Covers 33,755 LSOAs on 2021 boundaries. File 7 has every rank and score.
   - https://www.gov.uk/government/statistics/english-indices-of-deprivation-2025
+  - **Verified 2026-12-11:** File 7 is a **plain CSV, not zipped**, and its name has
+    no "v2":
+    https://assets.publishing.service.gov.uk/media/691ded56d140bbbaa59a2a7d/File_7_IoD2025_All_Ranks_Scores_Deciles_Population_Denominators.csv
+    (9,897,666 bytes, MD5 `5d2f8d8e5c944a9be5a2ca691062fb8a`, last modified 19 Nov
+    2025). UTF-8, no byte order mark, CRLF, 59 columns, 33,755 rows. Headers are
+    long names such as "Index of Multiple Deprivation (IMD) Rank (where 1 is most
+    deprived)". Every rank column holds each rank once.
 - **Wales:** WIMD 2025, released 27 Nov 2025.
+  - **Verified 2026-12-11:** published only as an **OpenDocument spreadsheet**:
+    https://www.gov.wales/sites/default/files/statistics-and-research/2025-11/wimd-2025-index-and-domain-ranks-by-small-area.ods
+    (242,742 bytes, MD5 `3c8deda9da30194d973abe048f4f82c8`). Sheet
+    `WIMD_2025_ranks` has the overall and 8 domain ranks of 1,917 LSOAs; sheet
+    `Deciles_quintiles_quartiles` has the overall decile. The overall rank holds
+    each rank once, but **domain ranks have ties** (e.g. two LSOAs at 1,592). Its
+    guidance sheet states OGL v3.0.
 - **Scotland:** SIMD 2020v2 is current; SIMD 2026 was planned but had not been seen
   as of 2026-12-07.
 - **Northern Ireland:** NIMDM 2017.
