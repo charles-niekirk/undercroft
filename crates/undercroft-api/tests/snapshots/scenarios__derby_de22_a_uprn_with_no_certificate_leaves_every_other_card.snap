@@ -59,6 +59,10 @@ expression: stable(report)
     {
       "text": "© Environment Agency copyright and/or database right 2024. All rights reserved. Contains information © Local Authorities",
       "url": "https://www.gov.uk/government/publications/environment-agency-conditional-licence/environment-agency-conditional-licence"
+    },
+    {
+      "text": "© Department for Environment, Food & Rural Affairs copyright and/or database right 2023. All rights reserved.",
+      "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
     }
   ],
   "cards": [
@@ -519,6 +523,48 @@ expression: stable(report)
       "category": "ENVIRONMENT",
       "caveats": [
         "None recorded in national open data; verify with the local council.",
+        "These are Defra's round 4 strategic noise maps (the 2022 mapping round), modelled from traffic and railway data, not measured. They show road and rail noise only: not aircraft, industry, building sites, neighbours or local events. Levels are annual averages (Lden: the whole day, weighted for evenings and nights) on a 10 m grid at 4 m above ground, and nothing is mapped below 40 dB. What a home hears depends on its distance from the source, screening and glazing, so only a visit can say how noisy it is.",
+        "No modelled level is not proof of quiet. It means the model found nothing at or above 40 dB here, from the traffic and railway data it was given: roads and services change, and the data can be wrong."
+      ],
+      "details": {
+        "amber_from_db": 65.0,
+        "cell_metres": 10,
+        "cutoff_db": 40.0,
+        "metric": "Lden",
+        "rail": {
+          "result": "NONE_MODELLED"
+        },
+        "red_from_db": 75.0,
+        "road": {
+          "at_point_db": 51.6,
+          "distance_metres": 6.3,
+          "max_db": 55.6,
+          "result": "LEVEL"
+        },
+        "sample_reach_metres": 10.0,
+        "unit": "dB"
+      },
+      "id": "environment.noise",
+      "provenance": {
+        "cached": false,
+        "data_as_of": "2023-12-08",
+        "distance_metres": 6.3,
+        "licence": "OGL-UK-3.0",
+        "match_type": "PROXIMITY_METRES",
+        "retrieved_at": "[timestamp]",
+        "source_dataset": "Defra strategic noise mapping, England round 4: road and rail Lden",
+        "source_id": "DEFRA_NOISE",
+        "source_url": "https://www.gov.uk/government/publications/strategic-noise-mapping-2022",
+        "stale": false
+      },
+      "severity": "CLEAR",
+      "summary": "At this property's location, road noise is modelled at up to 55.6 dB Lden, and no rail noise is modelled at or above the 40 dB mapping cutoff. Levels of 65 dB or more would be rated amber, and 75 dB or more red.",
+      "title": "No high modelled road or rail noise"
+    },
+    {
+      "category": "ENVIRONMENT",
+      "caveats": [
+        "None recorded in national open data; verify with the local council.",
         "Flood extents are mapped only for large raised reservoirs that were operating in October 2016. Smaller reservoirs, and newer ones, are not mapped, so a property outside every extent is not necessarily safe from reservoir flooding."
       ],
       "details": {
@@ -825,7 +871,7 @@ expression: stable(report)
   },
   "summary": {
     "amber": 0,
-    "clear": 9,
+    "clear": 10,
     "info": 2,
     "red": 0,
     "unavailable": 5

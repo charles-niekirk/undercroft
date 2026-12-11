@@ -224,7 +224,7 @@ async fn cardiff_cf10_has_crime_and_the_welsh_banner() {
         report["jurisdiction"],
         json!({
             "country": "WALES",
-            "unsupported_sources": ["PLANNING_DATA", "EA_FLOOD_WARNINGS", "EA_FLOOD_RISK", "EA_ENVIRONMENT", "SEPA_FLOOD"],
+            "unsupported_sources": ["PLANNING_DATA", "EA_FLOOD_WARNINGS", "EA_FLOOD_RISK", "EA_ENVIRONMENT", "DEFRA_NOISE", "SEPA_FLOOD"],
             "banner_message": "Coverage in Wales is partial. Several national datasets used \
                 here cover England only, so their checks are marked out of jurisdiction. \
                 Flood risk comes from Natural Resources Wales's flood risk map, which has no \
@@ -239,6 +239,7 @@ async fn cardiff_cf10_has_crime_and_the_welsh_banner() {
             "flood.live",
             "flood.zone",
             "environment.landfill",
+            "environment.noise",
         ],
     );
     assert_eq!(severity(&report, "crime.street"), "INFO");
@@ -268,7 +269,7 @@ async fn edinburgh_eh1_has_no_crime_and_the_scottish_banner() {
             "country": "SCOTLAND",
             "unsupported_sources":
                 ["PLANNING_DATA", "EA_FLOOD_WARNINGS", "EA_FLOOD_RISK", "POLICE_UK", "EPC",
-                 "HMLR_PRICE_PAID", "DEPRIVATION", "EA_ENVIRONMENT", "NRW_FLOOD"],
+                 "HMLR_PRICE_PAID", "DEPRIVATION", "EA_ENVIRONMENT", "DEFRA_NOISE", "NRW_FLOOD"],
             "banner_message": "Coverage in Scotland is limited. Many national datasets used \
                 here cover England, or England and Wales, only, so their checks are marked \
                 out of jurisdiction. Flood risk comes from SEPA's flood maps. Check planning \
@@ -285,6 +286,7 @@ async fn edinburgh_eh1_has_no_crime_and_the_scottish_banner() {
             "flood.live",
             "flood.zone",
             "environment.landfill",
+            "environment.noise",
             "crime.street",
             "epc.certificate",
             "price-paid.sales",
@@ -312,8 +314,8 @@ async fn belfast_bt1_has_crime_and_the_northern_irish_banner() {
             "country": "NORTHERN_IRELAND",
             "unsupported_sources":
                 ["PLANNING_DATA", "EA_FLOOD_WARNINGS", "EA_FLOOD_RISK", "EPC", "HMLR_PRICE_PAID",
-                 "COAL_AUTHORITY", "RADON", "DEPRIVATION", "EA_ENVIRONMENT", "NRW_FLOOD",
-                 "SEPA_FLOOD"],
+                 "COAL_AUTHORITY", "RADON", "DEPRIVATION", "EA_ENVIRONMENT", "DEFRA_NOISE",
+                 "NRW_FLOOD", "SEPA_FLOOD"],
             "banner_message": "Coverage in Northern Ireland is limited. Most national \
                 datasets used here cover Great Britain only, so their checks are marked out \
                 of jurisdiction. Check planning constraints with the local council and flood \
@@ -327,6 +329,7 @@ async fn belfast_bt1_has_crime_and_the_northern_irish_banner() {
             "flood.live",
             "flood.zone",
             "environment.landfill",
+            "environment.noise",
             "epc.certificate",
             "price-paid.sales",
             "ground.coal-mining",

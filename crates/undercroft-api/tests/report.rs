@@ -49,6 +49,8 @@ const COAL_PATHS: [&str; 2] = [
     "/DevelopmentLowRiskArea/FeatureServer/0/query",
 ];
 const OFCOM_PATH: &str = "/broadband/coverage/BA11LN";
+const NOISE_ROAD_PATH: &str = "/spatialdata/road-noise-all-metrics-england-round-4/wcs";
+const NOISE_RAIL_PATH: &str = "/spatialdata/noise-data/wcs";
 const EA_LANDFILL_PATH: &str = "/geoservices/datasets/7a955570-d465-11e4-a37c-f0def148f590/ogc/features/v1/collections/Historic_Landfill_Sites/items";
 const EA_RESERVOIR_PATHS: [&str; 2] = [
     "/geoservices/datasets/d81646cf-37e5-4e71-bbcf-b7d5b9ca3a1c/wfs",
@@ -110,6 +112,66 @@ async fn serve_ea_environment(server: &MockServer, empty: &Value) {
     }
 }
 
+/// Answers a noise request as the service does: a grid of every cell whose
+/// centre lies in the requested window, none of them with a modelled level.
+struct QuietNoise;
+
+impl wiremock::Respond for QuietNoise {
+    #[allow(clippy::cast_possible_truncation)]
+    fn respond(&self, request: &wiremock::Request) -> ResponseTemplate {
+        let subset = |axis: &str| -> (f64, f64) {
+            let value = request
+                .url
+                .query_pairs()
+                .find_map(|(key, value)| {
+                    (key == "subset" && value.starts_with(axis)).then(|| value.into_owned())
+                })
+                .unwrap();
+            let (low, high) = value[axis.len() + 1..value.len() - 1]
+                .split_once(',')
+                .unwrap();
+            (low.parse().unwrap(), high.parse().unwrap())
+        };
+        let (east, north) = (subset("E"), subset("N"));
+        // Cell (i, j) is centred (82650 + 10 i, 657600 - 10 j).
+        let columns = (
+            ((east.0 - 82_650.0) / 10.0).floor() as i64 + 1,
+            ((east.1 - 82_650.0) / 10.0).ceil() as i64 - 1,
+        );
+        let rows = (
+            ((657_600.0 - north.1) / 10.0).floor() as i64 + 1,
+            ((657_600.0 - north.0) / 10.0).ceil() as i64 - 1,
+        );
+        let cells = usize::try_from((columns.1 - columns.0 + 1) * (rows.1 - rows.0 + 1)).unwrap();
+        let body = format!(
+            "<gml:RectifiedGridCoverage><gml:limits><gml:GridEnvelope>\
+             <gml:low>{} {}</gml:low><gml:high>{} {}</gml:high></gml:GridEnvelope></gml:limits>\
+             <gml:origin><gml:Point><gml:pos>82650.0 657600.0</gml:pos></gml:Point></gml:origin>\
+             <gml:offsetVector>10.0 0.0</gml:offsetVector>\
+             <gml:offsetVector>0.0 -10.0</gml:offsetVector>\
+             <swe:nilValues><swe:NilValues><swe:nilValue>-96.0</swe:nilValue></swe:NilValues>\
+             </swe:nilValues><tupleList>{}</tupleList></gml:RectifiedGridCoverage>",
+            columns.0,
+            rows.0,
+            columns.1,
+            rows.1,
+            vec!["0.0"; cells].join(" ")
+        );
+        ResponseTemplate::new(200).set_body_raw(body, "application/gml+xml")
+    }
+}
+
+/// Nothing is modelled near the point by either noise service.
+async fn serve_noise(server: &MockServer) {
+    for service in [NOISE_ROAD_PATH, NOISE_RAIL_PATH] {
+        Mock::given(method("GET"))
+            .and(path(service))
+            .respond_with(QuietNoise)
+            .mount(server)
+            .await;
+    }
+}
+
 /// PlanIt's nearest applications to Bath's centre: two made-up ones.
 async fn serve_planit(server: &MockServer) {
     let record = |uid: &str, metres_north: f64, size: &str, state: &str| {
@@ -141,6 +203,7 @@ async fn serve_planit(server: &MockServer) {
     .await;
 }
 
+#[allow(clippy::too_many_lines)]
 async fn serve_sources(server: &MockServer) {
     serve_planit(server).await;
     serve(
@@ -198,6 +261,7 @@ async fn serve_sources(server: &MockServer) {
     }
 
     serve_ea_environment(server, &empty).await;
+    serve_noise(server).await;
 
     let dates: Vec<Value> = WINDOW
         .iter()
@@ -326,6 +390,7 @@ fn reports_with(server: &MockServer, setup: Setup) -> Reports {
             ea_environment_url: Some(base.clone()),
             nrw_flood_url: Some(base.clone()),
             sepa_flood_url: Some(base.clone()),
+            noise_url: Some(base.clone()),
             planit_url: Some(base.clone()),
             london_datahub_url: Some(base.clone()),
         },
@@ -756,6 +821,7 @@ async fn sources_lists_postcodes_io_then_every_source_with_its_circuit() {
             "COAL_AUTHORITY",
             "RADON",
             "EA_ENVIRONMENT",
+            "DEFRA_NOISE",
             "PLANIT",
             "DEPRIVATION",
             "NRW_FLOOD",

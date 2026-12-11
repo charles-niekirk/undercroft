@@ -31,7 +31,7 @@ under "Upstream notes" in the PR body.
 | IMD 2025 / WIMD 2025 (bulk) | Deprivation | None | E / W | n/a | Yearly | 4.3 |
 | data.police.uk archives (bulk) | LSOA crime baselines | None | E, W, NI | n/a | Monthly | 4.3 |
 | EA historic landfill (OGC API), reservoir flood extents (WFS), NCERM (OGC API) | Environmental extras | None | England | None published | 30 d | 4.4 |
-| Defra strategic noise maps | Road and rail noise | None | England | Unknown | 90 d | 4.5 |
+| Defra strategic noise maps, round 4 (WCS) | Road and rail noise (Lden) | None | England | **429 at about 3 requests a second**; we use at most 2 a second (1 a second per mode) | 90 d | 4.5 |
 | NRW Flood Risk Assessment Wales (WFS) | Flood risk, Wales | None | Wales | None published | 30 d | 4.6 |
 | SEPA flood maps (ArcGIS REST) | Flood likelihood, Scotland | None | Scotland | None published | 30 d | 4.6 |
 
@@ -1304,10 +1304,113 @@ Verified in PR 4.2.
 - **Scope:** Great Britain. Northern Ireland has its own atlas, which is not
   ingested.
 
+## Defra strategic noise maps, round 4 (road and rail)
+
+Read by PR 4.5. Checked live on 2026-12-11. Licence: Open Government Licence v3.0.
+
+- **Which service.** Defra publishes two families of round 4 datasets, and one is a
+  trap. Use the "All Metrics" datasets, each with `Lden`, `Lday`, `Leve`, `Lnight` and
+  `LAeq16hr` layers. Do **not** use `road-noise-england-round-4-all` (the "Octave Band
+  Data" dataset), whose `…_Lden_…_All_1000Hz` layers are single octave bands, not
+  the A-weighted Lden.
+
+  | | Road | Rail |
+  | --- | --- | --- |
+  | Service | `https://environment.data.gov.uk/spatialdata/road-noise-all-metrics-england-round-4/{wms,wcs}` | `https://environment.data.gov.uk/spatialdata/noise-data/{wms,wcs}` (the dataset page's own link; there is no rail-named service) |
+  | Dataset id | `562c9d56-7c2d-4d42-83bb-578d6e97a517` | `3fb3c2d7-292c-4e0a-bd5b-d8e4e1fe2947` |
+  | WMS layer | `Road_Noise_Lden_England_Round_4_All` | `Rail_Noise_Lden_England_Round_4_All` |
+  | WCS coverage id | `562c9d56-…__Road_Noise_Lden_England_Round_4_All` | `3fb3c2d7-…__Rail_Noise_Lden_England_Round_4_All` |
+
+  `…_All` is every source of that mode and `…_Maj` the sources the regulations call
+  "major". We use `_All`. The roadmap and an earlier version of this file said that
+  strategic noise maps model only major roads, railways and agglomerations: that was
+  true of rounds 1 to 3. **Round 4 models every public road and railway in England**
+  (Defra, "Explaining the 2022 noise maps"), so `_All` has levels beside minor roads
+  too. Aircraft, industry and other sources are separate datasets and are not read.
+- **What it is.** A GeoServer raster: modelled **exact levels in dB** (Float32, two
+  decimals, e.g. `60.18`), not class bands. Cells are 10 m, on British National Grid
+  (EPSG:27700), with edges on multiples of 5 m (cell (0, 0) is centred on
+  E 82650, N 657600). The model gives levels at 4 m above ground, annual average,
+  from a lower cutoff of 40 dB for Lden. The legend's classes (`<40`, `40 to <45`, …,
+  `>=80`) are only styling. So the roadmap's "rate by a band's lower bound" rule is
+  not needed: the card rates the exact value, rounded to 0.1 dB
+  before it is compared, so a raw 64.95 reads 65.0 and is AMBER.
+- **Three kinds of cell.**
+  - A level: `40.0` upwards (we saw up to 81.4 for roads and 79.5 for rail).
+  - **`0`**: no level modelled here. Below the cutoff or no source in range. Peak
+    District moorland is `0` (66,803 of 90,000 cells in a 3 km window). It is never
+    0 dB and never proof of quiet.
+  - **`-96`**: the declared nil value (`swe:nilValue`): outside the mapped area.
+    Cardiff and the sea are `-96`, so Wales is inside the raster's extent but empty.
+    (A 1 km window of rail cells at Paddington held levels and `0`s but no `-96`.)
+  - A window wholly outside the raster's extent (E 82645–655995, N 5335–657605)
+    answers with HTTP **404** and an `ows:ExceptionReport` with
+    `exceptionCode="InvalidSubsetting"` ("Empty intersection after subsetting").
+- **Request (WCS 2.0.1 `GetCoverage`, used by 4.5).**
+  `?service=WCS&version=2.0.1&request=GetCoverage&coverageId=<id>&subset=E(e0,e1)&subset=N(n0,n1)&format=application/gml+xml`.
+  `subset` is in British National Grid metres, **easting first**. The answer is a
+  GML `RectifiedGridCoverage` of the cells whose **centres** lie inside the window
+  (so the client widens it by half a cell), with the cells as a `<tupleList>`, row by
+  row from the north-west, and the grid in `gml:limits`, `gml:origin` and two
+  `gml:offsetVector`s. The other formats are `text/plain` (a GeoTools dump: do not
+  parse it), GeoTIFF and PNG/JPEG. We use a window of 10 m reach (building precision)
+  or 50 m (postcode centre) around the point, so one small request per mode
+  (a few KB).
+- **Why not `GetFeatureInfo`.** It works (`info_format=application/json` answers
+  `{"features":[{"properties":{"GRAY_INDEX":60.18…}}]}`, with `crs=EPSG:27700` and the
+  bbox in easting-northing order) but it reads one pixel, which is the same cell the
+  WCS gives (60.18 at E 525800, N 181900 by both). It says "no value" three ways: `GRAY_INDEX` `0`,
+  `GRAY_INDEX` `-96`, or an empty `features` array outside the extent. Its errors,
+  like WMS's generally, are an XML `ServiceExceptionReport` served **with HTTP 200**
+  (an unknown layer, or an `info_format` that is not offered). That is the case
+  4.5 guards against: only a 200 that parses as a coverage is read.
+- **Rate limit: 429 after about three requests a second.** The service answers
+  **HTTP 429**, `content-type: text/html`, no `Retry-After`, with a page saying "You
+  are making too many requests" (and a link to
+  `https://environment.data.gov.uk/support` for large amounts of data). Found when a
+  script made roughly 40 requests in a few seconds, again recording fixtures at
+  about 3 a second, and cleared within a minute. 4.5 limits each mode to 1 request a
+  second (burst 2). Road and rail share a host, so together they stay within 2 a
+  second, below the threshold; a cold report makes two requests. A throttling page can in principle
+  come with a 200, so a 200 that is not a grid is an error, never "no noise".
+- **Cache.** A fixed publication: dataset creation and revision date 2023-12-08,
+  update frequency "notPlanned" (the next round is five years on). 4.5 caches each read
+  for 90 days (per mode, per point and reach). A card carries both dates:
+  `retrieved_at` is when the service was asked (the first read, for a cached one) and
+  `data_as_of` is the publication date, 2023-12-08, which is what the data describes.
+- **A grid must cover the window asked for.** A WCS answer is a grid of whatever cells
+  fall in the subset, so 4.5 checks that the grid's index range spans every cell
+  centre inside the requested window and treats a shorter one as a decode error
+  (`UNAVAILABLE`), never as no noise: a loud cell beyond a clipped edge was not read.
+  Likewise only a 404 that says "Empty intersection" is read as outside the raster;
+  any other subsetting error is an error and is not cached.
+- **Attribution (required, as the datasets' pages give it):** "© Department for
+  Environment, Food & Rural Affairs copyright and/or database right 2023. All rights
+  reserved." Licence: Open Government Licence.
+- **Severity.** Lden at or above 65 dB is AMBER and at or above 75 dB is RED, for road
+  and rail alike: one card, `environment.noise`, rated by the louder mode. Cells within
+  10 m of the point (building precision) or 50 m (postcode centre) are read, and
+  the card is rated by the loudest. At postcode precision the card says so, gives
+  the distance to that cell, and carries a postcode-level caveat. The reach is a choice:
+  a UPRN's point is a few metres off the facade, and a postcode centre is the middle of
+  a few tens of metres of buildings but can be well off a rural property.
+- **No false reassurance.** "No level modelled" is `CLEAR` only with a caveat that the
+  maps are modelled, stop at 40 dB, cover road and rail only, and are not proof of
+  quiet. A mode that cannot be read, or whose point is outside the mapped area, never
+  leaves a `CLEAR`: the card is `UNAVAILABLE` unless the other mode already makes it
+  AMBER or RED, and then it says what could not be read, and the report is not cached.
+- **Caveats on every card.** Modelled, not measured; annual averages; road and rail only
+  (no aircraft, industry, building sites or neighbours); 10 m grid at 4 m above
+  ground; what a home hears depends on its distance from the source, screening and
+  glazing.
+- **Scope.** England only (the raster is nil in Wales; Edinburgh is outside its extent).
+  Scotland and Wales publish their own noise maps, which are not read, so those reports
+  show `OUT_OF_JURISDICTION`.
+
 ## Later-phase hazards (verify licence in the PR that adds them)
 
-- **Defra Round 4 strategic noise maps:** road and rail Lden/Lnight, as WMS/WCS,
-  under OGL.
+- **Defra Round 4 strategic noise maps:** done in 4.5, see
+  [its section](#defra-strategic-noise-maps-round-4-road-and-rail).
 - **EA:** historic landfill, reservoir flood extents and NCERM: done in 4.4, see
   [its section](#environment-agency--historic-landfill-reservoir-flood-extents-and-ncerm).
   (Landfill is not OGL.)
