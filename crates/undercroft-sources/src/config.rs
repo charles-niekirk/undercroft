@@ -2,6 +2,7 @@
 
 use undercroft_upstream::{InvalidFixtureMode, RateLimit, UpstreamConfig, Url};
 
+use crate::broadband::{self, OfcomKey};
 use crate::epc::{self, EpcToken, SharedEpc};
 
 /// Environment variable naming a self-hosted postcodes.io.
@@ -19,6 +20,9 @@ pub struct SourcesConfig {
     /// The EPC register's bearer token. `None` leaves the EPC client
     /// `NOT_CONFIGURED`; it does not stop startup.
     pub epc_token: Option<EpcToken>,
+    /// Ofcom's API subscription key. `None` leaves the broadband source
+    /// `NOT_CONFIGURED`; it does not stop startup.
+    pub ofcom_key: Option<OfcomKey>,
     /// Where `Epc::new` keeps the deployment's one EPC client, so that its
     /// rate limit is shared. Leave it at its default.
     pub epc_instance: SharedEpc,
@@ -54,6 +58,9 @@ pub struct Overrides {
     pub epc_today: Option<time::Date>,
     /// HM Land Registry's SPARQL endpoint (the full URL, path included).
     pub price_paid_url: Option<Url>,
+    /// Ofcom's broadband API (the base URL; `/broadband/coverage/{postcode}`
+    /// is appended).
+    pub ofcom_url: Option<Url>,
 }
 
 /// A setting could not be read.
@@ -66,15 +73,16 @@ pub enum ConfigError {
 }
 
 impl SourcesConfig {
-    /// Reads `UNDERCROFT_FIXTURES`, `UNDERCROFT_POSTCODES_URL` and
-    /// `UNDERCROFT_EPC_TOKEN`. Unset or empty means the default (no token, for
-    /// the last). A token that cannot be sent in a header is an error, which
-    /// does not repeat it.
+    /// Reads `UNDERCROFT_FIXTURES`, `UNDERCROFT_POSTCODES_URL`,
+    /// `UNDERCROFT_EPC_TOKEN` and `UNDERCROFT_OFCOM_KEY`. Unset or empty means
+    /// the default (no token or key, for the last two). A token or key that
+    /// cannot be sent in a header is an error, which does not repeat it.
     pub fn from_env() -> Result<Self, ConfigError> {
         Ok(Self {
             upstream: UpstreamConfig::from_env()?,
             postcodes_url: postcodes_url(std::env::var(POSTCODES_URL_ENV).ok().as_deref())?,
             epc_token: epc_token(std::env::var(epc::TOKEN_ENV).ok().as_deref())?,
+            ofcom_key: ofcom_key(std::env::var(broadband::KEY_ENV).ok().as_deref())?,
             epc_instance: SharedEpc::default(),
             overrides: Overrides::default(),
         })
@@ -114,9 +122,38 @@ fn epc_token(value: Option<&str>) -> Result<Option<EpcToken>, ConfigError> {
         })
 }
 
+fn ofcom_key(value: Option<&str>) -> Result<Option<OfcomKey>, ConfigError> {
+    let Some(value) = value.map(str::trim).filter(|v| !v.is_empty()) else {
+        return Ok(None);
+    };
+    // The error carries no part of the value.
+    OfcomKey::new(value)
+        .map(Some)
+        .map_err(|e| ConfigError::Invalid {
+            name: broadband::KEY_ENV,
+            reason: e.to_string(),
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_ofcom_key_is_optional_and_never_echoed() {
+        assert_eq!(ofcom_key(None), Ok(None));
+        assert_eq!(ofcom_key(Some("  ")), Ok(None));
+        assert!(ofcom_key(Some(" abc123 ")).unwrap().is_some());
+
+        let err = ofcom_key(Some("not a key")).unwrap_err();
+        assert!(matches!(err, ConfigError::Invalid { .. }));
+        assert!(!err.to_string().contains("not a key"), "{err}");
+        let config = SourcesConfig {
+            ofcom_key: ofcom_key(Some("s3cr3t")).unwrap(),
+            ..SourcesConfig::default()
+        };
+        assert!(!format!("{config:?}").contains("s3cr3t"));
+    }
 
     #[test]
     fn the_epc_token_is_optional_and_never_echoed() {

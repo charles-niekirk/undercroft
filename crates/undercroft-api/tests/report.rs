@@ -200,6 +200,7 @@ fn reports_with(server: &MockServer, setup: Setup) -> Reports {
             // ages (and the snapshots) do not change as time passes.
             epc_today: Some(time::macros::date!(2026 - 12 - 08)),
             price_paid_url: Some(base.join(PRICE_PAID_PATH).unwrap()),
+            ofcom_url: None,
         },
         epc_token: Some(EpcToken::new("test-token").unwrap()),
         ..SourcesConfig::default()
