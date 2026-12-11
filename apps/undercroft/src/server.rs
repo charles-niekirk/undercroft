@@ -42,6 +42,13 @@ pub(crate) async fn serve(listen: SocketAddr, config: Config) -> anyhow::Result<
     if pool.is_none() {
         tracing::warn!("UNDERCROFT_DATABASE_URL is not set: /readyz will report not ready");
     }
+    if !config.require_api_key {
+        tracing::warn!("UNDERCROFT_REQUIRE_API_KEY is false: /v1 is open to anyone");
+    } else if pool.is_none() {
+        tracing::warn!(
+            "API keys are required but cannot be checked without a database: /v1 will answer 503"
+        );
+    }
 
     let mut sources = SourcesConfig::from_env().context("reading source configuration")?;
     // The sources that read bulk datasets use the same pool.

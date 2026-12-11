@@ -11,9 +11,12 @@
 //! The full key exists only in [`ApiKey`], which never prints its secret
 //! through `Debug`. `undercroft keys create` shows it once.
 
-use std::fmt::{self, Write as _};
+use std::{
+    fmt::{self, Write as _},
+    sync::LazyLock,
+};
 
-use argon2::{Algorithm, Argon2, Params, PasswordHasher as _, Version};
+use argon2::{Algorithm, Argon2, Params, PasswordHasher as _, PasswordVerifier as _, Version};
 use sqlx::PgPool;
 use time::OffsetDateTime;
 
@@ -73,6 +76,10 @@ impl ApiKey {
     pub fn expose(&self) -> String {
         format!("{PREFIX}{}_{}", self.public_id, self.secret)
     }
+
+    pub(crate) fn secret(&self) -> &[u8] {
+        self.secret.as_bytes()
+    }
 }
 
 impl fmt::Debug for ApiKey {
@@ -108,6 +115,19 @@ pub(crate) fn hash_secret(secret: &[u8]) -> Result<String, KeyError> {
         .map(|hash| hash.to_string())
         .map_err(|error| KeyError::Hash(error.to_string()))
 }
+
+/// Whether `secret` matches the PHC string `hash`. Argon2's own comparison of
+/// the outputs is constant-time. A malformed hash never matches.
+pub(crate) fn verify_secret(secret: &[u8], hash: &str) -> bool {
+    argon2().verify_password(secret, hash).is_ok()
+}
+
+/// The hash checked when a request names a public id that does not exist, so
+/// an unknown key costs the same hash check as a known one.
+pub(crate) static DUMMY_HASH: LazyLock<String> = LazyLock::new(|| {
+    let secret = random_hex::<SECRET_BYTES>().unwrap_or_default();
+    hash_secret(secret.as_bytes()).unwrap_or_default()
+});
 
 /// Why a key could not be made or stored.
 #[derive(Debug, thiserror::Error)]
@@ -150,6 +170,14 @@ pub enum Revoked {
     Already(KeyRecord),
     /// No key has this public id.
     NotFound,
+}
+
+/// A key's row, as authentication needs it.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub(crate) struct StoredKey {
+    pub(crate) id: i64,
+    pub(crate) secret_hash: String,
+    pub(crate) revoked: bool,
 }
 
 /// Generates a key named `name`, stores its hash, and returns the key with its
@@ -213,15 +241,20 @@ pub async fn revoke(pool: &PgPool, public_id: &str) -> Result<Revoked, KeyError>
     Ok(existing.map_or(Revoked::NotFound, Revoked::Already))
 }
 
+/// The key with this public id, if there is one.
+pub(crate) async fn find(pool: &PgPool, public_id: &str) -> Result<Option<StoredKey>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT id, secret_hash, revoked_at IS NOT NULL AS revoked \
+         FROM api_keys WHERE public_id = $1",
+    )
+    .bind(public_id)
+    .fetch_optional(pool)
+    .await
+}
+
 #[cfg(test)]
 mod tests {
-    use argon2::PasswordVerifier as _;
-
-    use super::{ApiKey, PREFIX, argon2, hash_secret};
-
-    fn verify_secret(secret: &[u8], hash: &str) -> bool {
-        argon2().verify_password(secret, hash).is_ok()
-    }
+    use super::{ApiKey, DUMMY_HASH, PREFIX, hash_secret, verify_secret};
 
     #[test]
     fn generated_keys_have_the_documented_shape_and_parse_back() {
@@ -293,5 +326,6 @@ mod tests {
             &hash
         ));
         assert!(!verify_secret(secret, "not a PHC string"));
+        assert!(!verify_secret(secret, &DUMMY_HASH));
     }
 }

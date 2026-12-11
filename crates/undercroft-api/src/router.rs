@@ -5,7 +5,7 @@ use std::time::Duration;
 use axum::{
     Router,
     extract::{Request, State},
-    http::{HeaderName, Method},
+    http::{HeaderName, Method, header},
     middleware::{Next, from_fn_with_state},
     response::{IntoResponse as _, Response},
     routing::get,
@@ -15,6 +15,7 @@ use tower_http::{
     cors::{Any, CorsLayer},
     propagate_header::PropagateHeaderLayer,
     request_id::{MakeRequestUuid, SetRequestIdLayer},
+    sensitive_headers::SetSensitiveRequestHeadersLayer,
     trace::{DefaultOnResponse, TraceLayer},
 };
 use tracing::Level;
@@ -22,6 +23,7 @@ use utoipa_scalar::{Scalar, Servable as _};
 
 use crate::{
     ApiError, AppState,
+    auth::{Authenticator, require_api_key},
     config::{Config, CorsOrigins},
     openapi::api_router,
 };
@@ -31,10 +33,19 @@ const REQUEST_ID: HeaderName = HeaderName::from_static("x-request-id");
 
 /// Builds the full application: routes, `/openapi.json`, `/docs`, and middleware.
 ///
-/// Outermost first, a request passes through: request ID, tracing, request-ID echo,
-/// compression, CORS, then the timeout.
+/// Outermost first, a request passes through: sensitive-header marking, request
+/// ID, tracing, request-ID echo, compression, CORS, then the timeout. When
+/// `config.require_api_key` is set, `/v1` routes then check the bearer key;
+/// the probes, `/openapi.json` and `/docs` stay open.
 pub fn router(state: AppState, config: &Config) -> Router {
-    let (routes, openapi) = api_router().split_for_parts();
+    let auth = config
+        .require_api_key
+        .then(|| Authenticator::new(state.db.clone()));
+    let (routes, openapi) = api_router(|v1| match auth {
+        Some(auth) => v1.route_layer(from_fn_with_state(auth, require_api_key)),
+        None => v1,
+    })
+    .split_for_parts();
     let spec = openapi.clone();
 
     routes
@@ -71,6 +82,8 @@ pub fn router(state: AppState, config: &Config) -> Router {
                 .on_response(DefaultOnResponse::new().level(Level::INFO)),
         )
         .layer(SetRequestIdLayer::new(REQUEST_ID, MakeRequestUuid))
+        // Keys travel in this header: mark it so no layer can log its value.
+        .layer(SetSensitiveRequestHeadersLayer::new([header::AUTHORIZATION]))
 }
 
 fn cors(origins: &CorsOrigins) -> CorsLayer {

@@ -28,7 +28,12 @@ use crate::{AppState, addresses, health, problem::Problem, reports};
 struct ApiDoc;
 
 /// The routes and their OpenAPI paths, before state is attached.
-pub(crate) fn api_router() -> OpenApiRouter<AppState> {
+///
+/// `protect` wraps the `/v1` routes, e.g. in API key authentication; the
+/// probes stay outside it.
+pub(crate) fn api_router(
+    protect: impl FnOnce(OpenApiRouter<AppState>) -> OpenApiRouter<AppState>,
+) -> OpenApiRouter<AppState> {
     let info = InfoBuilder::new()
         .title("Undercroft API")
         .version(env!("CARGO_PKG_VERSION"))
@@ -53,15 +58,17 @@ pub(crate) fn api_router() -> OpenApiRouter<AppState> {
         .routes(routes!(health::readyz))
         .nest(
             "/v1",
-            OpenApiRouter::new()
-                .routes(routes!(reports::report))
-                .routes(routes!(reports::sources))
-                .routes(routes!(addresses::addresses)),
+            protect(
+                OpenApiRouter::new()
+                    .routes(routes!(reports::report))
+                    .routes(routes!(reports::sources))
+                    .routes(routes!(addresses::addresses)),
+            ),
         )
 }
 
 /// The complete OpenAPI document.
 #[must_use]
 pub fn openapi() -> utoipa::openapi::OpenApi {
-    api_router().into_openapi()
+    api_router(|v1| v1).into_openapi()
 }

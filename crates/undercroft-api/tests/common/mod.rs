@@ -159,7 +159,11 @@ where
 pub fn app(reports: &Reports) -> Router {
     router(
         AppState::new(None).with_reports(reports.clone()),
-        &Config::default(),
+        // Open mode: the report tests are not about API keys.
+        &Config {
+            require_api_key: false,
+            ..Config::default()
+        },
     )
 }
 

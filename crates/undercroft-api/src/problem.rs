@@ -27,6 +27,9 @@ pub const PROBLEM_JSON: &str = "application/problem+json";
 ///   the Isle of Man.
 /// - `postcode-not-found` (404): the postcode is unknown, terminated, or has
 ///   no location yet.
+/// - `unauthorized` (401): `/v1` needs `Authorization: Bearer <key>` with a
+///   live API key. Missing, malformed, unknown and revoked keys all get the
+///   same body.
 /// - `route-not-found` (404) and `method-not-allowed` (405).
 /// - `geocoder-unavailable` (503): the postcode lookup service is down.
 /// - `not-ready` (503): a dependency the endpoint needs is not available.
@@ -59,6 +62,10 @@ pub enum ApiError {
     /// The path exists but not for this method.
     #[error("method not allowed")]
     MethodNotAllowed,
+    /// No live API key was given. Deliberately one message for every cause, so
+    /// a response never says whether a key exists or was revoked.
+    #[error("send a valid API key as `Authorization: Bearer <key>`")]
+    Unauthorized,
     /// The postcode in the request is not a syntactically valid UK postcode.
     #[error("{0}")]
     InvalidPostcode(String),
@@ -92,6 +99,7 @@ impl ApiError {
     #[must_use]
     pub fn status(&self) -> StatusCode {
         match self {
+            Self::Unauthorized => StatusCode::UNAUTHORIZED,
             Self::RouteNotFound | Self::PostcodeNotFound(_) => StatusCode::NOT_FOUND,
             Self::MethodNotAllowed => StatusCode::METHOD_NOT_ALLOWED,
             Self::InvalidPostcode(_) | Self::InvalidUprn(_) | Self::UnsupportedTerritory(_) => {
@@ -108,6 +116,7 @@ impl ApiError {
         match self {
             Self::RouteNotFound => "route-not-found",
             Self::MethodNotAllowed => "method-not-allowed",
+            Self::Unauthorized => "unauthorized",
             Self::InvalidPostcode(_) => "invalid-postcode",
             Self::InvalidUprn(_) => "invalid-uprn",
             Self::PostcodeNotFound(_) => "postcode-not-found",
@@ -123,6 +132,7 @@ impl ApiError {
         match self {
             Self::RouteNotFound => "Not found",
             Self::MethodNotAllowed => "Method not allowed",
+            Self::Unauthorized => "Unauthorized",
             Self::InvalidPostcode(_) => "Invalid postcode",
             Self::InvalidUprn(_) => "Invalid UPRN",
             Self::PostcodeNotFound(_) => "Postcode not found",
@@ -170,9 +180,14 @@ impl From<GeocodeError> for ApiError {
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let mut response = (self.status(), Json(self.problem())).into_response();
-        response
-            .headers_mut()
-            .insert(header::CONTENT_TYPE, HeaderValue::from_static(PROBLEM_JSON));
+        let headers = response.headers_mut();
+        headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(PROBLEM_JSON));
+        if matches!(self, Self::Unauthorized) {
+            headers.insert(
+                header::WWW_AUTHENTICATE,
+                HeaderValue::from_static(r#"Bearer realm="undercroft""#),
+            );
+        }
         response
     }
 }
@@ -211,6 +226,7 @@ mod tests {
         for error in [
             ApiError::RouteNotFound,
             ApiError::MethodNotAllowed,
+            ApiError::Unauthorized,
             ApiError::InvalidPostcode(String::new()),
             ApiError::InvalidUprn(String::new()),
             ApiError::PostcodeNotFound(String::new()),
@@ -229,6 +245,17 @@ mod tests {
                 "{slug} is not documented"
             );
         }
+    }
+
+    #[test]
+    fn unauthorized_asks_for_a_bearer_token() {
+        let response = ApiError::Unauthorized.into_response();
+
+        assert_eq!(response.status(), 401);
+        assert_eq!(
+            response.headers()[header::WWW_AUTHENTICATE],
+            r#"Bearer realm="undercroft""#
+        );
     }
 
     #[test]

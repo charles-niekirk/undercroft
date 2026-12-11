@@ -5,6 +5,7 @@
 //! problem+json through [`ApiError`].
 
 mod addresses;
+mod auth;
 mod config;
 mod health;
 pub mod keys;

@@ -67,6 +67,10 @@ pub struct Config {
     pub cors_origins: CorsOrigins,
     /// `UNDERCROFT_MIGRATE_ON_START`: apply pending migrations before serving.
     pub migrate_on_start: bool,
+    /// `UNDERCROFT_REQUIRE_API_KEY`: whether `/v1` needs `Authorization: Bearer
+    /// <key>`. Unset means `true`, so a deployment that forgets the variable is
+    /// closed, not open. Only an explicit `false` (local development) opens it.
+    pub require_api_key: bool,
 }
 
 impl Default for Config {
@@ -78,6 +82,7 @@ impl Default for Config {
             request_timeout: Duration::from_secs(15),
             cors_origins: CorsOrigins::Any,
             migrate_on_start: false,
+            require_api_key: true,
         }
     }
 }
@@ -150,6 +155,16 @@ impl Config {
                     ));
                 }
             },
+            require_api_key: match get("UNDERCROFT_REQUIRE_API_KEY").as_deref() {
+                None | Some("true") => true,
+                Some("false") => false,
+                Some(other) => {
+                    return Err(ConfigError::new(
+                        "UNDERCROFT_REQUIRE_API_KEY",
+                        format!("expected `true` or `false`, got `{other}`"),
+                    ));
+                }
+            },
         })
     }
 }
@@ -175,6 +190,8 @@ mod tests {
         assert_eq!(config.request_timeout, Duration::from_secs(15));
         assert_eq!(config.cors_origins, CorsOrigins::Any);
         assert!(!config.migrate_on_start);
+        assert!(config.require_api_key, "unset must fail closed");
+        assert!(Config::default().require_api_key);
     }
 
     #[test]
@@ -182,11 +199,13 @@ mod tests {
         let config = parse(&[
             ("UNDERCROFT_DATABASE_URL", ""),
             ("UNDERCROFT_MIGRATE_ON_START", " "),
+            ("UNDERCROFT_REQUIRE_API_KEY", ""),
         ])
         .unwrap();
 
         assert_eq!(config.database_url, None);
         assert!(!config.migrate_on_start);
+        assert!(config.require_api_key);
     }
 
     #[test]
@@ -200,6 +219,7 @@ mod tests {
                 "https://a.example, https://b.example",
             ),
             ("UNDERCROFT_MIGRATE_ON_START", "true"),
+            ("UNDERCROFT_REQUIRE_API_KEY", "false"),
         ])
         .unwrap();
 
@@ -217,6 +237,7 @@ mod tests {
             ])
         );
         assert!(config.migrate_on_start);
+        assert!(!config.require_api_key);
     }
 
     #[test]
@@ -226,6 +247,9 @@ mod tests {
             ("UNDERCROFT_REQUEST_TIMEOUT_SECS", "0"),
             ("UNDERCROFT_REQUEST_TIMEOUT_SECS", "soon"),
             ("UNDERCROFT_MIGRATE_ON_START", "yes"),
+            ("UNDERCROFT_REQUIRE_API_KEY", "no"),
+            ("UNDERCROFT_REQUIRE_API_KEY", "0"),
+            ("UNDERCROFT_REQUIRE_API_KEY", "False"),
         ] {
             let err = parse(&[(name, value)]).unwrap_err();
             assert!(err.to_string().contains(name), "{err}");
