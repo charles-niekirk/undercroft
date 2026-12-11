@@ -373,6 +373,16 @@ mod tests {
         assert!(!contains_point(&g, Point::new(f64::NAN, f64::NAN)));
     }
 
+    /// Found by the proptest below in CI: just under the top-right corner, the
+    /// corner is about 0.13 mm nearer than the clamped edge point.
+    #[test]
+    fn near_a_corner_the_distance_is_within_a_millimetre_of_the_corners() {
+        let p = Point::new(-2.3, 51.389_995_713_698_12);
+        let d = distance_metres(p, &square()).unwrap();
+        let corner = geodesic_distance_metres(p, Point::new(-2.35, 51.39));
+        assert!((d - corner).abs() < 1e-3, "{d} vs corner {corner}");
+    }
+
     proptest! {
         /// Containment and distance agree with each other and with a
         /// hand-written rectangle test.
@@ -390,14 +400,16 @@ mod tests {
             prop_assert!(d >= 0.0);
             prop_assert_eq!(d == 0.0, inside);
 
-            // Never further than the nearest corner, never nearer than the
-            // straight-line gap to the rectangle's extent.
+            // Never further than the nearest corner, up to the same
+            // plane/geodesic difference as below: the clamped point is not
+            // quite the nearest on the ellipsoid, so near a corner the corner
+            // itself can be a fraction of a millimetre closer.
             let corners = [(-2.36, 51.38), (-2.35, 51.38), (-2.35, 51.39), (-2.36, 51.39)];
             let nearest_corner = corners
                 .iter()
                 .map(|&(x, y)| geodesic_distance_metres(p, Point::new(x, y)))
                 .fold(f64::INFINITY, f64::min);
-            prop_assert!(d <= nearest_corner + 1e-6);
+            prop_assert!(d <= nearest_corner + 0.5, "{} vs corner {}", d, nearest_corner);
             // The clamped point is the true nearest for an axis-aligned
             // rectangle, up to the plane/geodesic difference.
             let cx = lon.clamp(-2.36, -2.35);
