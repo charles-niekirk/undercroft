@@ -47,3 +47,6 @@ pub mod price_paid;
 
 // 3.5 broadband
 pub mod broadband;
+
+// 4.2 ground hazards: coal mining
+pub mod coal;

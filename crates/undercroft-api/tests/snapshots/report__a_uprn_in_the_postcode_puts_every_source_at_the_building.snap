@@ -67,6 +67,10 @@ expression: stable(report)
     {
       "text": "The data displayed on broadband coverage availability uses source data from Ofcom. The predicted speeds provided in the API data are provided by the leading UK ISPs. We understand that Ofcom did not receive data for every premise in the UK and that Ofcom continue to work with industry to fill in the gaps. If no predictions are shown for your address this does not necessarily mean broadband is not available and we suggest that you check availability on the ISP websites. For further information about the Ofcom APIs read their FAQs.",
       "url": "https://www.ofcom.org.uk/__data/assets/pdf_file/0012/130215/API-FAQs.pdf"
+    },
+    {
+      "text": "Contains public sector information licensed under the Open Government Licence v3.0. Source: Coal Authority (Mining Remediation Authority).",
+      "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
     }
   ],
   "cards": [
@@ -509,6 +513,32 @@ expression: stable(report)
       "title": "Flood Zone 1 (rivers and the sea)"
     },
     {
+      "category": "GROUND",
+      "caveats": [
+        "None recorded in national open data; verify with the local council.",
+        "These areas are mapped for planning, not for individual properties. A Coal Authority mining report gives the record for a specific property."
+      ],
+      "details": {
+        "coal_mining_area": "outside_reporting_area",
+        "high_risk_area": "outside",
+        "low_risk_area": "outside"
+      },
+      "id": "ground.coal-mining",
+      "provenance": {
+        "cached": false,
+        "licence": "OGL-UK-3.0",
+        "match_type": "CONTAINED_IN_POLYGON",
+        "retrieved_at": "[timestamp]",
+        "source_dataset": "Coal Authority Development High Risk Area and Development Low Risk Area (coal mining reporting area)",
+        "source_id": "COAL_AUTHORITY",
+        "source_url": "https://www.gov.uk/government/publications/coal-mining-data-development-high-risk-areas",
+        "stale": false
+      },
+      "severity": "CLEAR",
+      "summary": "This property's location is outside the coal mining reporting area, the coalfields where the Coal Authority holds records of coal mining.",
+      "title": "Coal mining: outside the reporting area"
+    },
+    {
       "category": "RENOVATION_RESTRICTIONS",
       "caveats": [
         "None recorded in national open data; verify with the local council.",
@@ -609,7 +639,7 @@ expression: stable(report)
   },
   "summary": {
     "amber": 1,
-    "clear": 6,
+    "clear": 7,
     "info": 3,
     "red": 2,
     "unavailable": 0

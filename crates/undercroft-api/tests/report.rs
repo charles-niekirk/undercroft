@@ -43,6 +43,11 @@ const WINDOW: [&str; 12] = [
 ];
 
 /// Ofcom's broadband coverage for the postcode (the proxy's path).
+/// The Coal Authority's two reporting-area layers.
+const COAL_PATHS: [&str; 2] = [
+    "/DevelopmentHighRiskArea/FeatureServer/0/query",
+    "/DevelopmentLowRiskArea/FeatureServer/0/query",
+];
 const OFCOM_PATH: &str = "/broadband/coverage/BA11LN";
 
 /// HM Land Registry's SPARQL endpoint.
@@ -161,6 +166,16 @@ async fn serve_sources(server: &MockServer) {
     )
     .await;
 
+    // Outside the coal mining reporting area: neither layer holds the point.
+    for layer in COAL_PATHS {
+        serve(
+            server,
+            layer,
+            json_body(&json!({ "objectIdFieldName": "FID", "features": [] })),
+        )
+        .await;
+    }
+
     // No recorded sale.
     serve(
         server,
@@ -242,6 +257,7 @@ fn reports_with(server: &MockServer, setup: Setup) -> Reports {
             epc_today: Some(time::macros::date!(2026 - 12 - 08)),
             price_paid_url: Some(base.join(PRICE_PAID_PATH).unwrap()),
             ofcom_url: Some(base.clone()),
+            coal_url: Some(base.clone()),
         },
         epc_token: Some(EpcToken::new("test-token").unwrap()),
         ofcom_key: Some(OfcomKey::new("test-key").unwrap()),
@@ -659,6 +675,7 @@ async fn sources_lists_postcodes_io_then_every_source_with_its_circuit() {
             "EPC",
             "HMLR_PRICE_PAID",
             "OFCOM_BROADBAND",
+            "COAL_AUTHORITY",
         ]
     );
     for source in &sources {

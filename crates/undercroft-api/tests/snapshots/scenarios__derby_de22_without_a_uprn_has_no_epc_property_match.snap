@@ -43,6 +43,10 @@ expression: stable(report)
     {
       "text": "Price Paid Data contains address data processed against Ordnance Survey's AddressBase Premium product, which incorporates Royal Mail's PAF® database (Address Data). Royal Mail and Ordnance Survey permit the use of the Address Data for personal and/or non-commercial use, and to display it for the purpose of providing residential property price information services. Any other use of the Address Data needs Royal Mail's permission (address.management@royalmail.com).",
       "url": "https://www.gov.uk/government/statistical-data-sets/price-paid-data-downloads"
+    },
+    {
+      "text": "Contains public sector information licensed under the Open Government Licence v3.0. Source: Coal Authority (Mining Remediation Authority).",
+      "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
     }
   ],
   "cards": [
@@ -556,6 +560,32 @@ expression: stable(report)
       "title": "Flood Zone 1 (rivers and the sea)"
     },
     {
+      "category": "GROUND",
+      "caveats": [
+        "None recorded in national open data; verify with the local council.",
+        "These areas are mapped for planning, not for individual properties. A Coal Authority mining report gives the record for a specific property."
+      ],
+      "details": {
+        "coal_mining_area": "outside_reporting_area",
+        "high_risk_area": "outside",
+        "low_risk_area": "outside"
+      },
+      "id": "ground.coal-mining",
+      "provenance": {
+        "cached": false,
+        "licence": "OGL-UK-3.0",
+        "match_type": "CONTAINED_IN_POLYGON",
+        "retrieved_at": "[timestamp]",
+        "source_dataset": "Coal Authority Development High Risk Area and Development Low Risk Area (coal mining reporting area)",
+        "source_id": "COAL_AUTHORITY",
+        "source_url": "https://www.gov.uk/government/publications/coal-mining-data-development-high-risk-areas",
+        "stale": false
+      },
+      "severity": "CLEAR",
+      "summary": "This postcode's centre is outside the coal mining reporting area, the coalfields where the Coal Authority holds records of coal mining.",
+      "title": "Coal mining: outside the reporting area"
+    },
+    {
       "category": "RENOVATION_RESTRICTIONS",
       "caveats": [
         "None recorded in national open data; verify with the local council.",
@@ -656,7 +686,7 @@ expression: stable(report)
   },
   "summary": {
     "amber": 0,
-    "clear": 5,
+    "clear": 6,
     "info": 2,
     "red": 0,
     "unavailable": 2

@@ -61,6 +61,9 @@ pub struct Overrides {
     /// Ofcom's broadband API (the base URL; `/broadband/coverage/{postcode}`
     /// is appended).
     pub ofcom_url: Option<Url>,
+    /// The Coal Authority's `ArcGIS` services (the base URL;
+    /// `/<service>/FeatureServer/0/query` is appended).
+    pub coal_url: Option<Url>,
 }
 
 /// A setting could not be read.

@@ -57,6 +57,7 @@ pub fn register(
         &urls.epc_url,
         &urls.price_paid_url,
         &urls.ofcom_url,
+        &urls.coal_url,
     ]
     .into_iter()
     .flatten()
@@ -122,6 +123,12 @@ pub fn register(
 
     // 3.5 broadband (UNAVAILABLE / NOT_CONFIGURED without UNDERCROFT_OFCOM_KEY)
     let builder = builder.source(crate::broadband::Broadband::new(config)?);
+
+    // 4.2 coal mining
+    let builder = builder.source(match &urls.coal_url {
+        Some(url) => crate::coal::CoalMining::with_base_url(&mocked.upstream, url)?,
+        None => crate::coal::CoalMining::new(&config.upstream)?,
+    });
 
     Ok(builder)
 }

@@ -193,9 +193,15 @@ fn assert_out_of_jurisdiction(report: &Value, ids: &[&str]) {
 #[tokio::test]
 async fn devolved_nations_asked_only_postcodes_io_the_police_and_land_registry() {
     // HM Land Registry for Cardiff only: Price Paid covers England and Wales.
+    // The Coal Authority covers Great Britain, so Cardiff and Edinburgh ask it.
     assert_only_recorded(
         "devolved",
-        &["hmlr_price_paid", "police_uk", "postcodes_io"],
+        &[
+            "coal_authority",
+            "hmlr_price_paid",
+            "police_uk",
+            "postcodes_io",
+        ],
     );
 }
 
@@ -262,8 +268,10 @@ async fn edinburgh_eh1_has_no_crime_and_the_scottish_banner() {
             "price-paid.sales",
         ],
     );
-    // No source ran, so only the geocode is attributed.
-    assert_eq!(report["attributions"].as_array().unwrap().len(), 1);
+    // Only the Coal Authority ran here, so only it and the geocode are
+    // attributed.
+    assert_eq!(report["attributions"].as_array().unwrap().len(), 2);
+    assert_eq!(severity(&report, "ground.coal-mining"), "CLEAR");
 
     insta::assert_json_snapshot!(stable(report));
 }
@@ -278,7 +286,8 @@ async fn belfast_bt1_has_crime_and_the_northern_irish_banner() {
         json!({
             "country": "NORTHERN_IRELAND",
             "unsupported_sources":
-                ["PLANNING_DATA", "EA_FLOOD_WARNINGS", "EA_FLOOD_RISK", "EPC", "HMLR_PRICE_PAID"],
+                ["PLANNING_DATA", "EA_FLOOD_WARNINGS", "EA_FLOOD_RISK", "EPC", "HMLR_PRICE_PAID",
+                 "COAL_AUTHORITY"],
             "banner_message": "Coverage in Northern Ireland is limited. Most national \
                 datasets used here cover Great Britain only, so their checks are marked out \
                 of jurisdiction. Check planning constraints with the local council and flood \
@@ -293,6 +302,7 @@ async fn belfast_bt1_has_crime_and_the_northern_irish_banner() {
             "flood.zone",
             "epc.certificate",
             "price-paid.sales",
+            "ground.coal-mining",
         ],
     );
     assert_eq!(severity(&report, "crime.street"), "INFO");

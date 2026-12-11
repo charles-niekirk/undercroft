@@ -7,9 +7,39 @@ expression: stable(report)
     {
       "text": "Contains OS data © Crown copyright and database right [year]. Contains Royal Mail data © Royal Mail copyright and database right [year]. Source: Office for National Statistics licensed under the Open Government Licence v3.0.",
       "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
+    },
+    {
+      "text": "Contains public sector information licensed under the Open Government Licence v3.0. Source: Coal Authority (Mining Remediation Authority).",
+      "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
     }
   ],
   "cards": [
+    {
+      "category": "GROUND",
+      "caveats": [
+        "None recorded in national open data; verify with the local council.",
+        "These areas are mapped for planning, not for individual properties. A Coal Authority mining report gives the record for a specific property."
+      ],
+      "details": {
+        "coal_mining_area": "outside_reporting_area",
+        "high_risk_area": "outside",
+        "low_risk_area": "outside"
+      },
+      "id": "ground.coal-mining",
+      "provenance": {
+        "cached": false,
+        "licence": "OGL-UK-3.0",
+        "match_type": "CONTAINED_IN_POLYGON",
+        "retrieved_at": "[timestamp]",
+        "source_dataset": "Coal Authority Development High Risk Area and Development Low Risk Area (coal mining reporting area)",
+        "source_id": "COAL_AUTHORITY",
+        "source_url": "https://www.gov.uk/government/publications/coal-mining-data-development-high-risk-areas",
+        "stale": false
+      },
+      "severity": "CLEAR",
+      "summary": "This postcode's centre is outside the coal mining reporting area, the coalfields where the Coal Authority holds records of coal mining.",
+      "title": "Coal mining: outside the reporting area"
+    },
     {
       "category": "CONNECTIVITY",
       "caveats": [],
@@ -159,7 +189,7 @@ expression: stable(report)
   },
   "summary": {
     "amber": 0,
-    "clear": 0,
+    "clear": 1,
     "info": 0,
     "red": 0,
     "unavailable": 7
