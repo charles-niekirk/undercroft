@@ -51,6 +51,10 @@ expression: stable(report)
     {
       "text": "Price Paid Data contains address data processed against Ordnance Survey's AddressBase Premium product, which incorporates Royal Mail's PAF® database (Address Data). Royal Mail and Ordnance Survey permit the use of the Address Data for personal and/or non-commercial use, and to display it for the purpose of providing residential property price information services. Any other use of the Address Data needs Royal Mail's permission (address.management@royalmail.com).",
       "url": "https://www.gov.uk/government/statistical-data-sets/price-paid-data-downloads"
+    },
+    {
+      "text": "© Environment Agency copyright and/or database right 2024. All rights reserved. Contains information © Local Authorities",
+      "url": "https://www.gov.uk/government/publications/environment-agency-conditional-licence/environment-agency-conditional-licence"
     }
   ],
   "cards": [
@@ -458,6 +462,80 @@ expression: stable(report)
       "title": "Sales history"
     },
     {
+      "category": "ENVIRONMENT",
+      "caveats": [
+        "None recorded in national open data; verify with the local council.",
+        "The Environment Agency's coastal erosion map shows land at risk of erosion by 2055 and by 2105, at present-day sea level, both with shoreline management plans delivered and with no further intervention. Zones for the higher sea-level-rise allowances are larger and are not checked here, nor are ground instability zones. The data is for guidance only and cannot give details for an individual property."
+      ],
+      "details": {
+        "collections_unread": 0,
+        "zones": []
+      },
+      "id": "environment.coastal-erosion",
+      "provenance": {
+        "cached": true,
+        "licence": "OGL-UK-3.0",
+        "match_type": "CONTAINED_IN_POLYGON",
+        "retrieved_at": "[timestamp]",
+        "source_dataset": "National Coastal Erosion Risk Mapping (NCERM) - National (2024)",
+        "source_id": "EA_ENVIRONMENT",
+        "source_url": "https://environment.data.gov.uk/dataset/9fede91f-5acd-4fd2-9bd8-98153fa3c2ff",
+        "stale": false
+      },
+      "severity": "CLEAR",
+      "summary": "This property is outside every coastal erosion zone the Environment Agency maps for 2055 and 2105 at present-day sea level. Higher sea-level-rise allowances, which map larger zones, are not checked.",
+      "title": "Not in a mapped coastal erosion zone"
+    },
+    {
+      "category": "ENVIRONMENT",
+      "caveats": [
+        "None recorded in national open data; verify with the local council.",
+        "This checks only the Environment Agency's historic landfill records: sites where no environmental permit is now in force. It does not cover landfill sites that are currently permitted, other made ground, or contamination, and the Agency says the dataset may be incomplete because much of it comes from a national survey in the early 1990s."
+      ],
+      "details": {
+        "count": 0,
+        "radius_metres": 250.0
+      },
+      "id": "environment.landfill",
+      "provenance": {
+        "cached": true,
+        "licence": "Environment Agency Conditional Licence",
+        "match_type": "PROXIMITY_METRES",
+        "retrieved_at": "[timestamp]",
+        "source_dataset": "Historic Landfill Sites",
+        "source_id": "EA_ENVIRONMENT",
+        "source_url": "https://environment.data.gov.uk/dataset/7a955570-d465-11e4-a37c-f0def148f590",
+        "stale": false
+      },
+      "severity": "CLEAR",
+      "summary": "This property has no historic landfill site recorded within 250 m. Only the Environment Agency's historic landfill records are checked: not landfill sites that are currently permitted, other made ground, or contamination.",
+      "title": "No historic landfill records nearby"
+    },
+    {
+      "category": "ENVIRONMENT",
+      "caveats": [
+        "None recorded in national open data; verify with the local council.",
+        "Flood extents are mapped only for large raised reservoirs that were operating in October 2016. Smaller reservoirs, and newer ones, are not mapped, so a property outside every extent is not necessarily safe from reservoir flooding."
+      ],
+      "details": {
+        "count": 0
+      },
+      "id": "environment.reservoir-flood",
+      "provenance": {
+        "cached": true,
+        "licence": "OGL-UK-3.0",
+        "match_type": "CONTAINED_IN_POLYGON",
+        "retrieved_at": "[timestamp]",
+        "source_dataset": "Reservoir Flood Extents - Wet Day (National)",
+        "source_id": "EA_ENVIRONMENT",
+        "source_url": "https://environment.data.gov.uk/dataset/d81646cf-37e5-4e71-bbcf-b7d5b9ca3a1c",
+        "stale": false
+      },
+      "severity": "CLEAR",
+      "summary": "This property is outside the flood extents the Environment Agency maps for the failure of large raised reservoirs. Smaller and newer reservoirs are not mapped.",
+      "title": "Not in a mapped reservoir flood extent"
+    },
+    {
       "category": "FLOOD_RISK",
       "caveats": [
         "None recorded in national open data; verify with the local council.",
@@ -662,7 +740,7 @@ expression: stable(report)
   },
   "summary": {
     "amber": 0,
-    "clear": 5,
+    "clear": 8,
     "info": 2,
     "red": 0,
     "unavailable": 2
