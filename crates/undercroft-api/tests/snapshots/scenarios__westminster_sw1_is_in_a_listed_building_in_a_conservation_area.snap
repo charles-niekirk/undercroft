@@ -45,6 +45,10 @@ expression: stable(report)
       "url": "https://www.gov.uk/government/statistical-data-sets/price-paid-data-downloads"
     },
     {
+      "text": "Contains public sector information licensed under the Open Government Licence v3.0. Source: Coal Authority (Mining Remediation Authority).",
+      "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
+    },
+    {
       "text": "© Environment Agency copyright and/or database right 2024. All rights reserved. Contains information © Local Authorities",
       "url": "https://www.gov.uk/government/publications/environment-agency-conditional-licence/environment-agency-conditional-licence"
     }
@@ -4786,6 +4790,35 @@ expression: stable(report)
       "title": "Very low risk of flooding from surface water"
     },
     {
+      "category": "GROUND",
+      "caveats": [
+        "None recorded in national open data; verify with the local council.",
+        "These areas are mapped for planning, not for individual properties. A Coal Authority mining report gives the record for a specific property.",
+        "Matched around this postcode's centre, not at the property itself. The property may be inside or outside the area; use the property's UPRN for a check at the building."
+      ],
+      "details": {
+        "coal_mining_area": "outside_reporting_area",
+        "high_risk_area": "outside",
+        "low_risk_area": "outside",
+        "search_distance_metres": 250
+      },
+      "id": "ground.coal-mining",
+      "provenance": {
+        "cached": false,
+        "distance_metres": 250.0,
+        "licence": "OGL-UK-3.0",
+        "match_type": "PROXIMITY_METRES",
+        "retrieved_at": "[timestamp]",
+        "source_dataset": "Coal Authority Development High Risk Area and Development Low Risk Area (coal mining reporting area)",
+        "source_id": "COAL_AUTHORITY",
+        "source_url": "https://www.gov.uk/government/publications/coal-mining-data-development-high-risk-areas",
+        "stale": false
+      },
+      "severity": "CLEAR",
+      "summary": "No part of the coal mining reporting area (the coalfields where the Coal Authority holds records of coal mining) lies within 250 m of this postcode's centre.",
+      "title": "Coal mining: outside the reporting area"
+    },
+    {
       "category": "PRICE_HISTORY",
       "caveats": [
         "None recorded in national open data; verify with the local council.",
@@ -4852,6 +4885,23 @@ expression: stable(report)
       "summary": "This check needs the specific property (its UPRN). Choose the address to see it.",
       "title": "Energy Performance Certificate",
       "unavailable_reason": "NO_PROPERTY_MATCH"
+    },
+    {
+      "category": "GROUND",
+      "caveats": [],
+      "id": "ground.radon",
+      "provenance": {
+        "cached": false,
+        "licence": "OGL-UK-3.0",
+        "source_dataset": "BGS/UKHSA Indicative Atlas of Radon in Great Britain (1 km grid, v3)",
+        "source_id": "RADON",
+        "source_url": "https://www.bgs.ac.uk/datasets/radon-data-indicative-atlas-of-radon/",
+        "stale": false
+      },
+      "severity": "UNAVAILABLE",
+      "summary": "This service is not set up to use this source, so this check was not made.",
+      "title": "Radon potential",
+      "unavailable_reason": "NOT_CONFIGURED"
     }
   ],
   "coordinates": {
@@ -4875,9 +4925,9 @@ expression: stable(report)
   },
   "summary": {
     "amber": 4,
-    "clear": 5,
+    "clear": 6,
     "info": 2,
     "red": 3,
-    "unavailable": 2
+    "unavailable": 3
   }
 }

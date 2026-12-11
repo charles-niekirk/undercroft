@@ -18,7 +18,7 @@ use undercroft_api::{AppState, Config, Reports, router};
 use undercroft_cache::Cache;
 use undercroft_engine::Engine;
 use undercroft_ingest::{IngestError, Load, Release, RowWriter};
-use undercroft_sources::{SourcesConfig, epc::Epc, postcodes::Geocoder, register};
+use undercroft_sources::{Database, SourcesConfig, epc::Epc, postcodes::Geocoder, register};
 
 /// How a test's reports differ from production's.
 #[derive(Default)]
@@ -36,6 +36,13 @@ pub struct Setup {
 /// Every registered source and postcodes.io, as `serve` builds them from
 /// `config`.
 pub fn reports_from(config: &SourcesConfig, setup: Setup) -> Reports {
+    // The sources that read bulk datasets (radon) use the database that
+    // resolves UPRNs, as `serve` does with its one pool.
+    let mut config = config.clone();
+    if config.database.is_none() {
+        config.database = setup.uprns.clone().map(Database::new);
+    }
+    let config = &config;
     let cache = setup.cache.unwrap_or_else(|| Cache::builder().build());
     let mut builder = Engine::builder(cache.clone());
     if let Some(deadline) = setup.deadline {
@@ -103,6 +110,28 @@ pub async fn load_uprns(pool: &PgPool, rows: &[UprnRow]) {
                 out.field(&uprn.to_string())
                     .field(postcode)
                     .field(lsoa21)
+                    .end_row()?;
+            }
+            Ok(())
+        },
+    )
+    .await;
+}
+
+/// Loads the radon atlas's `squares` (south-west corner in km, class) as
+/// `undercroft ingest radon` would.
+pub async fn load_radon(pool: &PgPool, squares: &[(i32, i32, i16)]) {
+    let squares = squares.to_vec();
+    load(
+        pool,
+        "radon",
+        "Contains British Geological Survey materials © UKRI 2022",
+        move |out| {
+            for (easting, northing, class) in &squares {
+                out.field(&easting.to_string())
+                    .field(&northing.to_string())
+                    .field(&class.to_string())
+                    .field(&format!("T{easting}x{northing}"))
                     .end_row()?;
             }
             Ok(())

@@ -51,6 +51,15 @@ impl Archive {
             })
     }
 
+    /// Opens the file `name` for reading its bytes, for the formats that are
+    /// not CSV.
+    pub fn entry(&mut self, name: &str) -> Result<ZipFile<'_, BufReader<File>>, IngestError> {
+        let path = self.path.clone();
+        self.zip
+            .by_name(name)
+            .map_err(|error| IngestError::Archive { path, error })
+    }
+
     /// Opens the CSV file `name` and reads its header row.
     pub fn csv(&mut self, name: &str) -> Result<CsvFile<'_>, IngestError> {
         let path = self.path.clone();

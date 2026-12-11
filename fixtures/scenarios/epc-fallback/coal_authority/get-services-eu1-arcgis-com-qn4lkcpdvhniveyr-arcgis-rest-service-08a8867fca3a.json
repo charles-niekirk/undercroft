@@ -1,0 +1,27 @@
+{
+  "key": "GET https://services-eu1.arcgis.com/Qn4lKcPDVHNivEyr/ArcGIS/rest/services/DevelopmentLowRiskArea/FeatureServer/0/query?f=json&geometry=-1.490001%2C52.933096&geometryType=esriGeometryPoint&inSR=4326&outFields=FEATURE_TY&returnGeometry=false&spatialRel=esriSpatialRelIntersects",
+  "recorded_at": "2026-12-11T18:32:08.885142Z",
+  "request": {
+    "method": "GET",
+    "url": "https://services-eu1.arcgis.com/Qn4lKcPDVHNivEyr/ArcGIS/rest/services/DevelopmentLowRiskArea/FeatureServer/0/query?f=json&geometry=-1.490001%2C52.933096&geometryType=esriGeometryPoint&inSR=4326&outFields=FEATURE_TY&returnGeometry=false&spatialRel=esriSpatialRelIntersects"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "etag": "sd373_-2113268266",
+      "last-modified": "Mon, 27 Apr 2026 10:20:01 GMT"
+    },
+    "body": {
+      "json": {
+        "features": [],
+        "globalIdFieldName": "",
+        "objectIdFieldName": "FID",
+        "uniqueIdField": {
+          "isSystemMaintained": true,
+          "name": "FID"
+        }
+      }
+    }
+  }
+}

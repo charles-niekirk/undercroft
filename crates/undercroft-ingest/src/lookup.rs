@@ -139,3 +139,43 @@ pub async fn postcode_uprns(
         })
         .collect()
 }
+
+/// One square of the radon atlas.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RadonSquare {
+    /// The square's south-west corner, in kilometres east of the grid's origin.
+    pub easting_km: i32,
+    /// The same, in kilometres north.
+    pub northing_km: i32,
+    /// The highest radon class within the square, 1 to 6.
+    pub class_max: i16,
+}
+
+/// The atlas squares whose south-west corners lie in the given ranges of
+/// kilometres (both ends included), in grid order. A square the atlas does
+/// not have is simply absent.
+pub async fn radon_squares(
+    pool: &PgPool,
+    easting_km: std::ops::RangeInclusive<i32>,
+    northing_km: std::ops::RangeInclusive<i32>,
+) -> Result<Vec<RadonSquare>, LookupError> {
+    let rows: Vec<(i32, i32, i16)> = sqlx::query_as(
+        "SELECT easting_km, northing_km, class_max FROM radon_grid \
+         WHERE easting_km BETWEEN $1 AND $2 AND northing_km BETWEEN $3 AND $4 \
+         ORDER BY easting_km, northing_km",
+    )
+    .bind(*easting_km.start())
+    .bind(*easting_km.end())
+    .bind(*northing_km.start())
+    .bind(*northing_km.end())
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(easting_km, northing_km, class_max)| RadonSquare {
+            easting_km,
+            northing_km,
+            class_max,
+        })
+        .collect())
+}

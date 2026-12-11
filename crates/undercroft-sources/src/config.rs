@@ -8,6 +8,10 @@ use crate::epc::{self, EpcToken, SharedEpc};
 /// Environment variable naming a self-hosted postcodes.io.
 pub const POSTCODES_URL_ENV: &str = "UNDERCROFT_POSTCODES_URL";
 
+/// Environment variable naming where the Coal Authority's `ArcGIS` services
+/// are, in place of the Authority's `ArcGIS` Online organisation.
+pub const COAL_URL_ENV: &str = "UNDERCROFT_COAL_URL";
+
 /// Settings shared by the source modules. Later PRs add the keys and URLs
 /// that individual sources read (`UNDERCROFT_OFCOM_KEY` and so on).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -17,12 +21,22 @@ pub struct SourcesConfig {
     /// Base URL of a self-hosted postcodes.io. `None` uses
     /// `https://api.postcodes.io`.
     pub postcodes_url: Option<Url>,
+    /// Base URL of the Coal Authority's `ArcGIS` services, up to and
+    /// including `/rest/services`, in place of its `ArcGIS` Online
+    /// organisation (`/<service>/FeatureServer/0/query` is appended). `None`
+    /// uses [`DEFAULT_BASE_URL`](crate::coal::DEFAULT_BASE_URL).
+    pub coal_url: Option<Url>,
     /// The EPC register's bearer token. `None` leaves the EPC client
     /// `NOT_CONFIGURED`; it does not stop startup.
     pub epc_token: Option<EpcToken>,
     /// Ofcom's API subscription key. `None` leaves the broadband source
     /// `NOT_CONFIGURED`; it does not stop startup.
     pub ofcom_key: Option<OfcomKey>,
+    /// The database holding the bulk datasets `undercroft ingest` loads. `None`
+    /// leaves the sources that read them (radon) `NOT_CONFIGURED`; it does not
+    /// stop startup. Not read from the environment: `serve` sets it from the
+    /// pool it already holds.
+    pub database: Option<Database>,
     /// Where `Epc::new` keeps the deployment's one EPC client, so that its
     /// rate limit is shared. Leave it at its default.
     pub epc_instance: SharedEpc,
@@ -31,6 +45,30 @@ pub struct SourcesConfig {
     /// against a mock server.
     pub overrides: Overrides,
 }
+
+/// The deployment's database pool, for the sources that read bulk datasets.
+///
+/// It is a handle, not a setting, so it takes no part in comparing configs.
+#[derive(Debug, Clone)]
+pub struct Database(sqlx::PgPool);
+
+impl Database {
+    pub fn new(pool: sqlx::PgPool) -> Self {
+        Self(pool)
+    }
+
+    pub fn pool(&self) -> &sqlx::PgPool {
+        &self.0
+    }
+}
+
+impl PartialEq for Database {
+    fn eq(&self, _other: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for Database {}
 
 /// Replacements for the sources' upstreams, so that
 /// [`register`](crate::register) can be tested end to end against a mock
@@ -61,6 +99,9 @@ pub struct Overrides {
     /// Ofcom's broadband API (the base URL; `/broadband/coverage/{postcode}`
     /// is appended).
     pub ofcom_url: Option<Url>,
+    /// The Coal Authority's `ArcGIS` services (the base URL;
+    /// `/<service>/FeatureServer/0/query` is appended).
+    pub coal_url: Option<Url>,
     /// The EA data services platform for landfill, reservoir flood extents
     /// and coastal erosion (the base URL; the dataset paths are appended).
     pub ea_environment_url: Option<Url>,
@@ -76,25 +117,32 @@ pub enum ConfigError {
 }
 
 impl SourcesConfig {
-    /// Reads `UNDERCROFT_FIXTURES`, `UNDERCROFT_POSTCODES_URL`,
+    /// Reads `UNDERCROFT_FIXTURES`, `UNDERCROFT_POSTCODES_URL`, `UNDERCROFT_COAL_URL`,
     /// `UNDERCROFT_EPC_TOKEN` and `UNDERCROFT_OFCOM_KEY`. Unset or empty means
     /// the default (no token or key, for the last two). A token or key that
     /// cannot be sent in a header is an error, which does not repeat it.
     pub fn from_env() -> Result<Self, ConfigError> {
         Ok(Self {
             upstream: UpstreamConfig::from_env()?,
-            postcodes_url: postcodes_url(std::env::var(POSTCODES_URL_ENV).ok().as_deref())?,
+            postcodes_url: base_url(
+                POSTCODES_URL_ENV,
+                std::env::var(POSTCODES_URL_ENV).ok().as_deref(),
+            )?,
+            coal_url: base_url(COAL_URL_ENV, std::env::var(COAL_URL_ENV).ok().as_deref())?,
             epc_token: epc_token(std::env::var(epc::TOKEN_ENV).ok().as_deref())?,
             ofcom_key: ofcom_key(std::env::var(broadband::KEY_ENV).ok().as_deref())?,
+            database: None,
             epc_instance: SharedEpc::default(),
             overrides: Overrides::default(),
         })
     }
 }
 
-fn postcodes_url(value: Option<&str>) -> Result<Option<Url>, ConfigError> {
+/// A base URL setting: `http(s)`, without a query or fragment. Unset or
+/// empty is `None`.
+fn base_url(name: &'static str, value: Option<&str>) -> Result<Option<Url>, ConfigError> {
     let invalid = |reason: &str| ConfigError::Invalid {
-        name: POSTCODES_URL_ENV,
+        name,
         reason: reason.to_owned(),
     };
     let Some(value) = value.map(str::trim).filter(|v| !v.is_empty()) else {
@@ -143,6 +191,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_coal_url_is_an_optional_base_url_named_in_errors() {
+        assert_eq!(base_url(COAL_URL_ENV, None), Ok(None));
+        let url = base_url(
+            COAL_URL_ENV,
+            Some("https://gis.example.com/arcgis/rest/services"),
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(url.host_str(), Some("gis.example.com"));
+        let err = base_url(COAL_URL_ENV, Some("ftp://gis.example.com")).unwrap_err();
+        assert!(err.to_string().contains(COAL_URL_ENV), "{err}");
+    }
+
+    #[test]
     fn the_ofcom_key_is_optional_and_never_echoed() {
         assert_eq!(ofcom_key(None), Ok(None));
         assert_eq!(ofcom_key(Some("  ")), Ok(None));
@@ -177,18 +239,24 @@ mod tests {
 
     #[test]
     fn unset_or_blank_is_the_public_instance() {
-        assert_eq!(postcodes_url(None), Ok(None));
-        assert_eq!(postcodes_url(Some("")), Ok(None));
-        assert_eq!(postcodes_url(Some("  ")), Ok(None));
+        assert_eq!(base_url(POSTCODES_URL_ENV, None), Ok(None));
+        assert_eq!(base_url(POSTCODES_URL_ENV, Some("")), Ok(None));
+        assert_eq!(base_url(POSTCODES_URL_ENV, Some("  ")), Ok(None));
     }
 
     #[test]
     fn a_self_hosted_url_is_accepted() {
-        let url = postcodes_url(Some("http://localhost:8000"))
+        let url = base_url(POSTCODES_URL_ENV, Some("http://localhost:8000"))
             .unwrap()
             .unwrap();
         assert_eq!(url.as_str(), "http://localhost:8000/");
-        assert!(postcodes_url(Some("https://geo.example.com/postcodes-io/")).is_ok());
+        assert!(
+            base_url(
+                POSTCODES_URL_ENV,
+                Some("https://geo.example.com/postcodes-io/")
+            )
+            .is_ok()
+        );
     }
 
     #[test]
@@ -201,7 +269,10 @@ mod tests {
             "http://example.com/#frag",
         ] {
             assert!(
-                matches!(postcodes_url(Some(bad)), Err(ConfigError::Invalid { .. })),
+                matches!(
+                    base_url(POSTCODES_URL_ENV, Some(bad)),
+                    Err(ConfigError::Invalid { .. })
+                ),
                 "{bad}"
             );
         }

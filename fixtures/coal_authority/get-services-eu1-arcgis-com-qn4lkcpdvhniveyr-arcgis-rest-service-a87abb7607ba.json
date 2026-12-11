@@ -1,0 +1,59 @@
+{
+  "key": "GET https://services-eu1.arcgis.com/Qn4lKcPDVHNivEyr/ArcGIS/rest/services/DevelopmentHighRiskArea/FeatureServer/0/query?distance=250&f=json&geometry=-2.645364%2C53.545803&geometryType=esriGeometryPoint&inSR=4326&outFields=FEATURE_TY&returnGeometry=false&spatialRel=esriSpatialRelIntersects&units=esriSRUnit_Meter",
+  "recorded_at": "2026-12-11T18:30:53.655442Z",
+  "request": {
+    "method": "GET",
+    "url": "https://services-eu1.arcgis.com/Qn4lKcPDVHNivEyr/ArcGIS/rest/services/DevelopmentHighRiskArea/FeatureServer/0/query?distance=250&f=json&geometry=-2.645364%2C53.545803&geometryType=esriGeometryPoint&inSR=4326&outFields=FEATURE_TY&returnGeometry=false&spatialRel=esriSpatialRelIntersects&units=esriSRUnit_Meter"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "etag": "sd374_847013975",
+      "last-modified": "Mon, 27 Apr 2026 10:24:56 GMT"
+    },
+    "body": {
+      "json": {
+        "features": [
+          {
+            "attributes": {
+              "FEATURE_TY": "Development High Risk Area - Subject to Change"
+            }
+          },
+          {
+            "attributes": {
+              "FEATURE_TY": "Development High Risk Area - Subject to Change"
+            }
+          },
+          {
+            "attributes": {
+              "FEATURE_TY": "Development High Risk Area - Subject to Change"
+            }
+          }
+        ],
+        "fields": [
+          {
+            "alias": "FEATURE_TY",
+            "defaultValue": null,
+            "domain": null,
+            "length": 254,
+            "name": "FEATURE_TY",
+            "sqlType": "sqlTypeNVarchar",
+            "type": "esriFieldTypeString"
+          }
+        ],
+        "geometryType": "esriGeometryPolygon",
+        "globalIdFieldName": "",
+        "objectIdFieldName": "FID",
+        "spatialReference": {
+          "latestWkid": 3857,
+          "wkid": 102100
+        },
+        "uniqueIdField": {
+          "isSystemMaintained": true,
+          "name": "FID"
+        }
+      }
+    }
+  }
+}

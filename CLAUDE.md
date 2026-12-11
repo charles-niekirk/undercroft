@@ -29,7 +29,7 @@ The work is split into phases and small PRs, tracked in [docs/ROADMAP.md](docs/R
 | `crates/undercroft-geo` | `undercroft-geo` | WKT ↔ GeoJSON, simplification, containment, distances, buffers, grid buckets. No I/O. |
 | `crates/undercroft-upstream` | `undercroft-upstream` | Shared HTTP client: timeouts, budgeted retries, rate limits, circuit breaker, record/replay fixtures. |
 | `crates/undercroft-cache` | `undercroft-cache` | L1 `moka` and L2 Postgres cache, request coalescing, stale-if-error, per-source TTL ceilings. |
-| `crates/undercroft-sources` | `undercroft-sources` | One module per upstream source: client, serde models, `classify()` into Catch Cards. Also `register()` (the source registry) and the postcodes.io `Geocoder`, which runs before the fan-out. |
+| `crates/undercroft-sources` | `undercroft-sources` | One module per source: client or lookup, serde models, `classify()` into Catch Cards. Also `register()` (the source registry) and the postcodes.io `Geocoder`, which runs before the fan-out. Reads bulk datasets through `undercroft-ingest`'s lookups. |
 | `crates/undercroft-engine` | `undercroft-engine` | `Source` trait, jurisdiction capability map, parallel fan-out, deadlines, report assembly. |
 | `crates/undercroft-ingest` | `undercroft-ingest` | Bulk dataset loaders into PostGIS (staging, then atomic swap), `datasets` table. |
 | `crates/undercroft-api` | `undercroft-api` | axum router, handlers, problem+json errors, OpenAPI, middleware. |
@@ -39,7 +39,9 @@ The work is split into phases and small PRs, tracked in [docs/ROADMAP.md](docs/R
 Dependency direction: `core` ← `geo`, `upstream`, `cache` ← `engine` ← `sources` ←
 `api` ← `apps/undercroft`. The engine defines the `Source` trait and runs whatever
 sources it is given; `sources` implements the trait. `ingest` depends on `core`, and
-on `upstream` for its downloads. Nothing depends on `api` except the binary. These crates are created empty in PR 0.2 and filled in by
+on `upstream` for its downloads. `sources` depends on `ingest` for the lookups that
+read the bulk datasets it loaded (radon), through the database pool in
+`SourcesConfig::database`. Nothing depends on `api` except the binary. These crates are created empty in PR 0.2 and filled in by
 later PRs.
 
 ## Hard rules

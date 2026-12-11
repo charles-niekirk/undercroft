@@ -94,11 +94,21 @@ fn assert_contained(report: &Value, id: &str) {
 
 /// No card failed: each is rated, out of jurisdiction, or (EPC, in a
 /// report without a UPRN) has no property to match, or (broadband, which no
-/// scenario records: its rows are per-UPRN data) is not configured.
+/// scenario records: its rows are per-UPRN data; radon, which reads a
+/// database no scenario has) is not configured.
 fn assert_nothing_failed(report: &Value) {
     for card in report["cards"].as_array().unwrap() {
         if card["severity"] == "UNAVAILABLE" {
-            let expected = if card["id"] == "broadband.coverage" {
+            let unsupported = |id: &str| {
+                report["jurisdiction"]["unsupported_sources"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|source| source == id)
+            };
+            let expected = if card["id"] == "broadband.coverage"
+                || (card["id"] == "ground.radon" && !unsupported("RADON"))
+            {
                 "NOT_CONFIGURED"
             } else if card["id"] == "epc.certificate"
                 && report["jurisdiction"]["unsupported_sources"]
@@ -193,9 +203,15 @@ fn assert_out_of_jurisdiction(report: &Value, ids: &[&str]) {
 #[tokio::test]
 async fn devolved_nations_asked_only_postcodes_io_the_police_and_land_registry() {
     // HM Land Registry for Cardiff only: Price Paid covers England and Wales.
+    // The Coal Authority covers Great Britain, so Cardiff and Edinburgh ask it.
     assert_only_recorded(
         "devolved",
-        &["hmlr_price_paid", "police_uk", "postcodes_io"],
+        &[
+            "coal_authority",
+            "hmlr_price_paid",
+            "police_uk",
+            "postcodes_io",
+        ],
     );
 }
 
@@ -268,8 +284,10 @@ async fn edinburgh_eh1_has_no_crime_and_the_scottish_banner() {
             "price-paid.sales",
         ],
     );
-    // No source ran, so only the geocode is attributed.
-    assert_eq!(report["attributions"].as_array().unwrap().len(), 1);
+    // Only the Coal Authority ran here, so only it and the geocode are
+    // attributed.
+    assert_eq!(report["attributions"].as_array().unwrap().len(), 2);
+    assert_eq!(severity(&report, "ground.coal-mining"), "CLEAR");
 
     insta::assert_json_snapshot!(stable(report));
 }
@@ -285,7 +303,7 @@ async fn belfast_bt1_has_crime_and_the_northern_irish_banner() {
             "country": "NORTHERN_IRELAND",
             "unsupported_sources":
                 ["PLANNING_DATA", "EA_FLOOD_WARNINGS", "EA_FLOOD_RISK", "EPC", "HMLR_PRICE_PAID",
-                 "EA_ENVIRONMENT"],
+                 "COAL_AUTHORITY", "RADON", "EA_ENVIRONMENT"],
             "banner_message": "Coverage in Northern Ireland is limited. Most national \
                 datasets used here cover Great Britain only, so their checks are marked out \
                 of jurisdiction. Check planning constraints with the local council and flood \
@@ -301,6 +319,7 @@ async fn belfast_bt1_has_crime_and_the_northern_irish_banner() {
             "environment.landfill",
             "epc.certificate",
             "price-paid.sales",
+            "ground.coal-mining",
         ],
     );
     assert_eq!(severity(&report, "crime.street"), "INFO");
@@ -552,8 +571,11 @@ async fn bath_crime(reports: &Reports) -> Value {
     let replayed = self::report(&self::reports("constraint-dense"), "BA1 1LN").await;
     for card in report["cards"].as_array().unwrap() {
         if card["id"] != "crime.street" {
-            // EPC has no property to match; no scenario records Ofcom.
-            if !["epc.certificate", "broadband.coverage"].contains(&card["id"].as_str().unwrap()) {
+            // EPC has no property to match; no scenario records Ofcom or
+            // has a database for radon.
+            if !["epc.certificate", "broadband.coverage", "ground.radon"]
+                .contains(&card["id"].as_str().unwrap())
+            {
                 assert_ne!(card["severity"], "UNAVAILABLE", "{card:#}");
             }
             assert_eq!(

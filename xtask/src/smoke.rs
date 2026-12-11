@@ -28,6 +28,7 @@ use tracing_subscriber::{
     layer::{Context, SubscriberExt as _},
     util::SubscriberInitExt as _,
 };
+use undercroft_core::{CatchCard, Severity};
 use undercroft_sources::{SourcesConfig, postcodes::GeocodeError};
 use undercroft_upstream::ErrorChain;
 
@@ -36,7 +37,14 @@ use crate::{fixtures::describe, pipeline::Pipeline};
 /// England with every source (dense planning data), England with features
 /// in every flood layer, and Northern Ireland's police: few enough to keep
 /// the live calls to about 50, most of them the police's 12 months each.
-pub const POSTCODES: &[&str] = &["BA1 1LN", "GL20 5SL", "BT1 5GS"];
+pub const POSTCODES: &[&str] = &["BA1 1LN", "GL20 5SL", "BT1 5GS", COAL_CANARY];
+
+/// A postcode whose centre is inside a Coal Authority Development High Risk
+/// Area (checked December 2026). An `ArcGIS` layer that is renamed, emptied or
+/// moved answers "nothing here" everywhere without failing to decode, so
+/// this one must stay AMBER: if it does not, every "outside the reporting
+/// area" is in doubt.
+const COAL_CANARY: &str = "WN6 7TN";
 
 /// Fails the smoke check when a warning says this.
 fn is_drift(text: &str) -> bool {
@@ -111,6 +119,10 @@ async fn pass(pipeline: &Pipeline) -> anyhow::Result<Pass> {
                 for card in &run.report.cards {
                     let _ = writeln!(cards, "- `{}`", describe(card));
                 }
+                if let Some(problem) = canary_problem(postcode, &run.report.cards) {
+                    drift = true;
+                    let _ = writeln!(cards, "- **drift**: {problem}");
+                }
             }
             Err(err) => {
                 drift |= geocode_drift(&err);
@@ -120,6 +132,23 @@ async fn pass(pipeline: &Pipeline) -> anyhow::Result<Pass> {
         cards.push('\n');
     }
     Ok(Pass { cards, drift })
+}
+
+/// What is wrong with `postcode`'s cards if it is a canary that no longer
+/// finds what it must. A card that is `UNAVAILABLE` is weather, not drift.
+fn canary_problem(postcode: &str, cards: &[CatchCard]) -> Option<String> {
+    if postcode != COAL_CANARY {
+        return None;
+    }
+    let card = cards
+        .iter()
+        .find(|card| card.id().as_str() == "ground.coal-mining")?;
+    match card.severity() {
+        Severity::Amber | Severity::Unavailable => None,
+        other => Some(format!(
+            "{postcode} is in a Development High Risk Area, but the coal mining card is {other:?}"
+        )),
+    }
 }
 
 fn warnings_section(summary: &mut String, title: &str, warnings: &[String]) {
