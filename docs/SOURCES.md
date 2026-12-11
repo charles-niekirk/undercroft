@@ -963,8 +963,14 @@ produces the card `development.applications` (listed as `PLANIT` in `/v1/sources
     what we read.
   - A dense area is large: 3,393 applications within about 500 m of central London
     with no `recent` filter. We ask for the nearest 100 within 500 m and the last
-    three years, plus a second `app_size=Large` query only when the first page is
-    cut off before the 250 m major radius.
+    three years. Only if that page ends before the 250 m major radius do we ask
+    again, for `app_size=Large` within 250 m.
+  - **The two reads are cached apart (24 h each).** PlanIt cannot be asked twice in
+    a minute, so on a cold report in a dense area the second request is refused by
+    our own pacing at once: the card is INFO with a caveat that major developments
+    "have not been checked yet", and that report is not kept. The next report, a
+    minute on, takes the nearest page from the cache and spends its one request on
+    the majors, which is when an AMBER can appear.
 - **Errors:** 403 for a bad User-Agent or a blocked IP, 400 with an `error` field
   for other bad requests (including queries that run past about 45 s), 429 with
   `Retry-After`.
@@ -972,8 +978,8 @@ produces the card `development.applications` (listed as `PLANIT` in `/v1/sources
   300 a day, and asks bulk users to run between 18:00 and 06:00. It also asks for a
   fixed identifier **including an email address** in the User-Agent. We send the
   shared client's User-Agent, which has a GitHub URL and no email. The client takes
-  one request a minute and a 300-a-day budget (burst 20), allows one in flight,
-  never retries, and goes quiet for the `Retry-After` (10 minutes without one)
+  one request a minute and a 300-a-day budget (given back evenly, and holding at
+  most 20 at a time), allows one in flight, never retries, and goes quiet for the `Retry-After` (10 minutes without one)
   after a 429 and for an hour after a 403. A cold report can therefore come back
   `UNAVAILABLE` / `RATE_LIMITED` rather than wait; it is cached for 24 h.
 - **Coverage:** data from about 2000. Roughly 64% of locations are exact, 27% are
@@ -998,20 +1004,32 @@ Verified by hand on 2026-12-11.
   - The geo field is `centroid` and **its `lat` / `lon` are strings**. Use
     `geo_distance` as a filter and `_geo_distance` to sort. There is no `location`
     field, and `_mapping` is blocked.
-  - `valid_date` and `decision_date` are `dd/MM/yyyy`.
+  - `valid_date` and `decision_date` are real `date` fields that print as
+    `dd/MM/yyyy`, so a `range` filter with `"format": "dd/MM/yyyy"` compares dates,
+    not text. Checked on 2026-12-11 with four `size: 0` / `size: 12` queries around
+    one point in central London (500 m): 4,075 applications with no filter; 3,699
+    since 01/01/2000; 1,568 since 11/12/2023, with dates running on through 2024
+    whatever their day; and a calendar-year-2025 range returned only 2025 dates
+    (523). Text comparison would have mixed years.
   - Size: the only signal is `development_type`, a keyword (`Major dwellings`,
     `Major retail and service`, `Major all other major developments`, `Minor …`,
     `Other house holder developments`, or null). `prefix: Major` finds the majors,
     and it is case-sensitive. `application_type` is analysed text, not
     aggregatable.
   - `decision` and `status` are free text that varies by borough (`Approved`,
-    `TRN`, `Application Under Consideration`, …). An unrecognised value is treated
-    as unknown status, which stays eligible for AMBER. `lpa_name` is clean; `borough`
+    `TRN`, `Application Under Consideration`, …). A negated approval ("Not
+    approved", "Not permitted") is a refusal, never an approval. An unrecognised
+    value is treated as unknown status, which stays eligible for AMBER. `lpa_name` is clean; `borough`
     is not.
   - `track_total_hits: true` gives an exact total, and `_source` filtering works.
   - Syncs daily from the London boroughs.
-- **Limits:** none published. We use 2 req/s (burst 4) and only ask inside a Greater
-  London bounding box.
+- **Limits:** none published. We use 2 req/s (burst 4).
+- **Coverage:** the boroughs only. We ask the Datahub only about a property whose
+  local authority district (from the geocoder) is one of the 33 London planning
+  authorities (the 32 boroughs and the City of London). A box around Greater London
+  is used only when the district is unknown, because it takes in Watford, Epsom,
+  Dartford and Brentwood. With PlanIt off, a property outside London makes the card
+  `UNAVAILABLE` / `NOT_CONFIGURED`, never `CLEAR`.
 - **⚠ Terms:** the endpoint appears in the GLA's own technical PDF, but no licence is
   published. Behind `UNDERCROFT_ENABLE_LONDON_DATAHUB`, off by default.
 
