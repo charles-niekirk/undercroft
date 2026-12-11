@@ -7,7 +7,7 @@ use std::{io::IsTerminal as _, net::SocketAddr, time::Duration};
 
 use axum::http::HeaderValue;
 
-use crate::MetricsMode;
+use crate::{MetricsMode, OtelConfig};
 
 /// How log lines are rendered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,6 +72,8 @@ pub struct Config {
     /// `UNDERCROFT_METRICS_ENABLED` and `UNDERCROFT_METRICS_LISTEN`: whether the
     /// Prometheus `/metrics` endpoint is served, and where.
     pub metrics: MetricsMode,
+    /// `UNDERCROFT_OTEL_*` and the standard `OTEL_*` variables: OTLP trace export.
+    pub otel: OtelConfig,
 }
 
 impl Default for Config {
@@ -84,6 +86,7 @@ impl Default for Config {
             cors_origins: CorsOrigins::Any,
             migrate_on_start: false,
             metrics: MetricsMode::Public,
+            otel: OtelConfig::default(),
         }
     }
 }
@@ -146,6 +149,8 @@ impl Config {
                         .collect::<Result<_, _>>()?,
                 ),
             },
+            otel: OtelConfig::from_lookup(&get)
+                .map_err(|(name, reason)| ConfigError::new(name, reason))?,
             metrics: metrics_mode(
                 get("UNDERCROFT_METRICS_ENABLED").as_deref(),
                 get("UNDERCROFT_METRICS_LISTEN").as_deref(),
@@ -293,6 +298,7 @@ mod tests {
             ("UNDERCROFT_MIGRATE_ON_START", "yes"),
             ("UNDERCROFT_METRICS_ENABLED", "maybe"),
             ("UNDERCROFT_METRICS_LISTEN", "9090"),
+            ("UNDERCROFT_OTEL_SAMPLE_RATIO", "2"),
         ] {
             let err = parse(&[(name, value)]).unwrap_err();
             assert!(err.to_string().contains(name), "{err}");

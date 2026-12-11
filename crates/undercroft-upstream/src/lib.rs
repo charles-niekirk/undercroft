@@ -25,7 +25,10 @@ mod rate;
 mod retry;
 
 pub use breaker::BreakerState;
-pub use client::{BuildError, USER_AGENT, UpstreamClient, UpstreamRequest, UpstreamResponse};
+pub use client::{
+    BuildError, USER_AGENT, UpstreamClient, UpstreamRequest, UpstreamResponse,
+    install_crypto_provider,
+};
 pub use download::{DownloadError, Downloader, Head};
 pub use error::{ErrorChain, UpstreamError};
 pub use fixtures::{FIXTURES_ENV, FixtureMode, InvalidFixtureMode, REDACTED, UpstreamConfig};

@@ -376,7 +376,7 @@ impl From<reqwest::Error> for ReadError {
 /// rustls deprecates its `ring` provider because it lacks post-quantum key
 /// exchange, but its replacement, `aws-lc-rs`, builds C code under the OpenSSL
 /// licence, which `cargo deny` rejects.
-pub(crate) fn install_crypto_provider() {
+pub fn install_crypto_provider() {
     static INSTALL: Once = Once::new();
     INSTALL.call_once(|| {
         #[allow(deprecated)]
