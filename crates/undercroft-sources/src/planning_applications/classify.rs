@@ -100,6 +100,15 @@ impl Read {
         }
     }
 
+    /// Why the search for major developments did not run or finish, if it
+    /// did not.
+    fn majors_error(&self) -> Option<&SourceError> {
+        match &self.majors {
+            Majors::Missing(error) => Some(error),
+            _ => None,
+        }
+    }
+
     /// How many records could not be read: at least this many, since the
     /// search for major developments may meet the same ones again.
     fn skipped(&self) -> u32 {
@@ -143,12 +152,29 @@ fn reads(part: &Part) -> bool {
 /// documents it links are copyright).
 pub const LICENCE: &str = "No published licence";
 
-/// The caveat every card carries.
-pub const COVERAGE_CAVEAT: &str = "Open planning data is incomplete. PlanIt reads each \
-    council's own website, so it misses applications the council has not published or that \
-    PlanIt cannot read, and it places roughly a quarter of applications only by their \
-    postcode, and some not at all. Only applications started in the last three years, within \
-    500 m, are searched. Check the council's planning register for anything that matters.";
+/// The caveat every card carries, worded for the sources that were read.
+pub fn coverage_caveat(findings: &Findings) -> String {
+    let mut text = String::from("Open planning data is incomplete.");
+    if reads(&findings.planit) {
+        text.push_str(
+            " PlanIt reads each council's own website, so it misses applications the council \
+             has not published or that PlanIt cannot read, and it places roughly a quarter of \
+             applications only by their postcode, and some not at all.",
+        );
+    }
+    if reads(&findings.datahub) {
+        text.push_str(
+            " The London Planning Datahub holds what the London boroughs send the Greater \
+             London Authority, which can lag their own registers, and each borough words an \
+             application's decision, and whether it is major, in its own way.",
+        );
+    }
+    text.push_str(
+        " Only applications started in the last three years, within 500 m, are searched. \
+         Check the council's planning register for anything that matters.",
+    );
+    text
+}
 
 /// What the two sources' answers add up to.
 struct Gathered<'a> {
@@ -161,6 +187,10 @@ struct Gathered<'a> {
     /// Every source that answered looked in full for major developments
     /// within 250 m.
     majors_checked: bool,
+    /// The search for major developments was held back by a source's pacing
+    /// (PlanIt's one request a minute), not by a failure: a later report
+    /// will run it.
+    majors_waiting: bool,
     /// Records that could not be read.
     skipped: u32,
 }
@@ -190,6 +220,10 @@ impl<'a> Gathered<'a> {
             failures,
             listed_in_full: reads.iter().all(|read| read.listed_in_full()),
             majors_checked: reads.iter().all(|read| read.majors_checked()),
+            majors_waiting: reads.iter().any(|read| {
+                read.majors_error()
+                    .is_some_and(|e| e.unavailable_reason() == UnavailableReason::RateLimited)
+            }),
             skipped: reads.iter().map(|read| read.skipped()).sum(),
         }
     }
@@ -232,7 +266,11 @@ pub fn card(ctx: &ReportContext, findings: &Findings, retrieval: &Retrieval) -> 
 
     // Nothing found: only a full answer from everyone asked may say so.
     if gathered.found.is_empty() {
-        if gathered.failures.is_empty() && gathered.listed_in_full && gathered.skipped == 0 {
+        if gathered.failures.is_empty()
+            && gathered.listed_in_full
+            && gathered.majors_checked
+            && gathered.skipped == 0
+        {
             return clear(&source, retrieval, findings, ctx, details);
         }
         let reason = gathered
@@ -298,7 +336,7 @@ pub fn card(ctx: &ReportContext, findings: &Findings, retrieval: &Retrieval) -> 
         summary,
     )
     .with_details(details)
-    .with_caveat(COVERAGE_CAVEAT);
+    .with_caveat(coverage_caveat(findings));
     with_gaps(with_notes(card, ctx, findings), &gathered, rating)
 }
 
@@ -389,10 +427,14 @@ fn with_gaps(mut card: CatchCard, gathered: &Gathered<'_>, rating: Rating) -> Ca
         );
     }
     if !gathered.majors_checked && rating != Rating::Amber {
-        card = card.with_caveat(
+        card = card.with_caveat(if gathered.majors_waiting {
+            "Major developments within 250 m have not been checked yet: a source allows only a \
+             request a minute, and this one was used for the nearest applications. A major \
+             application nearby may not be shown. Ask again in a minute or two."
+        } else {
             "The search for major developments within 250 m did not finish, so a major \
-             application nearby may not be shown.",
-        );
+             application nearby may not be shown."
+        });
     }
     let unsized_listed = gathered
         .found
@@ -443,7 +485,7 @@ fn clear(
         ),
     )
     .with_details(details)
-    .with_caveat(COVERAGE_CAVEAT);
+    .with_caveat(coverage_caveat(findings));
     with_notes(card, ctx, findings)
 }
 
@@ -558,7 +600,11 @@ fn iso(date: Date) -> String {
 fn applications_near(point: geo::Point<f64>, reads: &[&Read]) -> Vec<Nearby> {
     let mut merged: Vec<Application> = Vec::new();
     for application in reads.iter().flat_map(|read| read.applications()) {
-        match merged.iter_mut().find(|seen| seen.same_as(application)) {
+        // The same record on another page of one upstream (the nearest, and
+        // the majors), or the same application from the other upstream.
+        let same =
+            |seen: &Application| seen.same_record_as(application) || seen.same_as(application);
+        match merged.iter_mut().find(|seen| same(seen)) {
             Some(seen) => seen.absorb(application.clone()),
             None => merged.push(application.clone()),
         }

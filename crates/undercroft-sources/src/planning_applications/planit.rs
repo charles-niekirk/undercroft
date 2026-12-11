@@ -40,8 +40,11 @@ pub const RECENT_DAYS: u32 = 1_095;
 /// What PlanIt asks of a polite client: one request a minute.
 pub const DEFAULT_RATE_LIMIT: RateLimit = RateLimit::per_minute(1);
 
-/// What PlanIt asks of a polite client: at most 300 requests a day. A small
-/// burst lets a quiet deployment answer a few reports at once.
+/// What PlanIt asks of a polite client: at most 300 requests a day, which the
+/// budget gives back evenly (one every 4.8 minutes). It holds at most
+/// [`DAILY_BURST`] at a time, so a long quiet spell does not store up a day's
+/// worth to spend in a run. The one-a-minute pacing, not the budget, is what
+/// spaces requests.
 const DAILY_REQUESTS: u32 = 300;
 const DAILY_BURST: u32 = 20;
 
@@ -155,10 +158,16 @@ impl PlanitClient {
         size: Option<&str>,
         deadline: Instant,
     ) -> Result<Page, UpstreamError> {
-        if self.limited {
-            self.reserve()?;
-        }
+        let slot = if self.limited {
+            Some(self.reserve()?)
+        } else {
+            None
+        };
         if self.limited && !self.budget.try_take() {
+            // No request is made, so the slot is not used: give it back.
+            if let Some(slot) = slot {
+                self.release(slot);
+            }
             // A token a day's budget comes back every few minutes.
             return Err(UpstreamError::RateLimited {
                 retry_after: Some(Duration::from_secs(
@@ -217,7 +226,7 @@ impl PlanitClient {
     /// Takes the next slot, or fails at once, without a request, if it is
     /// not time yet: the interval has not passed, or PlanIt has asked us to
     /// wait.
-    fn reserve(&self) -> Result<(), UpstreamError> {
+    fn reserve(&self) -> Result<Slot, UpstreamError> {
         let now = Instant::now();
         let mut slot = self
             .not_before
@@ -227,10 +236,23 @@ impl PlanitClient {
             Some(until) if until > now => Err(UpstreamError::RateLimited {
                 retry_after: Some(until - now),
             }),
-            _ => {
-                *slot = Some(now + self.interval);
-                Ok(())
+            before => {
+                let taken = now + self.interval;
+                *slot = Some(taken);
+                Ok(Slot { before, taken })
             }
+        }
+    }
+
+    /// Gives a slot back, when no request was made after all. A cool-down
+    /// set since is kept.
+    fn release(&self, slot: Slot) {
+        let mut not_before = self
+            .not_before
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if *not_before == Some(slot.taken) {
+            *not_before = slot.before;
         }
     }
 
@@ -244,5 +266,54 @@ impl PlanitClient {
         if slot.is_none_or(|current| until > current) {
             *slot = Some(until);
         }
+    }
+}
+
+/// A request slot taken by [`PlanitClient::reserve`].
+#[derive(Debug, Clone, Copy)]
+struct Slot {
+    /// What the gate held before.
+    before: Option<Instant>,
+    /// What this slot set it to.
+    taken: Instant,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn client() -> PlanitClient {
+        let url = Url::parse("http://localhost:1").unwrap();
+        PlanitClient::with_base_url(&UpstreamConfig::default(), &url).unwrap()
+    }
+
+    #[test]
+    fn a_slot_is_taken_once_a_minute() {
+        let client = client();
+        client.reserve().unwrap();
+        assert!(matches!(
+            client.reserve(),
+            Err(UpstreamError::RateLimited { .. })
+        ));
+    }
+
+    #[test]
+    fn a_released_slot_can_be_taken_again() {
+        let client = client();
+        let slot = client.reserve().unwrap();
+        client.release(slot);
+        client.reserve().unwrap();
+    }
+
+    #[test]
+    fn a_cool_down_set_since_is_not_undone_by_releasing() {
+        let client = client();
+        let slot = client.reserve().unwrap();
+        client.cool_for(Duration::from_mins(10));
+        client.release(slot);
+        assert!(matches!(
+            client.reserve(),
+            Err(UpstreamError::RateLimited { .. })
+        ));
     }
 }

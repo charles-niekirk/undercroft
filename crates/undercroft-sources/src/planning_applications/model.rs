@@ -90,14 +90,29 @@ impl Status {
     fn from_datahub(decision: Option<&str>, status: Option<&str>) -> Self {
         let (decision, status) = (clean_str(decision), clean_str(status));
         for text in [decision, status].into_iter().flatten() {
-            let text = text.to_ascii_lowercase();
+            // "Not-approved" and "not_approved" read as "not approved".
+            let text = text.to_ascii_lowercase().replace(['-', '_'], " ");
             let has = |needles: &[&str]| needles.iter().any(|n| text.contains(n));
             if has(&["withdraw"]) {
                 return Self::Withdrawn;
             }
-            // Before "approv" and "allowed", which "disapproved" and
-            // "disallowed" contain.
-            if has(&["refus", "reject", "dismiss", "disapprov", "disallow"]) {
+            // Before "approv", "permit", "grant" and "allowed", which
+            // "disapproved", "not permitted" and the like contain: a
+            // negated approval is a refusal, never an approval.
+            if has(&[
+                "refus",
+                "reject",
+                "dismiss",
+                "disapprov",
+                "disallow",
+                "unapprov",
+                "not approv",
+                "not permit",
+                "not grant",
+                "not allow",
+                "not consent",
+                "no permission",
+            ]) {
                 return Self::Refused;
             }
             if has(&["lapsed", "expired"]) {
@@ -205,6 +220,19 @@ impl Application {
                 .any(|a| other.references().any(|b| !a.is_empty() && a == b))
     }
 
+    /// Whether `other`, from a single upstream already held by `self`, is
+    /// the same record as `self`: the same reference at the same council
+    /// name, written exactly as the upstream does. Used for the pages one
+    /// upstream gives, which need no fuzzy matching of councils (and so work
+    /// for "City of London" and for a blank name).
+    pub fn same_record_as(&self, other: &Self) -> bool {
+        other.sources.iter().all(|s| self.sources.contains(s))
+            && !other.sources.is_empty()
+            && normalise_reference(&self.reference) == normalise_reference(&other.reference)
+            && !self.reference.trim().is_empty()
+            && authority_text(&self.authority) == authority_text(&other.authority)
+    }
+
     fn references(&self) -> impl Iterator<Item = String> + '_ {
         std::iter::once(&self.reference)
             .chain(&self.alt_references)
@@ -272,6 +300,7 @@ fn authority_words(name: &str) -> Vec<String> {
         "county",
         "unitary",
         "authority",
+        "corporation",
         "and",
     ];
     name.split(|c: char| !c.is_alphanumeric())
@@ -280,14 +309,39 @@ fn authority_words(name: &str) -> Vec<String> {
         .collect()
 }
 
-/// Whether two names are one council: one's distinctive words are all in the
-/// other's. A name with none left (all filler) matches only itself.
-fn authorities_match(a: &str, b: &str) -> bool {
-    let (a, b) = (authority_words(a), authority_words(b));
-    if a.is_empty() || b.is_empty() {
-        return false;
-    }
+/// A council's name as it is written, compared without case, punctuation or
+/// spacing.
+fn authority_text(name: &str) -> String {
+    all_words(name).join(" ")
+}
+
+/// Every word of a name, lowercase.
+fn all_words(name: &str) -> Vec<String> {
+    name.split(|c: char| !c.is_alphanumeric())
+        .map(str::to_lowercase)
+        .filter(|w| !w.is_empty())
+        .collect()
+}
+
+/// Whether one list of words is within the other.
+fn within(a: &[String], b: &[String]) -> bool {
     a.iter().all(|w| b.contains(w)) || b.iter().all(|w| a.contains(w))
+}
+
+/// Whether two names are one council: one's distinctive words are all in the
+/// other's. A name with none (every word filler, as in "City of London") is
+/// compared by all its words, and only with another such name. A blank name
+/// matches nothing.
+fn authorities_match(a: &str, b: &str) -> bool {
+    let (da, db) = (authority_words(a), authority_words(b));
+    match (da.is_empty(), db.is_empty()) {
+        (false, false) => within(&da, &db),
+        (true, true) => {
+            let (fa, fb) = (all_words(a), all_words(b));
+            !fa.is_empty() && !fb.is_empty() && within(&fa, &fb)
+        }
+        _ => false,
+    }
 }
 
 /// What one query returned.
@@ -808,6 +862,13 @@ mod tests {
             (None, Some("Dismissed"), Status::Refused),
             (Some("Withdrawn"), None, Status::Withdrawn),
             (Some("Disapproved"), None, Status::Refused),
+            // A negated approval is never an approval.
+            (Some("Not approved"), None, Status::Refused),
+            (None, Some("Not Permitted"), Status::Refused),
+            (Some("Not-granted"), None, Status::Refused),
+            (Some("NOT_ALLOWED"), None, Status::Refused),
+            (Some("Not approved"), Some("Approved"), Status::Refused),
+            (Some("Prior approval not required"), None, Status::Permitted),
             (None, Some("Appeal Allowed"), Status::Permitted),
             (None, Some("Invalid - incomplete"), Status::Unknown),
             (None, Some("Lapsed"), Status::Lapsed),
@@ -878,9 +939,56 @@ mod tests {
             ("Richmond upon Thames", "Kingston upon Thames"),
             ("", "Camden"),
             ("London Borough of", "Camden"),
+            // Names with no distinctive word match only each other, and a
+            // blank name matches nothing, not even another.
+            ("City of London", "Camden"),
+            ("City of London", "London Borough of Camden"),
+            ("", ""),
+            ("", "City of London"),
         ] {
             assert!(!authorities_match(a, b), "{a} / {b}");
         }
+    }
+
+    #[test]
+    fn a_council_of_only_filler_words_still_matches_itself() {
+        assert!(authorities_match("City of London", "City Of London"));
+        assert!(authorities_match(
+            "City of London",
+            "City of London Corporation"
+        ));
+    }
+
+    #[test]
+    fn one_upstreams_two_pages_dedupe_by_exact_reference_and_council() {
+        let record = |authority: &str, uid: &str| {
+            planit_application(planit(&json!({"area_name": authority, "uid": uid}))).unwrap()
+        };
+        // "City of London" has no distinctive word, and a blank council has
+        // none either: the same record is still the same record.
+        for authority in ["City of London", "", "Exampleton"] {
+            let a = record(authority, "26/00123/FUL");
+            assert!(
+                a.same_record_as(&record(authority, "26/00123/FUL")),
+                "{authority}"
+            );
+            assert!(
+                a.same_record_as(&record(authority, "26/00123/ful")),
+                "{authority}"
+            );
+            assert!(
+                !a.same_record_as(&record(authority, "26/00124/FUL")),
+                "{authority}"
+            );
+        }
+        // A reference at another council is not the same record.
+        assert!(
+            !record("Camden", "26/00123/FUL").same_record_as(&record("Islington", "26/00123/FUL"))
+        );
+        // And the other upstream's is not "the same upstream".
+        let from_datahub = datahub_application(datahub(&json!({}))).unwrap();
+        let from_planit = planit_application(planit(&json!({}))).unwrap();
+        assert!(!from_planit.same_record_as(&from_datahub));
     }
 
     #[test]

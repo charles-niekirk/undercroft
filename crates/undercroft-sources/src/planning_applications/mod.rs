@@ -15,6 +15,13 @@
 //! Each read is cached for a day under the property's point, rounded to about
 //! 10 m, which PlanIt's one-request-a-minute limit needs: see [`planit`].
 //!
+//! The two reads are cached separately, because PlanIt cannot be asked twice
+//! in a minute. On a cold report in a dense town centre the nearest page is
+//! read, and the follow-up for major developments is refused by the pacing
+//! at once: the card says so, is not kept, and the next report, a minute on,
+//! takes the nearest page from the cache and spends its one request on the
+//! major developments.
+//!
 //! If one upstream fails and the other answers, the card shows what was
 //! found, with a caveat, and is never `CLEAR`.
 
@@ -37,8 +44,8 @@ use undercroft_engine::{
 use undercroft_upstream::{BuildError, Instant, RateLimit, UpstreamConfig, UpstreamError};
 
 pub use classify::{
-    APPLICATIONS, COVERAGE_CAVEAT, Findings, LICENCE, LIST_METRES, LISTED, MAJOR_METRES, Majors,
-    Part, Read, SLACK_METRES,
+    APPLICATIONS, Findings, LICENCE, LIST_METRES, LISTED, MAJOR_METRES, Majors, Part, Read,
+    SLACK_METRES, coverage_caveat,
 };
 pub use datahub::{DEFAULT_BASE_URL as DATAHUB_BASE_URL, DatahubClient};
 pub use model::{Application, DESCRIPTION_LIMIT, Page, Size, Status};
@@ -56,15 +63,91 @@ pub const TTL: Duration = Duration::from_hours(24);
 /// [`Overrides`](crate::Overrides), where PlanIt's own limit has no meaning.
 const MOCK_RATE_LIMIT: RateLimit = RateLimit::per_second(100_000);
 
-/// Where Greater London is, roughly: a box around it, so that the Datahub is
-/// asked only about properties it can know. Outside the boroughs it holds
-/// nothing, and "nothing" must not read as "none nearby".
+/// The 33 local planning authorities the Datahub is fed by: the 32 London
+/// boroughs and the City of London, as the geocoder names their districts,
+/// lowercase.
+const LONDON_AUTHORITIES: [&str; 33] = [
+    "barking and dagenham",
+    "barnet",
+    "bexley",
+    "brent",
+    "bromley",
+    "camden",
+    "city of london",
+    "croydon",
+    "ealing",
+    "enfield",
+    "greenwich",
+    "hackney",
+    "hammersmith and fulham",
+    "haringey",
+    "harrow",
+    "havering",
+    "hillingdon",
+    "hounslow",
+    "islington",
+    "kensington and chelsea",
+    "kingston upon thames",
+    "lambeth",
+    "lewisham",
+    "merton",
+    "newham",
+    "redbridge",
+    "richmond upon thames",
+    "southwark",
+    "sutton",
+    "tower hamlets",
+    "waltham forest",
+    "wandsworth",
+    "westminster",
+];
+
+/// Where Greater London is, roughly: a box around it. It takes in Watford,
+/// Epsom, Dartford and Brentwood, so it is used only where the property's
+/// district is not known.
 const LONDON_LATITUDES: std::ops::RangeInclusive<f64> = 51.28..=51.70;
 const LONDON_LONGITUDES: std::ops::RangeInclusive<f64> = -0.52..=0.34;
 
-/// Whether a point is in the box around Greater London.
-pub fn in_greater_london(latitude: f64, longitude: f64) -> bool {
-    LONDON_LATITUDES.contains(&latitude) && LONDON_LONGITUDES.contains(&longitude)
+/// Whether the Datahub, which holds the London boroughs' applications and
+/// nothing else, can know about a property. Outside the boroughs it holds
+/// nothing, and "nothing" must not read as "none nearby".
+///
+/// The property's local authority district decides, if it is known: one of
+/// the 33 London planning authorities. Only without one is the box around
+/// Greater London used.
+pub fn in_greater_london(admin_district: Option<&str>, latitude: f64, longitude: f64) -> bool {
+    match admin_district.map(london_authority_name) {
+        Some(name) if !name.is_empty() => LONDON_AUTHORITIES.contains(&name.as_str()),
+        _ => LONDON_LATITUDES.contains(&latitude) && LONDON_LONGITUDES.contains(&longitude),
+    }
+}
+
+/// A district's name as the list above has it: "London Borough of Sutton",
+/// "Royal Borough of Kensington & Chelsea" and "City of Westminster" are
+/// "sutton", "kensington and chelsea" and "westminster".
+fn london_authority_name(name: &str) -> String {
+    let words: Vec<String> = name
+        .replace('&', " and ")
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(str::to_lowercase)
+        .collect();
+    let mut text = words.join(" ");
+    for prefix in [
+        "the royal borough of ",
+        "royal borough of ",
+        "london borough of ",
+        "city of westminster",
+    ] {
+        if let Some(rest) = text.strip_prefix(prefix) {
+            text = if prefix == "city of westminster" {
+                format!("westminster{rest}")
+            } else {
+                rest.to_owned()
+            };
+        }
+    }
+    text
 }
 
 /// The nearby planning applications source.
@@ -274,7 +357,10 @@ impl Source for PlanningApplications {
     }
 
     fn timeout(&self) -> Duration {
-        // Two requests to PlanIt in a row at the longest.
+        // Each upstream is asked at most twice, one request after the other.
+        // PlanIt's pacing refuses the second at once (it comes a minute
+        // after the first), so a report does not wait for it; see
+        // [`planit`]. The Datahub's two are quick.
         Duration::from_secs(9)
     }
 
@@ -323,7 +409,11 @@ impl Source for PlanningApplications {
     async fn fetch(&self, ctx: &ReportContext, fx: &Fetcher) -> Result<Findings, SourceError> {
         let wgs84 = ctx.coordinates.wgs84;
         let point = rounded(wgs84.latitude, wgs84.longitude);
-        let in_london = in_greater_london(wgs84.latitude, wgs84.longitude);
+        let in_london = in_greater_london(
+            ctx.admin_district.as_deref(),
+            wgs84.latitude,
+            wgs84.longitude,
+        );
         let since = self.today.unwrap_or_else(|| fx.now().date())
             - time::Duration::days(i64::from(RECENT_DAYS));
 

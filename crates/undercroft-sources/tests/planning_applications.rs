@@ -20,7 +20,7 @@ use undercroft_core::{
 };
 use undercroft_engine::{Engine, ReportContext};
 use undercroft_sources::planning_applications::{
-    COVERAGE_CAVEAT, DatahubClient, PlanitClient, PlanningApplications,
+    DatahubClient, PlanitClient, PlanningApplications,
 };
 use undercroft_upstream::{FixtureMode, RateLimit, UpstreamConfig, Url};
 use wiremock::matchers::{method, path, query_param};
@@ -270,7 +270,7 @@ async fn a_major_application_pending_within_250_m_is_amber() {
     let applications = listed(card);
     assert_eq!(applications[0]["reference"], "26/00001/FUL");
     assert_eq!(applications[1]["reference"], "26/00002/MAJ");
-    assert!(card.caveats().iter().any(|c| c == COVERAGE_CAVEAT));
+    assert!(caveat_containing(card, "Open planning data is incomplete"));
     assert!(caveat_containing(card, "postcode's centre"));
     assert!(
         report
@@ -431,7 +431,7 @@ async fn none_found_is_clear_only_with_the_open_data_and_coverage_caveats() {
     let card = the_card(&report);
     assert_eq!(card.severity(), Severity::Clear, "{card:#?}");
     assert!(card.caveats().iter().any(|c| c == OPEN_DATA_CAVEAT));
-    assert!(card.caveats().iter().any(|c| c == COVERAGE_CAVEAT));
+    assert!(caveat_containing(card, "Open planning data is incomplete"));
     assert!(card.summary().contains("does not mean there are none"));
     let provenance = card.provenance().unwrap();
     assert_eq!(provenance.match_type, MatchType::ProximityMetres);
@@ -1194,6 +1194,343 @@ async fn the_datahub_alone_outside_london_is_not_configured_never_clear() {
     assert!(requests_to(&datahub_server, DATAHUB_PATH).await.is_empty());
 }
 
+// --- the one-a-minute pace, and the follow-up for major developments --------------------
+
+/// 100 of 900 matches, all within 100 m: a major application at 220 m is not
+/// among them, and is found only by asking for major developments.
+fn a_dense_street(authority: &str) -> Vec<Value> {
+    (1..=100)
+        .map(|n| {
+            let mut record = planit_record(
+                &format!("26/{n:05}/HOU"),
+                f64::from(n),
+                "Small",
+                "Permitted",
+            );
+            record["area_name"] = json!(authority);
+            record
+        })
+        .collect()
+}
+
+async fn a_dense_street_with_a_major_further_out(server: &MockServer) {
+    Mock::given(method("GET"))
+        .and(path(PLANIT_PATH))
+        .and(query_param("app_size", "Large"))
+        .respond_with(planit_page(
+            1,
+            &[planit_record("26/90001/MAJ", 220.0, "Large", "Undecided")],
+        ))
+        .with_priority(1)
+        .mount(server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path(PLANIT_PATH))
+        .respond_with(planit_page(900, &a_dense_street("Exampleton")))
+        .mount(server)
+        .await;
+}
+
+/// The pace is a request every `interval`: a minute in life, a moment here.
+/// Everything else is as in life: the gate, the budget and the client's own
+/// limiter.
+fn planit_at_a_pace(server: &MockServer, interval: Duration) -> Engine {
+    let client = PlanitClient::with_base_url_and_rate_limit(
+        &UpstreamConfig::default(),
+        &url(server),
+        RateLimit::new(1, interval),
+    )
+    .unwrap();
+    engine(PlanningApplications::from_clients(Some(client), None))
+}
+
+#[tokio::test]
+async fn a_dense_area_at_planits_pace_checks_the_majors_on_the_next_report_from_the_cached_page() {
+    let server = MockServer::start().await;
+    a_dense_street_with_a_major_further_out(&server).await;
+    let interval = Duration::from_millis(1500);
+    let engine = planit_at_a_pace(&server, interval);
+
+    // Cold: the nearest page takes the one request there is.
+    let first = engine.report(exampleton()).await;
+    let card = the_card(&first);
+    assert_eq!(card.severity(), Severity::Info, "{card:#?}");
+    assert!(
+        caveat_containing(
+            card,
+            "Major developments within 250 m have not been checked yet"
+        ),
+        "{:?}",
+        card.caveats()
+    );
+    assert!(caveat_containing(card, "Ask again in a minute or two"));
+    assert_eq!(requests_to(&server, PLANIT_PATH).await.len(), 1);
+    // Never a "none within 250 m".
+    assert!(!card.summary().contains("None within 250 m"));
+
+    // A moment on: the nearest page comes from the cache, and the one
+    // request goes on the major developments.
+    tokio::time::sleep(interval + Duration::from_millis(300)).await;
+    let second = engine.report(exampleton()).await;
+    let card = the_card(&second);
+    assert_eq!(card.severity(), Severity::Amber, "{card:#?}");
+    assert!(card.summary().contains("26/90001/MAJ"));
+    assert!(!caveat_containing(card, "have not been checked yet"));
+    let asked = requests_to(&server, PLANIT_PATH).await;
+    assert_eq!(asked.len(), 2);
+    let majors = asked
+        .iter()
+        .filter(|r| r.url.query().unwrap_or("").contains("app_size=Large"))
+        .count();
+    assert_eq!(majors, 1);
+
+    // And now both are cached: nothing more is asked.
+    let third = engine.report(exampleton()).await;
+    assert_eq!(the_card(&third).severity(), Severity::Amber);
+    assert_eq!(requests_to(&server, PLANIT_PATH).await.len(), 2);
+}
+
+#[tokio::test]
+async fn the_first_report_in_a_dense_area_is_not_kept_so_the_next_one_tries_again() {
+    let server = MockServer::start().await;
+    a_dense_street_with_a_major_further_out(&server).await;
+    let engine = planit_at_a_pace(&server, Duration::from_millis(1500));
+
+    let first = engine.report(exampleton()).await;
+    let again = engine.report(exampleton()).await;
+
+    // The second is not the first's card replayed from the cache.
+    assert_eq!(
+        the_card(&first).severity(),
+        the_card(&again).severity(),
+        "still waiting for its slot"
+    );
+    assert_ne!(
+        the_card(&again).provenance().unwrap().freshness,
+        Freshness::Stale
+    );
+    assert!(caveat_containing(
+        the_card(&again),
+        "have not been checked yet"
+    ));
+    assert_eq!(requests_to(&server, PLANIT_PATH).await.len(), 1);
+}
+
+#[tokio::test]
+async fn the_daily_budget_refuses_requests_once_it_is_spent() {
+    let server = MockServer::start().await;
+    planit_answers(&server, planit_page(0, &[])).await;
+    // Fast enough to spend the budget's whole burst in a moment.
+    let engine = engine(PlanningApplications::from_clients(
+        Some(planit(&server)),
+        None,
+    ));
+
+    // Twenty distinct points use the twenty tokens the budget holds.
+    for n in 0..20 {
+        let ctx = ctx_at(
+            Precision::PostcodeCentroidOnly,
+            52.5 + f64::from(n) * 0.01,
+            -1.5,
+        );
+        assert_eq!(
+            the_card(&engine.report(ctx).await).severity(),
+            Severity::Clear
+        );
+    }
+    let refused = engine
+        .report(ctx_at(Precision::PostcodeCentroidOnly, 53.5, -1.5))
+        .await;
+
+    let card = the_card(&refused);
+    assert_eq!(card.severity(), Severity::Unavailable, "{card:#?}");
+    assert_eq!(
+        card.unavailable_reason(),
+        Some(UnavailableReason::RateLimited)
+    );
+    assert_eq!(requests_to(&server, PLANIT_PATH).await.len(), 20);
+}
+
+// --- the same application on both pages of one upstream -----------------------------------
+
+#[tokio::test]
+async fn a_major_on_both_pages_is_counted_once_for_a_council_with_no_distinctive_word() {
+    for authority in ["City of London", ""] {
+        let server = MockServer::start().await;
+        // The near page holds 100, one of them a major at 50 m; the
+        // majors page holds the same record again.
+        let mut near = a_dense_street(authority);
+        let mut major = planit_record("26/00050/MAJ", 50.0, "Large", "Undecided");
+        major["area_name"] = json!(authority);
+        near[49] = major.clone();
+        Mock::given(method("GET"))
+            .and(path(PLANIT_PATH))
+            .and(query_param("app_size", "Large"))
+            .respond_with(planit_page(1, &[major]))
+            .with_priority(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path(PLANIT_PATH))
+            // Cut off at 100 m, before 250 m: the majors are asked for.
+            .respond_with(planit_page(900, &near))
+            .mount(&server)
+            .await;
+
+        let report = planit_only(&server).report(exampleton()).await;
+
+        let card = the_card(&report);
+        assert_eq!(card.severity(), Severity::Amber, "{authority}: {card:#?}");
+        let details = card.details().unwrap();
+        assert_eq!(details["count"], 100, "{authority}");
+        assert_eq!(
+            details["major_applications"].as_array().unwrap().len(),
+            1,
+            "{authority}"
+        );
+        assert!(
+            !card.summary().contains("more major"),
+            "{authority}: {}",
+            card.summary()
+        );
+    }
+}
+
+// --- which properties the Datahub can speak for --------------------------------------------
+
+/// Watford: inside the box around Greater London, outside the boroughs.
+fn watford() -> ReportContext {
+    let mut ctx = ctx_at(Precision::PostcodeCentroidOnly, 51.655, -0.396);
+    ctx.admin_district = Some("Watford".into());
+    ctx
+}
+
+fn in_borough(district: &str) -> ReportContext {
+    let mut ctx = exampleton();
+    ctx.admin_district = Some(district.into());
+    ctx
+}
+
+#[tokio::test]
+async fn the_datahub_alone_never_gives_a_clear_for_a_town_in_the_box_around_london() {
+    let datahub_server = MockServer::start().await;
+    datahub_answers(&datahub_server, datahub_answer(0, &[])).await;
+    let engine = engine(PlanningApplications::from_clients(
+        None,
+        Some(datahub(&datahub_server)),
+    ));
+
+    let report = engine.report(watford()).await;
+
+    let card = the_card(&report);
+    assert_eq!(card.severity(), Severity::Unavailable, "{card:#?}");
+    assert_eq!(
+        card.unavailable_reason(),
+        Some(UnavailableReason::NotConfigured)
+    );
+    assert!(requests_to(&datahub_server, DATAHUB_PATH).await.is_empty());
+}
+
+#[tokio::test]
+async fn the_datahub_alone_speaks_for_a_london_borough() {
+    let datahub_server = MockServer::start().await;
+    datahub_answers(&datahub_server, datahub_answer(0, &[])).await;
+    let engine = engine(PlanningApplications::from_clients(
+        None,
+        Some(datahub(&datahub_server)),
+    ));
+
+    let report = engine.report(in_borough("Southwark")).await;
+
+    let card = the_card(&report);
+    assert_eq!(card.severity(), Severity::Clear, "{card:#?}");
+    assert_eq!(requests_to(&datahub_server, DATAHUB_PATH).await.len(), 1);
+    assert!(card.summary().contains("London Planning Datahub"));
+    // The caveat is about what was read, not about PlanIt.
+    assert!(caveat_containing(card, "The London Planning Datahub holds"));
+    assert!(!caveat_containing(card, "PlanIt reads each council"));
+}
+
+#[tokio::test]
+async fn with_both_on_a_town_outside_london_is_planits_alone() {
+    let planit_server = MockServer::start().await;
+    let datahub_server = MockServer::start().await;
+    planit_answers(&planit_server, planit_page(0, &[])).await;
+    datahub_answers(&datahub_server, datahub_answer(0, &[])).await;
+
+    let report = both(&planit_server, &datahub_server)
+        .report(watford())
+        .await;
+
+    let card = the_card(&report);
+    assert_eq!(card.severity(), Severity::Clear, "{card:#?}");
+    assert!(requests_to(&datahub_server, DATAHUB_PATH).await.is_empty());
+    assert!(caveat_containing(card, "PlanIt reads each council"));
+    assert!(!caveat_containing(
+        card,
+        "The London Planning Datahub holds"
+    ));
+}
+
+#[test]
+fn london_is_decided_by_the_district_and_only_without_one_by_the_box() {
+    use undercroft_sources::planning_applications::in_greater_london;
+
+    // All 33 planning authorities, in the geocoder's words and others'.
+    for district in [
+        "Barking and Dagenham",
+        "Barking & Dagenham",
+        "London Borough of Sutton",
+        "Royal Borough of Kensington & Chelsea",
+        "Kensington and Chelsea",
+        "Richmond upon Thames",
+        "Kingston upon Thames",
+        "City of London",
+        "City of Westminster",
+        "Westminster",
+        "Hammersmith and Fulham",
+        "Tower Hamlets",
+    ] {
+        // Whatever the coordinates say.
+        assert!(in_greater_london(Some(district), 52.5, -1.5), "{district}");
+    }
+    // In the box, but not in a borough.
+    for (district, latitude, longitude) in [
+        ("Watford", 51.655, -0.396),
+        ("Epsom and Ewell", 51.336, -0.268),
+        ("Dartford", 51.446, 0.217),
+        ("Brentwood", 51.621, 0.305),
+        ("Three Rivers", 51.64, -0.45),
+    ] {
+        assert!(
+            !in_greater_london(Some(district), latitude, longitude),
+            "{district}"
+        );
+    }
+    // No district: the box.
+    assert!(in_greater_london(None, 51.5, -0.1));
+    assert!(!in_greater_london(None, 52.5, -1.5));
+    assert!(in_greater_london(Some("  "), 51.5, -0.1));
+}
+
+// --- what each source's caveat says ------------------------------------------------------------
+
+#[tokio::test]
+async fn the_coverage_caveat_names_only_the_sources_that_were_read() {
+    let planit_server = MockServer::start().await;
+    let datahub_server = MockServer::start().await;
+    planit_answers(&planit_server, planit_page(0, &[])).await;
+    datahub_answers(&datahub_server, datahub_answer(0, &[])).await;
+
+    let report = both(&planit_server, &datahub_server)
+        .report(in_borough("Southwark"))
+        .await;
+
+    let card = the_card(&report);
+    assert!(caveat_containing(card, "PlanIt reads each council"));
+    assert!(caveat_containing(card, "The London Planning Datahub holds"));
+}
+
 // --- recorded responses -------------------------------------------------------------
 
 fn replaying() -> Engine {
@@ -1238,7 +1575,7 @@ async fn recorded_answers_for_a_quiet_street_are_clear_with_the_caveats() {
     let card = the_card(&report);
     assert_eq!(card.severity(), Severity::Clear, "{card:#?}");
     assert!(card.caveats().iter().any(|c| c == OPEN_DATA_CAVEAT));
-    assert!(card.caveats().iter().any(|c| c == COVERAGE_CAVEAT));
+    assert!(caveat_containing(card, "Open planning data is incomplete"));
 }
 
 // --- the fixtures --------------------------------------------------------------------
@@ -1341,7 +1678,9 @@ fn the_fixtures_hold_only_fictional_values_and_no_names() {
                     "street_name" | "secondary_street_name" => {
                         FICTIONAL_STREETS.contains(&text.as_str())
                     }
-                    "address" | "site_name" => text.is_empty() || is_fictional_address(text),
+                    "address" | "site_name" | "locality" => {
+                        text.is_empty() || is_fictional_address(text)
+                    }
                     "description" => FICTIONAL_DESCRIPTIONS.contains(&text.as_str()),
                     "url" | "link" | "url_planning_app" => {
                         text.starts_with("https://council.example/")
