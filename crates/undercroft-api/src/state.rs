@@ -2,13 +2,14 @@
 
 use sqlx::PgPool;
 
-use crate::Reports;
+use crate::{Metrics, Reports};
 
 /// Application state. Cheap to clone: it holds handles, not data.
 #[derive(Debug, Clone, Default)]
 pub struct AppState {
     pub(crate) db: Option<PgPool>,
     pub(crate) reports: Option<Reports>,
+    pub(crate) metrics: Option<Metrics>,
 }
 
 impl AppState {
@@ -22,13 +23,24 @@ impl AppState {
     /// `/v1/sources` answer 503 `not-ready`.
     #[must_use]
     pub fn new(db: Option<PgPool>) -> Self {
-        Self { db, reports: None }
+        Self {
+            db,
+            reports: None,
+            metrics: None,
+        }
     }
 
     /// Serves `/v1/report` and `/v1/sources` from `reports`.
     #[must_use]
     pub fn with_reports(mut self, reports: Reports) -> Self {
         self.reports = Some(reports);
+        self
+    }
+
+    /// Renders `metrics` at `/metrics` (see [`Config::metrics`](crate::Config::metrics)).
+    #[must_use]
+    pub fn with_metrics(mut self, metrics: Metrics) -> Self {
+        self.metrics = Some(metrics);
         self
     }
 }

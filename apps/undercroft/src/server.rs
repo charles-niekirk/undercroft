@@ -6,7 +6,7 @@ use std::{net::SocketAddr, time::Duration};
 use anyhow::{Context as _, bail};
 use sqlx::PgPool;
 use tokio::net::TcpListener;
-use undercroft_api::{AppState, Config, Reports};
+use undercroft_api::{AppState, Config, Metrics, MetricsMode, Reports};
 use undercroft_cache::Cache;
 use undercroft_engine::Engine;
 use undercroft_sources::{Database, SourcesConfig, epc::Epc, postcodes::Geocoder};
@@ -43,6 +43,15 @@ pub(crate) async fn serve(listen: SocketAddr, config: Config) -> anyhow::Result<
         tracing::warn!("UNDERCROFT_DATABASE_URL is not set: /readyz will report not ready");
     }
 
+    // Before anything can record a metric. Off means no recorder at all, so the
+    // facade stays a no-op.
+    let metrics = match config.metrics {
+        MetricsMode::Off => None,
+        MetricsMode::Public | MetricsMode::Separate(_) => {
+            Some(Metrics::install().context("installing the metrics recorder")?)
+        }
+    };
+
     let mut sources = SourcesConfig::from_env().context("reading source configuration")?;
     // The sources that read bulk datasets use the same pool.
     sources.database = pool.clone().map(Database::new);
@@ -51,7 +60,15 @@ pub(crate) async fn serve(listen: SocketAddr, config: Config) -> anyhow::Result<
     if let Some(pool) = &pool {
         reports = reports.with_uprn_lookup(pool.clone());
     }
-    let state = AppState::new(pool.clone()).with_reports(reports);
+    let mut state = AppState::new(pool.clone()).with_reports(reports);
+    if let Some(metrics) = metrics {
+        state = state.with_metrics(metrics);
+    }
+    // `/metrics` on its own address, which the public listener never serves.
+    let metrics_server = match config.metrics {
+        MetricsMode::Separate(addr) => Some(metrics_server(addr, state.clone()).await?),
+        MetricsMode::Off | MetricsMode::Public => None,
+    };
 
     let app = undercroft_api::router(state, &config);
     let listener = TcpListener::bind(listen)
@@ -64,10 +81,31 @@ pub(crate) async fn serve(listen: SocketAddr, config: Config) -> anyhow::Result<
     if let Some(purge) = purge {
         purge.abort();
     }
+    if let Some(metrics_server) = metrics_server {
+        metrics_server.abort();
+    }
     shut_down(&cache, pool).await;
     served?;
     tracing::info!("shutdown complete");
     Ok(())
+}
+
+/// Serves only `/metrics`, on `addr`, until the returned task is aborted.
+async fn metrics_server(
+    addr: SocketAddr,
+    state: AppState,
+) -> anyhow::Result<tokio::task::JoinHandle<()>> {
+    let listener = TcpListener::bind(addr)
+        .await
+        .with_context(|| format!("binding the metrics listener {addr}"))?;
+    tracing::info!(addr = %listener.local_addr()?, "serving /metrics separately");
+    let app = undercroft_api::metrics_router(state);
+    Ok(tokio::spawn(async move {
+        let served = undercroft_api::serve_until(listener, app, std::future::pending::<()>()).await;
+        if let Err(error) = served {
+            tracing::error!(%error, "the metrics listener stopped");
+        }
+    }))
 }
 
 /// Lets upstream fetches still in flight (detached from the requests that

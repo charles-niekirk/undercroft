@@ -480,7 +480,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
   - `Authorization: Bearer` middleware, and per-key quotas via `tower_governor`.
   - `undercroft keys create|list|revoke` CLI.
   - Open mode via `UNDERCROFT_REQUIRE_API_KEY=false` for local development.
-- [ ] **5.2 Observability** ∥ — `feat/5.2-observability`
+- [x] **5.2 Observability** ∥ — `feat/5.2-observability`
   - Depends on: 2.6
   - Model: **Sonnet 5.5** (standard OpenTelemetry/Prometheus wiring)
   - OpenTelemetry OTLP traces, with one span per upstream call.
