@@ -198,16 +198,19 @@ fn assert_out_of_jurisdiction(report: &Value, ids: &[&str]) {
 }
 
 #[tokio::test]
-async fn devolved_nations_asked_only_postcodes_io_the_police_and_land_registry() {
+async fn devolved_nations_asked_only_the_sources_that_cover_them() {
     // HM Land Registry for Cardiff only: Price Paid covers England and Wales.
     // The Coal Authority covers Great Britain, so Cardiff and Edinburgh ask it.
+    // NRW answers for Cardiff only and SEPA for Edinburgh only.
     assert_only_recorded(
         "devolved",
         &[
             "coal_authority",
             "hmlr_price_paid",
+            "nrw_flood",
             "police_uk",
             "postcodes_io",
+            "sepa_flood",
         ],
     );
 }
@@ -221,11 +224,12 @@ async fn cardiff_cf10_has_crime_and_the_welsh_banner() {
         report["jurisdiction"],
         json!({
             "country": "WALES",
-            "unsupported_sources": ["PLANNING_DATA", "EA_FLOOD_WARNINGS", "EA_FLOOD_RISK", "EA_ENVIRONMENT", "DEFRA_NOISE"],
+            "unsupported_sources": ["PLANNING_DATA", "EA_FLOOD_WARNINGS", "EA_FLOOD_RISK", "EA_ENVIRONMENT", "DEFRA_NOISE", "SEPA_FLOOD"],
             "banner_message": "Coverage in Wales is partial. Several national datasets used \
                 here cover England only, so their checks are marked out of jurisdiction. \
-                Check planning constraints with the local council and flood risk with \
-                Natural Resources Wales.",
+                Flood risk comes from Natural Resources Wales's flood risk map, which has no \
+                status for planning. Check planning constraints with the local council, and \
+                planning flood zones with Natural Resources Wales.",
         })
     );
     assert_out_of_jurisdiction(
@@ -239,6 +243,10 @@ async fn cardiff_cf10_has_crime_and_the_welsh_banner() {
         ],
     );
     assert_eq!(severity(&report, "crime.street"), "INFO");
+    // NRW answers for Wales under the shared flood ids, and its answer takes
+    // the place of the Environment Agency's out-of-jurisdiction stand-in.
+    assert_eq!(severity(&report, "flood.rivers-sea"), "CLEAR");
+    assert_eq!(severity(&report, "flood.surface-water"), "CLEAR");
     // EPC covers Wales; without a UPRN it has no property to match.
     assert_eq!(
         card(&report, "epc.certificate")["unavailable_reason"],
@@ -261,11 +269,12 @@ async fn edinburgh_eh1_has_no_crime_and_the_scottish_banner() {
             "country": "SCOTLAND",
             "unsupported_sources":
                 ["PLANNING_DATA", "EA_FLOOD_WARNINGS", "EA_FLOOD_RISK", "POLICE_UK", "EPC",
-                 "HMLR_PRICE_PAID", "DEPRIVATION", "EA_ENVIRONMENT", "DEFRA_NOISE"],
+                 "HMLR_PRICE_PAID", "DEPRIVATION", "EA_ENVIRONMENT", "DEFRA_NOISE", "NRW_FLOOD"],
             "banner_message": "Coverage in Scotland is limited. Many national datasets used \
                 here cover England, or England and Wales, only, so their checks are marked \
-                out of jurisdiction. Check planning constraints with the local council, \
-                flood risk with SEPA, and the energy certificate on the Scottish EPC register.",
+                out of jurisdiction. Flood risk comes from SEPA's flood maps. Check planning \
+                constraints with the local council, and the energy certificate on the \
+                Scottish EPC register.",
         })
     );
     // Police Scotland publishes no street-level crime: out of jurisdiction,
@@ -284,10 +293,12 @@ async fn edinburgh_eh1_has_no_crime_and_the_scottish_banner() {
             "deprivation.index",
         ],
     );
-    // Only the Coal Authority ran here, so only it and the geocode are
-    // attributed.
-    assert_eq!(report["attributions"].as_array().unwrap().len(), 2);
+    // Only the Coal Authority and SEPA ran here, so only they and the geocode
+    // are attributed.
+    assert_eq!(report["attributions"].as_array().unwrap().len(), 3);
     assert_eq!(severity(&report, "ground.coal-mining"), "CLEAR");
+    assert_eq!(severity(&report, "flood.rivers-sea"), "CLEAR");
+    assert_eq!(severity(&report, "flood.surface-water"), "CLEAR");
 
     insta::assert_json_snapshot!(stable(report));
 }
@@ -303,7 +314,8 @@ async fn belfast_bt1_has_crime_and_the_northern_irish_banner() {
             "country": "NORTHERN_IRELAND",
             "unsupported_sources":
                 ["PLANNING_DATA", "EA_FLOOD_WARNINGS", "EA_FLOOD_RISK", "EPC", "HMLR_PRICE_PAID",
-                 "COAL_AUTHORITY", "RADON", "DEPRIVATION", "EA_ENVIRONMENT", "DEFRA_NOISE"],
+                 "COAL_AUTHORITY", "RADON", "DEPRIVATION", "EA_ENVIRONMENT", "DEFRA_NOISE",
+                 "NRW_FLOOD", "SEPA_FLOOD"],
             "banner_message": "Coverage in Northern Ireland is limited. Most national \
                 datasets used here cover Great Britain only, so their checks are marked out \
                 of jurisdiction. Check planning constraints with the local council and flood \

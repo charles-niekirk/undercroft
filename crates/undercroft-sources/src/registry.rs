@@ -59,6 +59,8 @@ pub fn register(
         &urls.ofcom_url,
         &urls.coal_url,
         &urls.ea_environment_url,
+        &urls.nrw_flood_url,
+        &urls.sepa_flood_url,
         &urls.noise_url,
         &urls.planit_url,
         &urls.london_datahub_url,
@@ -164,6 +166,18 @@ pub fn register(
     let builder = builder.source(crate::deprivation::Deprivations::new(
         config.database.as_ref().map(|db| db.pool().clone()),
     ));
+
+    // 4.6 devolved flood: NRW (Wales)
+    let builder = builder.source(match &urls.nrw_flood_url {
+        Some(url) => crate::nrw_flood::NrwFlood::with_base_url(&mocked.upstream, url)?,
+        None => crate::nrw_flood::NrwFlood::new(&config.upstream)?,
+    });
+
+    // 4.6 devolved flood: SEPA (Scotland)
+    let builder = builder.source(match &urls.sepa_flood_url {
+        Some(url) => crate::sepa_flood::SepaFlood::with_base_url(&mocked.upstream, url)?,
+        None => crate::sepa_flood::SepaFlood::new(&config.upstream)?,
+    });
 
     Ok(builder)
 }

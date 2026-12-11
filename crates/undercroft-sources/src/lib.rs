@@ -63,6 +63,15 @@ pub mod ea_environment;
 // 4.3 deprivation
 pub mod deprivation;
 
+// 4.6 devolved flood: what NRW and SEPA share
+pub mod devolved_flood;
+
+// 4.6 devolved flood: Wales (NRW)
+pub mod nrw_flood;
+
+// 4.6 devolved flood: Scotland (SEPA)
+pub mod sepa_flood;
+
 // 4.5 road and rail noise
 pub mod noise;
 // 4.1 nearby planning applications: PlanIt and the London Planning Datahub

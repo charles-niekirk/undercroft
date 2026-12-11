@@ -35,9 +35,19 @@ use undercroft_upstream::ErrorChain;
 use crate::{fixtures::describe, pipeline::Pipeline};
 
 /// England with every source (dense planning data), England with features
-/// in every flood layer, and Northern Ireland's police: few enough to keep
-/// the live calls to about 50, most of them the police's 12 months each.
-pub const POSTCODES: &[&str] = &["BA1 1LN", "GL20 5SL", "BT1 5GS", COAL_CANARY];
+/// in every flood layer, Northern Ireland's police, and two canaries each for
+/// NRW and SEPA (rivers and sea, surface water): few enough to keep the live
+/// calls to about 100, most of them the police's 12 months each.
+pub const POSTCODES: &[&str] = &[
+    "BA1 1LN",
+    "GL20 5SL",
+    "BT1 5GS",
+    COAL_CANARY,
+    NRW_CANARY,
+    NRW_SURFACE_WATER_CANARY,
+    SEPA_CANARY,
+    SEPA_SURFACE_WATER_CANARY,
+];
 
 /// A postcode whose centre is inside a Coal Authority Development High Risk
 /// Area (checked December 2026). An `ArcGIS` layer that is renamed, emptied or
@@ -45,6 +55,25 @@ pub const POSTCODES: &[&str] = &["BA1 1LN", "GL20 5SL", "BT1 5GS", COAL_CANARY];
 /// this one must stay AMBER: if it does not, every "outside the reporting
 /// area" is in doubt.
 const COAL_CANARY: &str = "WN6 7TN";
+
+/// A Cardiff postcode whose centre is inside NRW's Low risk rivers and sea
+/// polygons (checked December 2026). A WFS layer that is renamed, emptied or
+/// queried with the axes swapped answers "nothing here" without failing to
+/// decode, so its rivers and sea card must name a band.
+const NRW_CANARY: &str = "CF11 6HX";
+
+/// A postcode near Stirling whose centre is inside SEPA's coastal High, Medium
+/// and Low likelihood extents (checked December 2026), for the same reason.
+const SEPA_CANARY: &str = "FK7 7LF";
+
+/// A Newport postcode whose centre is inside NRW's Medium risk surface water
+/// polygon (checked December 2026). The surface water layer is its own
+/// layer, so it can go quiet on its own.
+const NRW_SURFACE_WATER_CANARY: &str = "NP20 4DZ";
+
+/// A Dundee postcode whose centre is inside SEPA's Medium and Low surface
+/// water extents (checked December 2026), for the same reason.
+const SEPA_SURFACE_WATER_CANARY: &str = "DD1 2EE";
 
 /// Fails the smoke check when a warning says this.
 fn is_drift(text: &str) -> bool {
@@ -137,17 +166,40 @@ async fn pass(pipeline: &Pipeline) -> anyhow::Result<Pass> {
 /// What is wrong with `postcode`'s cards if it is a canary that no longer
 /// finds what it must. A card that is `UNAVAILABLE` is weather, not drift.
 fn canary_problem(postcode: &str, cards: &[CatchCard]) -> Option<String> {
-    if postcode != COAL_CANARY {
-        return None;
+    let find = |id: &str| cards.iter().find(|card| card.id().as_str() == id);
+    match postcode {
+        COAL_CANARY => {
+            let card = find("ground.coal-mining")?;
+            match card.severity() {
+                Severity::Amber | Severity::Unavailable => None,
+                other => Some(format!(
+                    "{postcode} is in a Development High Risk Area, but the coal mining card is \
+                     {other:?}"
+                )),
+            }
+        }
+        NRW_CANARY | SEPA_CANARY => {
+            named_band(postcode, find("flood.rivers-sea")?, "rivers and sea")
+        }
+        NRW_SURFACE_WATER_CANARY | SEPA_SURFACE_WATER_CANARY => {
+            named_band(postcode, find("flood.surface-water")?, "surface water")
+        }
+        _ => None,
     }
-    let card = cards
-        .iter()
-        .find(|card| card.id().as_str() == "ground.coal-mining")?;
-    match card.severity() {
-        Severity::Amber | Severity::Unavailable => None,
-        other => Some(format!(
-            "{postcode} is in a Development High Risk Area, but the coal mining card is {other:?}"
-        )),
+}
+
+/// A flood canary's card must name a band, unless it is `UNAVAILABLE`.
+fn named_band(postcode: &str, card: &CatchCard, hazard: &str) -> Option<String> {
+    let named = card
+        .details()
+        .and_then(|details| details.get("risk_band"))
+        .is_some_and(|band| !band.is_null());
+    if named || card.severity() == Severity::Unavailable {
+        None
+    } else {
+        Some(format!(
+            "{postcode} is inside a mapped flood extent, but its {hazard} card names no band"
+        ))
     }
 }
 

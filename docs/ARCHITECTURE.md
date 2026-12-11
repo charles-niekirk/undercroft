@@ -245,7 +245,9 @@ exact thresholds; the summary is:
 | --- | --- | --- | --- | --- |
 | postcodes.io | ✓ | ✓ | ✓ | ✓ |
 | planning.data.gov.uk | ✓ | ✗ | ✗ | ✗ |
-| EA flood (live, zones, NaFRA2) | ✓ | ✗ (NRW, 4.6) | ✗ (SEPA, 4.6) | ✗ |
+| EA flood (live, zones, NaFRA2) | ✓ | ✗ | ✗ | ✗ |
+| NRW flood risk (rivers, sea, surface water) | ✗ | ✓ | ✗ | ✗ |
+| SEPA flood maps (rivers, sea, surface water) | ✗ | ✗ | ✓ | ✗ |
 | data.police.uk | ✓ | ✓ | ✗ | ✓ |
 | EPC | ✓ | ✓ | ✗ (separate register; never scraped) | ✗ |
 | OS Open UPRN / ONSUD | ✓ | ✓ | ✓ | ✗ (GB only) |

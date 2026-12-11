@@ -1,0 +1,116 @@
+{
+  "key": "GET https://datamap.gov.wales/geoserver/ows?count=500&cql_filter=INTERSECTS%28geom%2CSRID%3D4326%3BPOINT%28-3.196+51.4935%29%29&outputFormat=application%2Fjson&request=GetFeature&service=WFS&srsName=CRS%3A84&typeNames=inspire-nrw%3ANRW_FLOOD_RISK_FROM_SEA&version=2.0.0",
+  "recorded_at": "2026-12-11T21:57:31.059763Z",
+  "request": {
+    "method": "GET",
+    "url": "https://datamap.gov.wales/geoserver/ows?count=500&cql_filter=INTERSECTS%28geom%2CSRID%3D4326%3BPOINT%28-3.196+51.4935%29%29&outputFormat=application%2Fjson&request=GetFeature&service=WFS&srsName=CRS%3A84&typeNames=inspire-nrw%3ANRW_FLOOD_RISK_FROM_SEA&version=2.0.0",
+    "headers": {
+      "accept": "application/json"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json;charset=UTF-8"
+    },
+    "body": {
+      "json": {
+        "crs": {
+          "properties": {
+            "name": "urn:ogc:def:crs:EPSG::4326"
+          },
+          "type": "name"
+        },
+        "features": [
+          {
+            "geometry": {
+              "type": "MultiPolygon",
+              "coordinates": [
+                [
+                  [
+                    [
+                      -3.1964,
+                      51.4931
+                    ],
+                    [
+                      -3.1956,
+                      51.4931
+                    ],
+                    [
+                      -3.1956,
+                      51.4939
+                    ],
+                    [
+                      -3.1964,
+                      51.4939
+                    ],
+                    [
+                      -3.1964,
+                      51.4931
+                    ]
+                  ]
+                ]
+              ]
+            },
+            "geometry_name": "geom",
+            "id": "NRW_FLOOD_RISK_FROM_SEA.8064",
+            "properties": {
+              "mm_id": "Wales_Tidal_1_V1.0_2018",
+              "objectid": 8064,
+              "pub_date": "2026-11-26",
+              "risk": "High",
+              "risk_cy": "Uchel"
+            },
+            "type": "Feature"
+          },
+          {
+            "geometry": {
+              "type": "MultiPolygon",
+              "coordinates": [
+                [
+                  [
+                    [
+                      -3.1964,
+                      51.4931
+                    ],
+                    [
+                      -3.1956,
+                      51.4931
+                    ],
+                    [
+                      -3.1956,
+                      51.4939
+                    ],
+                    [
+                      -3.1964,
+                      51.4939
+                    ],
+                    [
+                      -3.1964,
+                      51.4931
+                    ]
+                  ]
+                ]
+              ]
+            },
+            "geometry_name": "geom",
+            "id": "NRW_FLOOD_RISK_FROM_SEA.37492",
+            "properties": {
+              "mm_id": "Wales_Tidal_1_V1.0_2018",
+              "objectid": 8064,
+              "pub_date": "2026-11-26",
+              "risk": "High",
+              "risk_cy": "Uchel"
+            },
+            "type": "Feature"
+          }
+        ],
+        "numberMatched": 2,
+        "numberReturned": 2,
+        "timeStamp": "2026-12-11T21:57:30.991Z",
+        "totalFeatures": 2,
+        "type": "FeatureCollection"
+      }
+    }
+  }
+}

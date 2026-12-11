@@ -406,7 +406,9 @@ expression: stable(report)
       "RADON",
       "DEPRIVATION",
       "EA_ENVIRONMENT",
-      "DEFRA_NOISE"
+      "DEFRA_NOISE",
+      "NRW_FLOOD",
+      "SEPA_FLOOD"
     ]
   },
   "precision": "POSTCODE_CENTROID_ONLY",

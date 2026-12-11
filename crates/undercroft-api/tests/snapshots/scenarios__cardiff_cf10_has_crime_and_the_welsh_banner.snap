@@ -23,6 +23,10 @@ expression: stable(report)
     {
       "text": "Contains public sector information licensed under the Open Government Licence v3.0. Source: Coal Authority (Mining Remediation Authority).",
       "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
+    },
+    {
+      "text": "Contains Natural Resources Wales information © Natural Resources Body for Wales and database right. All rights reserved. Flood flow estimates are based upon FEH methodology and data, © and database right UKCEH 2015*, using WinFap FEH and/or the Revitalised Flood Hydrograph Modelling Tool © Wallingford HydroSolutions Limited or its licensors. Catchment descriptors or other extracts from the FEH Web-Service, if supplied, are © and database right UKCEH 2015*. All rights reserved. *UKCEH 2015. The Flood Estimation Handbook (FEH) Online Service, UK Centre for Ecology & Hydrology, Wallingford, Oxon, UK. Contains Ordnance Survey Data. Ordnance Survey Licence number AC0000849444. Crown Copyright and Database Right.",
+      "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
     }
   ],
   "cards": [
@@ -187,6 +191,60 @@ expression: stable(report)
       "severity": "INFO",
       "summary": "300 crimes recorded by the police in the area around the centre of CF10 3RB (within about a mile, 1.6 km, of the middle of its 250 m grid square) in the 12 months to Sep 2026. Most common: violence and sexual offences (87).",
       "title": "Crime nearby"
+    },
+    {
+      "category": "FLOOD_RISK",
+      "caveats": [
+        "None recorded in national open data; verify with the local council.",
+        "Natural Resources Wales says its flood mapping is based on areas at risk of flooding and is not specific to individual properties.",
+        "This is NRW's Flood Risk Assessment Wales map of present-day flood risk, which has no official status for planning. Planning flood zones (TAN 15) are set by the local planning authority.",
+        "Flood risk can exist where no flood extent is mapped, for example from watercourses or drains the national models do not include."
+      ],
+      "details": {
+        "layers": [],
+        "risk_band": null
+      },
+      "id": "flood.rivers-sea",
+      "provenance": {
+        "cached": false,
+        "licence": "OGL-UK-3.0",
+        "match_type": "CONTAINED_IN_POLYGON",
+        "retrieved_at": "[timestamp]",
+        "source_dataset": "Flood Risk Assessment Wales: Flood Risk from Rivers and Flood Risk from the Sea",
+        "source_id": "NRW_FLOOD",
+        "source_url": "https://datamap.gov.wales/layergroups/inspire-nrw:FloodRiskAssessmentWales",
+        "stale": false
+      },
+      "severity": "CLEAR",
+      "summary": "This postcode's centre is outside every area shown on NRW's Flood Risk Assessment Wales map as at risk of flooding from rivers and the sea. That does not rule flooding out: the maps cover only what the agency has modelled.",
+      "title": "No mapped flood risk from rivers and the sea"
+    },
+    {
+      "category": "FLOOD_RISK",
+      "caveats": [
+        "None recorded in national open data; verify with the local council.",
+        "Natural Resources Wales says its flood mapping is based on areas at risk of flooding and is not specific to individual properties.",
+        "This is NRW's Flood Risk Assessment Wales map of present-day flood risk, which has no official status for planning. Planning flood zones (TAN 15) are set by the local planning authority.",
+        "Flood risk can exist where no flood extent is mapped, for example from watercourses or drains the national models do not include."
+      ],
+      "details": {
+        "layers": [],
+        "risk_band": null
+      },
+      "id": "flood.surface-water",
+      "provenance": {
+        "cached": false,
+        "licence": "OGL-UK-3.0",
+        "match_type": "CONTAINED_IN_POLYGON",
+        "retrieved_at": "[timestamp]",
+        "source_dataset": "Flood Risk Assessment Wales: Flood Risk from Surface Water and Small Watercourses",
+        "source_id": "NRW_FLOOD",
+        "source_url": "https://datamap.gov.wales/layergroups/inspire-nrw:FloodRiskAssessmentWales",
+        "stale": false
+      },
+      "severity": "CLEAR",
+      "summary": "This postcode's centre is outside every area shown on NRW's Flood Risk Assessment Wales map as at risk of flooding from surface water. That does not rule flooding out: the maps cover only what the agency has modelled.",
+      "title": "No mapped flood risk from surface water"
     },
     {
       "category": "GROUND",
@@ -434,14 +492,15 @@ expression: stable(report)
   },
   "generated_at": "[timestamp]",
   "jurisdiction": {
-    "banner_message": "Coverage in Wales is partial. Several national datasets used here cover England only, so their checks are marked out of jurisdiction. Check planning constraints with the local council and flood risk with Natural Resources Wales.",
+    "banner_message": "Coverage in Wales is partial. Several national datasets used here cover England only, so their checks are marked out of jurisdiction. Flood risk comes from Natural Resources Wales's flood risk map, which has no status for planning. Check planning constraints with the local council, and planning flood zones with Natural Resources Wales.",
     "country": "WALES",
     "unsupported_sources": [
       "PLANNING_DATA",
       "EA_FLOOD_WARNINGS",
       "EA_FLOOD_RISK",
       "EA_ENVIRONMENT",
-      "DEFRA_NOISE"
+      "DEFRA_NOISE",
+      "SEPA_FLOOD"
     ]
   },
   "precision": "POSTCODE_CENTROID_ONLY",
@@ -450,7 +509,7 @@ expression: stable(report)
   },
   "summary": {
     "amber": 0,
-    "clear": 2,
+    "clear": 4,
     "info": 1,
     "red": 0,
     "unavailable": 10
