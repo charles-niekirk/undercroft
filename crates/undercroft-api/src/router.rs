@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use axum::{
     Router,
-    extract::{Request, State},
+    extract::{MatchedPath, Request, State},
     http::{HeaderName, Method, header},
     middleware::{Next, from_fn_with_state},
     response::{IntoResponse as _, Response},
@@ -22,9 +22,10 @@ use tracing::Level;
 use utoipa_scalar::{Scalar, Servable as _};
 
 use crate::{
-    ApiError, AppState,
+    ApiError, AppState, MetricsMode,
     auth::{Authenticator, RateLimits, rate_limit, require_api_key},
     config::{Config, CorsOrigins},
+    metrics::scrape,
     openapi::api_router,
 };
 
@@ -53,6 +54,13 @@ pub fn router(state: AppState, config: &Config) -> Router {
     })
     .split_for_parts();
     let spec = openapi.clone();
+    // Unauthenticated, and outside the OpenAPI contract. Anything that gates the
+    // API (5.1's API keys) must let it through, or serve it on its own listener
+    // (`UNDERCROFT_METRICS_LISTEN`).
+    let routes = match config.metrics {
+        MetricsMode::Public => routes.route("/metrics", get(scrape)),
+        MetricsMode::Off | MetricsMode::Separate(_) => routes,
+    };
 
     routes
         .route(
@@ -78,10 +86,16 @@ pub fn router(state: AppState, config: &Config) -> Router {
                         .get(&REQUEST_ID)
                         .and_then(|v| v.to_str().ok())
                         .unwrap_or_default();
+                    // The route template (`/v1/postcodes/{postcode}/addresses`),
+                    // never the path as requested: that holds the postcode.
+                    let route = request
+                        .extensions()
+                        .get::<MatchedPath>()
+                        .map_or("unmatched", MatchedPath::as_str);
                     tracing::info_span!(
                         "http",
                         method = %request.method(),
-                        path = %request.uri().path(),
+                        path = route,
                         request_id,
                     )
                 })

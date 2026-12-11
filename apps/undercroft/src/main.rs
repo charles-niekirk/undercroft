@@ -66,9 +66,9 @@ enum Command {
 async fn main() -> anyhow::Result<()> {
     let command = Cli::parse().command;
     let config = Config::from_env()?;
-    undercroft_api::init_tracing(config.log_format);
+    let telemetry = undercroft_api::init_telemetry(&config);
 
-    match command {
+    let result = match command {
         Command::Serve { listen } => server::serve(listen, config).await,
         Command::Migrate { database_url } => db::migrate(&database_url).await,
         Command::Ingest {
@@ -78,7 +78,13 @@ async fn main() -> anyhow::Result<()> {
             force,
         } => ingest::run(&dataset, &database_url, data_dir, force).await,
         Command::Keys { command } => keys::run(command).await,
+    };
+    // Flushes queued spans, for a couple of seconds at most; blocking, so off
+    // the async threads.
+    if telemetry.is_exporting() {
+        let _ = tokio::task::spawn_blocking(move || telemetry.shutdown()).await;
     }
+    result
 }
 
 #[cfg(test)]

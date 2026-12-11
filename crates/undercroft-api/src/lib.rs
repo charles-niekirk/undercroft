@@ -9,7 +9,9 @@ mod auth;
 mod config;
 mod health;
 pub mod keys;
+mod metrics;
 mod openapi;
+mod otel;
 mod problem;
 mod reports;
 mod router;
@@ -22,10 +24,12 @@ pub use addresses::{
     AddressList, AddressNotice, PickerAddress, SourceStatus, Unchecked, UprnConfidence,
 };
 pub use config::{Config, ConfigError, CorsOrigins, LogFormat};
+pub use metrics::{Metrics, MetricsMode, metrics_router};
 pub use openapi::openapi;
+pub use otel::{OtelConfig, Telemetry, layer as otel_layer};
 pub use problem::{ApiError, PROBLEM_JSON, Problem};
 pub use reports::{DEFAULT_REPORT_CAPACITY, Reports, SourceList};
 pub use router::router;
 pub use serve::{serve, serve_until};
 pub use state::AppState;
-pub use telemetry::init_tracing;
+pub use telemetry::{init_telemetry, init_tracing};

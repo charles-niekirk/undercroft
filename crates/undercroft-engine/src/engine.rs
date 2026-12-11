@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use tokio::task::JoinSet;
+use tracing::Instrument as _;
 use undercroft_cache::{Cache, Clock};
 use undercroft_core::{
     Attribution, CardId, CatchCard, CircuitState, Country, Freshness, PropertyReport, SourceId,
@@ -19,6 +20,33 @@ use crate::assemble::{SourcedCard, assemble};
 use crate::source::DynSource;
 use crate::ttl::{DEFAULT_MAX_REPORT_TTL, SourceRun, report_ttl};
 use crate::{CapabilityMap, Fetcher, ReportContext, Requirements, Source, StandIn};
+
+/// Metric names. Labels are `source` (a [`SourceId`] wire name) and `outcome`:
+/// `ok`, or the lower-case [`UnavailableReason`]. Nothing about the property.
+mod metric {
+    /// Counter: how each registered source ended in a report, by `source` and
+    /// `outcome`. Sources that did not run (out of jurisdiction, not
+    /// configured) count too, so the outcomes of a source sum to the reports.
+    pub(super) const SOURCE_RUNS: &str = "undercroft_source_runs_total";
+    /// Histogram (seconds): how long a source that ran took, by `source`.
+    pub(super) const SOURCE_DURATION: &str = "undercroft_source_duration_seconds";
+    /// Counter: reports built.
+    pub(super) const REPORTS: &str = "undercroft_reports_total";
+    /// Histogram (seconds): how long the fan-out took.
+    pub(super) const REPORT_DURATION: &str = "undercroft_report_duration_seconds";
+}
+
+/// The `outcome` label for an unavailable source.
+const fn outcome_label(reason: UnavailableReason) -> &'static str {
+    match reason {
+        UnavailableReason::UpstreamError => "upstream_error",
+        UnavailableReason::Timeout => "timeout",
+        UnavailableReason::RateLimited => "rate_limited",
+        UnavailableReason::OutOfJurisdiction => "out_of_jurisdiction",
+        UnavailableReason::NotConfigured => "not_configured",
+        UnavailableReason::NoPropertyMatch => "no_property_match",
+    }
+}
 
 /// How long a report may take, from the start of the fan-out, unless
 /// configured otherwise.
@@ -409,7 +437,10 @@ impl Engine {
     /// TTL), and for at most the [maximum](EngineBuilder::max_report_ttl).
     pub async fn run_until(&self, ctx: ReportContext, deadline: Instant) -> Run {
         let ctx = Arc::new(ctx);
+        let started = Instant::now();
         let outcomes = self.fan_out(&ctx, deadline).await;
+        metrics::counter!(metric::REPORTS).increment(1);
+        metrics::histogram!(metric::REPORT_DURATION).record(started.elapsed().as_secs_f64());
 
         let sources = &self.inner.sources;
         let country = ctx.country;
@@ -417,6 +448,21 @@ impl Engine {
         let mut runs: Vec<SourceRun> = Vec::with_capacity(sources.len());
         for (index, (registered, outcome)) in sources.iter().zip(outcomes).enumerate() {
             let mut incomplete = false;
+            let label = match &outcome {
+                Ran::Skipped(card) => card.unavailable_reason().map_or("ok", outcome_label),
+                Ran::Finished(Outcome::Cards(cards, _)) if !cards.is_empty() => "ok",
+                Ran::Finished(Outcome::Cards(..)) => {
+                    outcome_label(UnavailableReason::UpstreamError)
+                }
+                Ran::Finished(Outcome::Unavailable(reason)) => outcome_label(*reason),
+                Ran::Late => outcome_label(UnavailableReason::Timeout),
+            };
+            metrics::counter!(
+                metric::SOURCE_RUNS,
+                "source" => registered.id.as_str(),
+                "outcome" => label,
+            )
+            .increment(1);
             let (ran, source_cards) = match outcome {
                 Ran::Skipped(card) => (false, vec![*card]),
                 Ran::Finished(Outcome::Cards(source_cards, marked)) if !source_cards.is_empty() => {
@@ -509,13 +555,23 @@ impl Engine {
             );
             let source = Arc::clone(&registered.source);
             let ctx = Arc::clone(ctx);
-            let task = tasks.spawn(async move {
-                tokio::time::timeout_at(cancel_at, async {
-                    let cards = source.run(&ctx, &fetcher).await?;
-                    Ok::<_, crate::SourceError>((cards, fetcher.is_incomplete()))
-                })
-                .await
-            });
+            let id = registered.id.as_str();
+            // The span names the source only: upstream spans nest under it.
+            let span = tracing::info_span!("source.run", source = id);
+            let task = tasks.spawn(
+                async move {
+                    let started = Instant::now();
+                    let result = tokio::time::timeout_at(cancel_at, async {
+                        let cards = source.run(&ctx, &fetcher).await?;
+                        Ok::<_, crate::SourceError>((cards, fetcher.is_incomplete()))
+                    })
+                    .await;
+                    metrics::histogram!(metric::SOURCE_DURATION, "source" => id)
+                        .record(started.elapsed().as_secs_f64());
+                    result
+                }
+                .instrument(span),
+            );
             running.insert(task.id(), index);
         }
 

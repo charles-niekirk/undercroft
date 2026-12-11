@@ -3,9 +3,11 @@
 //! Every variable is optional. In particular a missing database URL does not stop
 //! the server starting: `/healthz` still answers and `/readyz` reports not ready.
 
-use std::{io::IsTerminal as _, num::NonZeroU32, time::Duration};
+use std::{io::IsTerminal as _, net::SocketAddr, num::NonZeroU32, time::Duration};
 
 use axum::http::HeaderValue;
+
+use crate::{MetricsMode, OtelConfig};
 
 /// How log lines are rendered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -76,6 +78,11 @@ pub struct Config {
     /// own rate (`keys create --rate-per-minute`). Applies only when keys are
     /// required.
     pub api_key_rate_per_minute: NonZeroU32,
+    /// `UNDERCROFT_METRICS_ENABLED` and `UNDERCROFT_METRICS_LISTEN`: whether the
+    /// Prometheus `/metrics` endpoint is served, and where.
+    pub metrics: MetricsMode,
+    /// `UNDERCROFT_OTEL_*` and the standard `OTEL_*` variables: OTLP trace export.
+    pub otel: OtelConfig,
 }
 
 impl Default for Config {
@@ -89,6 +96,8 @@ impl Default for Config {
             migrate_on_start: false,
             require_api_key: true,
             api_key_rate_per_minute: NonZeroU32::new(60).expect("60 is not zero"),
+            metrics: MetricsMode::Public,
+            otel: OtelConfig::default(),
         }
     }
 }
@@ -151,6 +160,12 @@ impl Config {
                         .collect::<Result<_, _>>()?,
                 ),
             },
+            otel: OtelConfig::from_lookup(&get)
+                .map_err(|(name, reason)| ConfigError::new(name, reason))?,
+            metrics: metrics_mode(
+                get("UNDERCROFT_METRICS_ENABLED").as_deref(),
+                get("UNDERCROFT_METRICS_LISTEN").as_deref(),
+            )?,
             migrate_on_start: match get("UNDERCROFT_MIGRATE_ON_START").as_deref() {
                 None | Some("false") => false,
                 Some("true") => true,
@@ -182,6 +197,36 @@ impl Config {
             },
         })
     }
+}
+
+/// `enabled` is `true` (the default) or `false`; `listen` moves `/metrics` to its
+/// own address.
+fn metrics_mode(enabled: Option<&str>, listen: Option<&str>) -> Result<MetricsMode, ConfigError> {
+    let enabled = match enabled {
+        None | Some("true") => true,
+        Some("false") => false,
+        Some(other) => {
+            return Err(ConfigError::new(
+                "UNDERCROFT_METRICS_ENABLED",
+                format!("expected `true` or `false`, got `{other}`"),
+            ));
+        }
+    };
+    let listen = listen
+        .map(|addr| {
+            addr.parse::<SocketAddr>().map_err(|_| {
+                ConfigError::new(
+                    "UNDERCROFT_METRICS_LISTEN",
+                    format!("expected an address like `127.0.0.1:9090`, got `{addr}`"),
+                )
+            })
+        })
+        .transpose()?;
+    Ok(match (enabled, listen) {
+        (false, _) => MetricsMode::Off,
+        (true, None) => MetricsMode::Public,
+        (true, Some(addr)) => MetricsMode::Separate(addr),
+    })
 }
 
 #[cfg(test)]
@@ -259,6 +304,31 @@ mod tests {
     }
 
     #[test]
+    fn metrics_are_public_unless_turned_off_or_moved() {
+        use crate::MetricsMode;
+
+        assert_eq!(parse(&[]).unwrap().metrics, MetricsMode::Public);
+        assert_eq!(
+            parse(&[("UNDERCROFT_METRICS_ENABLED", "false")])
+                .unwrap()
+                .metrics,
+            MetricsMode::Off
+        );
+        let moved = parse(&[("UNDERCROFT_METRICS_LISTEN", "127.0.0.1:9090")]).unwrap();
+        assert_eq!(
+            moved.metrics,
+            MetricsMode::Separate("127.0.0.1:9090".parse().unwrap())
+        );
+        // Off wins over an address: nothing is served.
+        let off = parse(&[
+            ("UNDERCROFT_METRICS_ENABLED", "false"),
+            ("UNDERCROFT_METRICS_LISTEN", "127.0.0.1:9090"),
+        ])
+        .unwrap();
+        assert_eq!(off.metrics, MetricsMode::Off);
+    }
+
+    #[test]
     fn rejects_malformed_values() {
         for (name, value) in [
             ("UNDERCROFT_LOG_FORMAT", "xml"),
@@ -271,6 +341,9 @@ mod tests {
             ("UNDERCROFT_API_KEY_RATE_PER_MINUTE", "0"),
             ("UNDERCROFT_API_KEY_RATE_PER_MINUTE", "-1"),
             ("UNDERCROFT_API_KEY_RATE_PER_MINUTE", "lots"),
+            ("UNDERCROFT_METRICS_ENABLED", "maybe"),
+            ("UNDERCROFT_METRICS_LISTEN", "9090"),
+            ("UNDERCROFT_OTEL_SAMPLE_RATIO", "2"),
         ] {
             let err = parse(&[(name, value)]).unwrap_err();
             assert!(err.to_string().contains(name), "{err}");
