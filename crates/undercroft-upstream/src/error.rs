@@ -110,6 +110,24 @@ impl UpstreamError {
     }
 }
 
+impl UpstreamError {
+    /// A short, fixed label for metrics: which way the call failed. A small
+    /// closed set, so it is safe as a metric label.
+    pub fn metric_outcome(&self) -> &'static str {
+        match self {
+            Self::Timeout => "timeout",
+            Self::RateLimited { .. } => "rate_limited",
+            Self::Status { .. } => "status",
+            Self::Transport(_) => "transport",
+            Self::BodyTooLarge { .. } => "body_too_large",
+            Self::Decode(_) => "decode",
+            Self::CircuitOpen => "circuit_open",
+            Self::FixtureMiss { .. } | Self::Fixture { .. } => "fixture",
+            Self::InvalidRequest(_) => "invalid_request",
+        }
+    }
+}
+
 fn retry_after_suffix(retry_after: Option<Duration>) -> String {
     retry_after.map_or_else(String::new, |d| {
         format!("; retry after {:.1}s", d.as_secs_f64())

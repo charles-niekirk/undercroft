@@ -11,6 +11,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use tokio::sync::Semaphore;
 use tokio::time::{Instant, sleep, timeout_at};
+use tracing::Instrument as _;
 use undercroft_core::SourceId;
 
 use crate::breaker::{BreakerState, CircuitBreaker};
@@ -19,6 +20,19 @@ use crate::fixtures::{FixtureMode, FixtureStore, UpstreamConfig};
 use crate::rate::TokenBucket;
 use crate::retry::{self, Failed};
 use crate::{SourcePolicy, UpstreamError};
+
+/// Metric names. Labels are `source` (a [`SourceId`] wire name) and `outcome`
+/// (`ok`, or [`UpstreamError::metric_outcome`]): nothing request-specific.
+mod metric {
+    /// Counter: finished calls, by `source` and `outcome`.
+    pub(super) const REQUESTS: &str = "undercroft_upstream_requests_total";
+    /// Histogram (seconds): whole-call latency, retries included.
+    pub(super) const DURATION: &str = "undercroft_upstream_request_duration_seconds";
+    /// Counter: retries, by `source`.
+    pub(super) const RETRIES: &str = "undercroft_upstream_retries_total";
+    /// Histogram (seconds): time spent waiting for a rate-limit token.
+    pub(super) const RATE_LIMIT_WAIT: &str = "undercroft_upstream_rate_limit_wait_seconds";
+}
 
 /// The User-Agent sent with every upstream request.
 pub const USER_AGENT: &str = concat!(
@@ -136,8 +150,46 @@ impl UpstreamClient {
         }
     }
 
-    /// Sends the request, retrying within the policy's budget and the deadline.
+    /// Sends the request, retrying within the policy's budget and the deadline,
+    /// inside one `upstream.request` span and with its metrics recorded.
+    ///
+    /// The span and the metrics carry the source id and the host, never the
+    /// path or query string: those hold postcodes, UPRNs and coordinates.
     async fn execute(
+        &self,
+        request: reqwest::Request,
+        deadline: Instant,
+    ) -> Result<UpstreamResponse, UpstreamError> {
+        let source = self.inner.source.as_str();
+        let span = tracing::info_span!(
+            "upstream.request",
+            otel.kind = "client",
+            source,
+            host = request.url().host_str().unwrap_or_default(),
+            http.request.method = request.method().as_str(),
+            http.response.status_code = tracing::field::Empty,
+            outcome = tracing::field::Empty,
+        );
+        let started = Instant::now();
+        let result = self
+            .send_with_retries(request, deadline)
+            .instrument(span.clone())
+            .await;
+        let outcome = match &result {
+            Ok(response) => {
+                span.record("http.response.status_code", response.status.as_u16());
+                "ok"
+            }
+            Err(error) => error.metric_outcome(),
+        };
+        span.record("outcome", outcome);
+        metrics::counter!(metric::REQUESTS, "source" => source, "outcome" => outcome).increment(1);
+        metrics::histogram!(metric::DURATION, "source" => source, "outcome" => outcome)
+            .record(started.elapsed().as_secs_f64());
+        result
+    }
+
+    async fn send_with_retries(
         &self,
         request: reqwest::Request,
         deadline: Instant,
@@ -191,6 +243,7 @@ impl UpstreamClient {
                 error = %failed.error,
                 "retrying upstream request",
             );
+            metrics::counter!(metric::RETRIES, "source" => self.inner.source.as_str()).increment(1);
             sleep(wait).await;
             retries += 1;
             request = spare;
@@ -231,7 +284,14 @@ impl UpstreamClient {
             .map_err(|_| Failed::permanent(UpstreamError::Timeout))?
             .expect("the semaphore is never closed");
         if let Some(bucket) = &self.inner.bucket {
-            bucket.acquire(deadline).await.map_err(Failed::permanent)?;
+            let waiting = Instant::now();
+            let token = bucket.acquire(deadline).await;
+            metrics::histogram!(
+                metric::RATE_LIMIT_WAIT,
+                "source" => self.inner.source.as_str(),
+            )
+            .record(waiting.elapsed().as_secs_f64());
+            token.map_err(Failed::permanent)?;
         }
 
         let started = Instant::now();
