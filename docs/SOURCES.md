@@ -412,13 +412,28 @@ Data Services Platform, under
   - 11.8 million street crimes in 24 months; 2.5 GB in PostGIS with its GiST index.
   - **Forces missing from it:**
     - **Greater Manchester Police publishes nothing**, in the archive or the API
-      (Manchester queries return `[]`). Manchester's LSOAs appear only through
-      other forces' stray crimes. Undercroft marks every month of an area whose
-      usual month is under 30 crimes as a gap, so they are never ranked as quiet.
+      (Manchester queries return `[]`). 1,068 English LSOAs have no crime at all in
+      the October 2026 archive, and the rest of Greater Manchester's appear only
+      through other forces' stray crimes. Undercroft marks every month of an area
+      whose usual month is under 30 crimes as a gap, and a property whose own LSOA
+      has no crime, or a gap in every month, gets a card that says its crime is
+      missing, not zero.
     - **British Transport Police** has only 15 of the 36 months (none after
       2025-01). Undercroft leaves BTP out of the baselines.
     - **Nottinghamshire and South Wales** are missing 2026-10, so their LSOAs have
-      a gap in the latest year and are not ranked until the next release.
+      a gap in the latest year and are not ranked until the next release (0 of 693
+      and 0 of 820 ranked).
+    - **Forces with thin months, so wholly unranked in the October 2026 archive:**
+      - **Northumbria** (0 of 929 LSOAs ranked): about 4,500 crimes in Jan 2026
+        and 8,600 in Feb 2026, against about 13,000 to 14,000 in its other months.
+      - **Gloucestershire** (0 of 394): about 4,300 to 4,600 a month to Jan 2026,
+        then 2,400 to 3,700 from Feb 2026, so every district has at least one gap
+        month in the latest year.
+    - **Gaps are judged per home force.** An LSOA's gaps are those of the force
+      and district with most of its crimes. A neighbouring force's few crimes in
+      it are counted but not judged for gaps: judged, their small numbers would
+      make every month a gap and leave every border LSOA unranked. A month the
+      neighbouring force left out is therefore not seen.
     - **Northern Ireland** rows have no LSOA code or name: PSNI crimes are counted
       around a point, but NI has no LSOA baseline.
 - **Licence:** OGL.

@@ -40,6 +40,12 @@
 //!   none. `top_decile_from` is the count at which an LSOA is in the top
 //!   decile of those, which a gappy LSOA's count (a lower bound) can still
 //!   reach.
+//!
+//!   Only the home area's gaps count. Another force's crimes in the LSOA (a
+//!   border, a motorway) are added to its total but not judged: they are few,
+//!   so judged as an area of their own every month would be a gap and every
+//!   border LSOA would go unranked. A month that other force left out is
+//!   therefore not seen.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
