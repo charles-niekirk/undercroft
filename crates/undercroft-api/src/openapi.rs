@@ -3,7 +3,7 @@
 use utoipa::{
     OpenApi,
     openapi::{
-        ContactBuilder, ContentBuilder, InfoBuilder, LicenseBuilder, ObjectBuilder, Ref,
+        ContactBuilder, ContentBuilder, InfoBuilder, LicenseBuilder, ObjectBuilder, Ref, RefOr,
         ResponseBuilder, Type,
         header::HeaderBuilder,
         security::{HttpAuthScheme, HttpBuilder, SecurityRequirement, SecurityScheme},
@@ -73,6 +73,10 @@ pub(crate) fn api_router(
     document_api_keys(router.get_openapi_mut());
     router
 }
+
+/// How API keys add to a `/v1` operation's 503.
+const UNAVAILABLE_KEYS: &str = "; or API keys cannot be checked (`not-ready`), or too \
+    many key checks are running (`overloaded`, with `Retry-After`)";
 
 /// The name of the bearer API key scheme in `components.securitySchemes`.
 const API_KEY_SCHEME: &str = "api_key";
@@ -146,6 +150,17 @@ fn document_api_keys(doc: &mut utoipa::openapi::OpenApi) {
             let responses = &mut operation.responses.responses;
             responses.insert("401".to_owned(), unauthorized.clone().into());
             responses.insert("429".to_owned(), rate_limited.clone().into());
+            match responses.get_mut("503") {
+                Some(RefOr::T(unavailable)) => unavailable.description.push_str(UNAVAILABLE_KEYS),
+                _ => {
+                    responses.insert(
+                        "503".to_owned(),
+                        problem(UNAVAILABLE_KEYS.trim_start_matches("; or "))
+                            .build()
+                            .into(),
+                    );
+                }
+            }
         }
     }
 }

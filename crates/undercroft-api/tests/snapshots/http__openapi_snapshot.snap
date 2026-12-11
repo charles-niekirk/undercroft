@@ -149,7 +149,7 @@ expression: "undercroft_api::openapi()"
             }
           },
           "503": {
-            "description": "The postcode lookup service is down (`geocoder-unavailable`), or reports are not configured (`not-ready`)",
+            "description": "The postcode lookup service is down (`geocoder-unavailable`), or reports are not configured (`not-ready`); or API keys cannot be checked (`not-ready`), or too many key checks are running (`overloaded`, with `Retry-After`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -274,7 +274,7 @@ expression: "undercroft_api::openapi()"
             }
           },
           "503": {
-            "description": "The postcode lookup service is down (`geocoder-unavailable`), or reports are not configured (`not-ready`)",
+            "description": "The postcode lookup service is down (`geocoder-unavailable`), or reports are not configured (`not-ready`); or API keys cannot be checked (`not-ready`), or too many key checks are running (`overloaded`, with `Retry-After`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -358,7 +358,7 @@ expression: "undercroft_api::openapi()"
             }
           },
           "503": {
-            "description": "Reports are not configured (`not-ready`)",
+            "description": "Reports are not configured (`not-ready`); or API keys cannot be checked (`not-ready`), or too many key checks are running (`overloaded`, with `Retry-After`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -782,7 +782,7 @@ expression: "undercroft_api::openapi()"
       },
       "Problem": {
         "type": "object",
-        "description": "An RFC 9457 problem details object.\n\n`type` is `urn:undercroft:problem:<slug>`, where the slug is one of:\n\n- `invalid-postcode` (422): the postcode is missing or not a UK postcode.\n- `invalid-uprn` (422): the UPRN is not 1 to 12 digits.\n- `unsupported-territory` (422): the postcode is in the Channel Islands or\n  the Isle of Man.\n- `postcode-not-found` (404): the postcode is unknown, terminated, or has\n  no location yet.\n- `unauthorized` (401): `/v1` needs `Authorization: Bearer <key>` with a\n  live API key. Missing, malformed, unknown and revoked keys all get the\n  same body.\n- `rate-limited` (429): this API key has used its requests for now;\n  `Retry-After` says how many seconds to wait.\n- `route-not-found` (404) and `method-not-allowed` (405).\n- `geocoder-unavailable` (503): the postcode lookup service is down.\n- `not-ready` (503): a dependency the endpoint needs is not available.\n- `timeout` (504): the postcode lookup, or the request as a whole, took too\n  long.\n- `internal` (500): an unexpected error; details stay in the server's logs.",
+        "description": "An RFC 9457 problem details object.\n\n`type` is `urn:undercroft:problem:<slug>`, where the slug is one of:\n\n- `invalid-postcode` (422): the postcode is missing or not a UK postcode.\n- `invalid-uprn` (422): the UPRN is not 1 to 12 digits.\n- `unsupported-territory` (422): the postcode is in the Channel Islands or\n  the Isle of Man.\n- `postcode-not-found` (404): the postcode is unknown, terminated, or has\n  no location yet.\n- `unauthorized` (401): `/v1` needs `Authorization: Bearer <key>` with a\n  live API key. Missing, malformed, unknown and revoked keys all get the\n  same body.\n- `rate-limited` (429): this API key has used its requests for now;\n  `Retry-After` says how many seconds to wait.\n- `route-not-found` (404) and `method-not-allowed` (405).\n- `geocoder-unavailable` (503): the postcode lookup service is down.\n- `not-ready` (503): a dependency the endpoint needs is not available.\n- `overloaded` (503): too many API key checks are running; `Retry-After`\n  says when to try again.\n- `timeout` (504): the postcode lookup, or the request as a whole, took too\n  long.\n- `internal` (500): an unexpected error; details stay in the server's logs.",
         "required": [
           "type",
           "title",

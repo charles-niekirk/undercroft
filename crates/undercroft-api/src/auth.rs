@@ -39,6 +39,9 @@ use crate::{
 const VERIFIED_FOR: Duration = Duration::from_mins(10);
 const VERIFIED_CAPACITY: u64 = 10_000;
 
+/// How long a request waits for a turn at Argon2id before it is refused.
+const HASH_QUEUE_WAIT: Duration = Duration::from_millis(250);
+
 /// How many keys' buckets are kept. A bucket idle for longer than
 /// [`BUCKET_IDLE`] has refilled anyway, so dropping it changes nothing.
 const BUCKET_CAPACITY: u64 = 10_000;
@@ -60,20 +63,25 @@ pub(crate) struct Authenticator {
     /// Row id → SHA-256 of the secret that last passed the Argon2id check.
     /// Filled only after a successful check, so it cannot be flooded.
     verified: Cache<i64, [u8; 32]>,
-    /// Bounds concurrent Argon2id checks (19 MiB each) to the CPU count.
+    /// Bounds concurrent Argon2id checks (19 MiB each) to half the CPUs, so
+    /// junk keys can never take every core.
     hashing: Arc<Semaphore>,
 }
 
 impl Authenticator {
     pub(crate) fn new(db: Option<PgPool>) -> Self {
-        let cpus = std::thread::available_parallelism().map_or(4, NonZero::get);
+        let cpus = std::thread::available_parallelism().map_or(2, NonZero::get);
+        Self::with_hashing_permits(db, (cpus / 2).max(1))
+    }
+
+    fn with_hashing_permits(db: Option<PgPool>, permits: usize) -> Self {
         Self {
             db,
             verified: Cache::builder()
                 .max_capacity(VERIFIED_CAPACITY)
                 .time_to_live(VERIFIED_FOR)
                 .build(),
-            hashing: Arc::new(Semaphore::new(cpus)),
+            hashing: Arc::new(Semaphore::new(permits)),
         }
     }
 
@@ -133,11 +141,14 @@ impl Authenticator {
 
     /// One Argon2id check of `key` against `hash`, or against the dummy hash
     /// when there is none, off the async runtime and within the CPU bound.
+    ///
+    /// Waits at most [`HASH_QUEUE_WAIT`] for a turn, then gives up with
+    /// [`ApiError::Overloaded`] rather than queueing behind a flood. Keys
+    /// verified recently never get here.
     async fn verify(&self, key: ApiKey, hash: Option<String>) -> Result<bool, ApiError> {
-        let _permit = self
-            .hashing
-            .acquire()
+        let _permit = tokio::time::timeout(HASH_QUEUE_WAIT, self.hashing.acquire())
             .await
+            .map_err(|_| ApiError::Overloaded)?
             .map_err(|_| ApiError::Internal)?;
         tokio::task::spawn_blocking(move || {
             let hash = hash.as_deref().unwrap_or(&DUMMY_HASH);
@@ -239,8 +250,12 @@ pub(crate) async fn rate_limit(
 mod tests {
     use axum::http::{HeaderMap, HeaderValue, header};
 
+    use std::time::{Duration, Instant};
+
+    use sqlx::PgPool;
+
     use super::{Authenticator, bearer};
-    use crate::ApiError;
+    use crate::{ApiError, keys};
 
     fn headers(authorization: &str) -> HeaderMap {
         let mut headers = HeaderMap::new();
@@ -258,6 +273,27 @@ mod tests {
         assert_eq!(bearer(&headers("Basic abc")), None);
         assert_eq!(bearer(&headers("Bearerabc")), None);
         assert_eq!(bearer(&HeaderMap::new()), None);
+    }
+
+    #[sqlx::test(migrations = "../../migrations")]
+    async fn when_every_hash_check_is_busy_new_checks_are_refused_not_queued(pool: PgPool) {
+        let (key, _) = keys::create(&pool, "test client", None).await.unwrap();
+        let auth = Authenticator::with_hashing_permits(Some(pool), 1);
+        let good = headers(&format!("Bearer {}", key.expose()));
+        auth.authenticate(&good).await.unwrap();
+
+        // Take the only turn, as a flood of junk keys would.
+        let _busy = auth.hashing.clone().acquire_owned().await.unwrap();
+        let junk = headers(&format!("Bearer uc_live_000000000000_{}", "0".repeat(64)));
+        let started = Instant::now();
+        assert!(matches!(
+            auth.authenticate(&junk).await,
+            Err(ApiError::Overloaded)
+        ));
+        assert!(started.elapsed() < Duration::from_secs(2));
+
+        // A key verified recently needs no turn.
+        assert!(auth.authenticate(&good).await.is_ok());
     }
 
     #[tokio::test]
