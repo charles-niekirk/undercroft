@@ -13,6 +13,7 @@ argon2.workspace = true
 axum = { workspace = true, features = ["query"] }
 futures-util.workspace = true
 getrandom.workspace = true
+governor.workspace = true
 moka.workspace = true
 serde.workspace = true
 sha2.workspace = true
@@ -29,6 +30,7 @@ tower-http = { workspace = true, features = [
     "sensitive-headers",
     "trace",
 ] }
+tower_governor.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 undercroft-core = { path = "../undercroft-core" }

@@ -5,21 +5,33 @@
 //! not exist is checked against a dummy hash, so unknown, revoked and wrong
 //! keys take about as long as each other and get the same 401 body.
 //!
+//! Behind the key check, [`rate_limit`] gives each key its own token bucket,
+//! keyed by the key's row id, never by IP.
+//!
 //! Nothing here logs a key or the header that carried it.
 
-use std::{num::NonZero, sync::Arc, time::Duration};
+use std::{
+    num::{NonZero, NonZeroU32},
+    sync::Arc,
+    time::Duration,
+};
 
 use axum::{
+    body::Body,
     extract::{Request, State},
-    http::{HeaderMap, header},
+    http::{self, HeaderMap, header},
     middleware::Next,
     response::{IntoResponse as _, Response},
 };
+use governor::middleware::NoOpMiddleware;
 use moka::future::Cache;
 use sha2::{Digest as _, Sha256};
 use sqlx::PgPool;
 use subtle::ConstantTimeEq as _;
 use tokio::sync::Semaphore;
+use tower_governor::{
+    GovernorError, GovernorLayer, governor::GovernorConfigBuilder, key_extractor::KeyExtractor,
+};
 
 use crate::{
     ApiError,
@@ -155,6 +167,48 @@ pub(crate) async fn require_api_key(
         }
         Err(error) => error.into_response(),
     }
+}
+
+/// Rate-limits by the [`Authenticated`] key, so it must sit inside
+/// [`require_api_key`].
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct ByApiKey;
+
+impl KeyExtractor for ByApiKey {
+    type Key = i64;
+
+    fn extract<T>(&self, request: &http::Request<T>) -> Result<i64, GovernorError> {
+        request
+            .extensions()
+            .get::<Authenticated>()
+            .map(|key| key.key_id)
+            .ok_or(GovernorError::UnableToExtractKey)
+    }
+}
+
+/// A token bucket per API key: `per_minute` requests a minute, in bursts of
+/// up to `per_minute`. Over it, a 429 `rate-limited` problem with
+/// `Retry-After`. Only authenticated keys get a bucket, so the limiter's
+/// memory is bounded by the number of keys.
+pub(crate) fn rate_limit(per_minute: NonZeroU32) -> GovernorLayer<ByApiKey, NoOpMiddleware, Body> {
+    let config = GovernorConfigBuilder::default()
+        .key_extractor(ByApiKey)
+        .period(Duration::from_secs(60) / per_minute.get())
+        .burst_size(per_minute.get())
+        .finish()
+        .expect("the period and burst are not zero");
+    GovernorLayer::new(config).error_handler(|error| match error {
+        // The wait is given in whole seconds, rounded down: add one so a
+        // client that honours `Retry-After` is not refused again.
+        GovernorError::TooManyRequests { wait_time, .. } => ApiError::RateLimited {
+            retry_after_secs: wait_time + 1,
+        }
+        .into_response(),
+        error => {
+            tracing::error!(%error, "API key rate limiter failed");
+            ApiError::Internal.into_response()
+        }
+    })
 }
 
 #[cfg(test)]

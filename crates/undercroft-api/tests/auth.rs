@@ -231,3 +231,65 @@ async fn keys_never_reach_the_logs(pool: PgPool) {
     assert!(!logs.contains("uc_live_"), "{logs}");
     assert!(!logs.to_lowercase().contains("bearer"), "{logs}");
 }
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn each_key_has_its_own_rate_limit(pool: PgPool) {
+    let (first, _) = keys::create(&pool, "first").await.unwrap();
+    let (second, _) = keys::create(&pool, "second").await.unwrap();
+    let config = Config::from_lookup(|name| {
+        (name == "UNDERCROFT_API_KEY_RATE_PER_MINUTE").then(|| "2".to_owned())
+    })
+    .unwrap();
+    let app = router(AppState::new(Some(pool)).with_reports(reports()), &config);
+    let first = format!("Bearer {}", first.expose());
+    let second = format!("Bearer {}", second.expose());
+
+    for _ in 0..2 {
+        let response = get(&app, "/v1/sources", Some(&first)).await;
+        assert_eq!(response.status(), StatusCode::OK);
+    }
+    let limited = get(&app, "/v1/sources", Some(&first)).await;
+    assert_eq!(limited.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(limited.headers()[header::CONTENT_TYPE], PROBLEM_JSON);
+    let retry_after: u64 = limited.headers()[header::RETRY_AFTER]
+        .to_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!((1..=31).contains(&retry_after), "{retry_after}");
+    let json: serde_json::Value = serde_json::from_slice(&body(limited).await).unwrap();
+    assert_eq!(json["type"], "urn:undercroft:problem:rate-limited");
+
+    // Another key is unaffected, and so are the open endpoints.
+    assert_eq!(
+        get(&app, "/v1/sources", Some(&second)).await.status(),
+        StatusCode::OK
+    );
+    for _ in 0..5 {
+        assert_eq!(get(&app, "/healthz", None).await.status(), StatusCode::OK);
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn refused_requests_spend_no_ones_quota(pool: PgPool) {
+    let (key, _) = keys::create(&pool, "test client").await.unwrap();
+    let config = Config::from_lookup(|name| {
+        (name == "UNDERCROFT_API_KEY_RATE_PER_MINUTE").then(|| "1".to_owned())
+    })
+    .unwrap();
+    let app = router(AppState::new(Some(pool)).with_reports(reports()), &config);
+    let full = key.expose();
+    let last = if full.ends_with('0') { '1' } else { '0' };
+    let wrong = format!("Bearer {}{last}", &full[..full.len() - 1]);
+
+    for _ in 0..3 {
+        let response = get(&app, "/v1/sources", Some(&wrong)).await;
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    }
+    assert_eq!(
+        get(&app, "/v1/sources", Some(&format!("Bearer {full}")))
+            .await
+            .status(),
+        StatusCode::OK
+    );
+}

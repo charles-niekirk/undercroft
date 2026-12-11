@@ -3,7 +3,7 @@
 //! Every variable is optional. In particular a missing database URL does not stop
 //! the server starting: `/healthz` still answers and `/readyz` reports not ready.
 
-use std::{io::IsTerminal as _, time::Duration};
+use std::{io::IsTerminal as _, num::NonZeroU32, time::Duration};
 
 use axum::http::HeaderValue;
 
@@ -71,6 +71,10 @@ pub struct Config {
     /// <key>`. Unset means `true`, so a deployment that forgets the variable is
     /// closed, not open. Only an explicit `false` (local development) opens it.
     pub require_api_key: bool,
+    /// `UNDERCROFT_API_KEY_RATE_PER_MINUTE`: requests each API key may make to
+    /// `/v1` a minute, with bursts of up to that many. Applies only when keys
+    /// are required.
+    pub api_key_rate_per_minute: NonZeroU32,
 }
 
 impl Default for Config {
@@ -83,6 +87,7 @@ impl Default for Config {
             cors_origins: CorsOrigins::Any,
             migrate_on_start: false,
             require_api_key: true,
+            api_key_rate_per_minute: NonZeroU32::new(60).expect("60 is not zero"),
         }
     }
 }
@@ -165,6 +170,15 @@ impl Config {
                     ));
                 }
             },
+            api_key_rate_per_minute: match get("UNDERCROFT_API_KEY_RATE_PER_MINUTE") {
+                None => defaults.api_key_rate_per_minute,
+                Some(v) => v.parse().map_err(|_| {
+                    ConfigError::new(
+                        "UNDERCROFT_API_KEY_RATE_PER_MINUTE",
+                        format!("expected a positive whole number, got `{v}`"),
+                    )
+                })?,
+            },
         })
     }
 }
@@ -191,6 +205,7 @@ mod tests {
         assert_eq!(config.cors_origins, CorsOrigins::Any);
         assert!(!config.migrate_on_start);
         assert!(config.require_api_key, "unset must fail closed");
+        assert_eq!(config.api_key_rate_per_minute.get(), 60);
         assert!(Config::default().require_api_key);
     }
 
@@ -220,6 +235,7 @@ mod tests {
             ),
             ("UNDERCROFT_MIGRATE_ON_START", "true"),
             ("UNDERCROFT_REQUIRE_API_KEY", "false"),
+            ("UNDERCROFT_API_KEY_RATE_PER_MINUTE", "600"),
         ])
         .unwrap();
 
@@ -238,6 +254,7 @@ mod tests {
         );
         assert!(config.migrate_on_start);
         assert!(!config.require_api_key);
+        assert_eq!(config.api_key_rate_per_minute.get(), 600);
     }
 
     #[test]
@@ -250,6 +267,9 @@ mod tests {
             ("UNDERCROFT_REQUIRE_API_KEY", "no"),
             ("UNDERCROFT_REQUIRE_API_KEY", "0"),
             ("UNDERCROFT_REQUIRE_API_KEY", "False"),
+            ("UNDERCROFT_API_KEY_RATE_PER_MINUTE", "0"),
+            ("UNDERCROFT_API_KEY_RATE_PER_MINUTE", "-1"),
+            ("UNDERCROFT_API_KEY_RATE_PER_MINUTE", "lots"),
         ] {
             let err = parse(&[(name, value)]).unwrap_err();
             assert!(err.to_string().contains(name), "{err}");

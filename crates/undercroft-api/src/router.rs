@@ -23,7 +23,7 @@ use utoipa_scalar::{Scalar, Servable as _};
 
 use crate::{
     ApiError, AppState,
-    auth::{Authenticator, require_api_key},
+    auth::{Authenticator, rate_limit, require_api_key},
     config::{Config, CorsOrigins},
     openapi::api_router,
 };
@@ -35,14 +35,17 @@ const REQUEST_ID: HeaderName = HeaderName::from_static("x-request-id");
 ///
 /// Outermost first, a request passes through: sensitive-header marking, request
 /// ID, tracing, request-ID echo, compression, CORS, then the timeout. When
-/// `config.require_api_key` is set, `/v1` routes then check the bearer key;
-/// the probes, `/openapi.json` and `/docs` stay open.
+/// `config.require_api_key` is set, `/v1` routes then check the bearer key and
+/// that key's rate limit; the probes, `/openapi.json` and `/docs` stay open.
 pub fn router(state: AppState, config: &Config) -> Router {
     let auth = config
         .require_api_key
         .then(|| Authenticator::new(state.db.clone()));
+    // Layers added later run first: the key check, then that key's rate limit.
     let (routes, openapi) = api_router(|v1| match auth {
-        Some(auth) => v1.route_layer(from_fn_with_state(auth, require_api_key)),
+        Some(auth) => v1
+            .route_layer(rate_limit(config.api_key_rate_per_minute))
+            .route_layer(from_fn_with_state(auth, require_api_key)),
         None => v1,
     })
     .split_for_parts();
