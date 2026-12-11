@@ -321,7 +321,9 @@ Data Services Platform, under
 
 Three more datasets on the same Defra Data Services Platform, read by PR 4.4. They
 share the Flood Map for Planning's quirks (the OGC API `bbox` matches feature
-**envelopes**, so containment and distance are tested locally; paging must add up),
+**envelopes**, so containment and distance are tested locally; paging must add up;
+when a page has neither `numberMatched` nor a `next` link, a full page of 25 is
+followed by another request and only a short page ends the read),
 with the differences below. Checked live in December 2026.
 
 - **Historic landfill sites** (dataset `7a955570-d465-11e4-a37c-f0def148f590`,
@@ -347,7 +349,9 @@ with the differences below. Checked live in December 2026.
     `licholdadd`, `siteopname`, `siteopadd`), only the site's name, address, dates and
     waste types; and **the licence's term needs renewing or confirming with the EA
     before launch** (an open question for the project owner, not something the code can
-    settle).
+    settle). Note that `site_name` and `site_add` can themselves identify a site run
+    by an individual (a farm, a named yard), so the name and address we do return are
+    still potentially personal data; the data protection duty above applies to them.
   - Attribution: "© Environment Agency copyright and/or database right 2024. All rights
     reserved. Contains information © Local Authorities" (not the 2025 sentence the other
     datasets use).
@@ -360,10 +364,19 @@ with the differences below. Checked live in December 2026.
   `Reservoir_Flood_Extents_Dry_Day`):
   - One polygon per large raised reservoir (those operating in October 2016), with
     `reservoir`, `ngr`, `llfa_name`, `undertaker`, `risk_designation` and `comments`.
-    "Wet day" is failure while rivers are already in flood, the EA's "credible worst
-    case"; "dry day" is the smaller extent. We use wet day: at the one place checked
-    (Audenshaw) it held 12 reservoirs against dry day's 2, so wet day is the superset.
-    The data gives no indication of likelihood. Quarterly updates. OGL, attribution
+    "Wet day" is failure while rivers are already in flood, which the EA calls the
+    "credible worst case"; "dry day" is failure when rivers are at normal levels.
+    **We read both and union them by reservoir name.** At the one place checked
+    (Audenshaw) wet day held 12 reservoirs against dry day's 2, the dry ones among the
+    wet, but nothing published says wet day always contains dry day, and a Defra Data
+    Services Platform FAQ (seen once, not re-verified) says a wet-day scenario "has
+    not been run for all reservoirs". Reading wet day alone could therefore read as
+    CLEAR inside a dry-day extent. Either extent is an AMBER. If one read fails, a hit
+    from the other stands as AMBER with a caveat naming the extent not checked; with no
+    hit, the card is `UNAVAILABLE`, never CLEAR.
+    **The undertaker is deliberately not requested, returned or cached:** small
+    reservoirs can be owned by individuals, and nothing in the dataset's metadata says
+    otherwise. The data gives no indication of likelihood. Quarterly updates. OGL, attribution
     "© Environment Agency copyright and/or database right 2025. All rights reserved."
   - **The OGC API cannot be used for a point query.** Each polygon is up to 12 MB of
     GeoJSON and the envelope match returns every reservoir whose extent *might* reach
@@ -374,7 +387,7 @@ with the differences below. Checked live in December 2026.
     polygons, 98 MB.
   - **So we use the same server's WFS 2.0** at
     `/geoservices/datasets/<id>/wfs` (the `/spatialdata/reservoir-flood-extents-wet-day/wfs`
-    alias answers too), `outputFormat=application/json`, `propertyName=reservoir,llfa_name,undertaker,risk_designation`
+    alias answers too), `outputFormat=application/json`, `propertyName=reservoir,llfa_name,risk_designation`
     and `cql_filter=INTERSECTS(shape,SRID=4326;POINT(<lon> <lat>))`. The server does the
     containment and sends no geometry: 3 KB in 0.2–2.3 s. **Longitude first:** latitude
     first matches nothing, which would read as "no reservoir". A bad filter is an XML
