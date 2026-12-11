@@ -28,9 +28,12 @@ pub const DEFAULT_BASE_URL: &str = "https://environment.data.gov.uk";
 /// get every cell that overlaps the area wanted.
 const HALF_CELL_METRES: f64 = 5.0;
 
-/// The upstream turns clients away (with an HTML page) after a few requests a
-/// second, so a cold report asks slowly. Answers are cached for months.
-const RATE_LIMIT: RateLimit = RateLimit::per_second(2).with_burst(4);
+/// The upstream turns clients away (429, with an HTML page) at about three
+/// requests a second. Each mode has its own client and so its own bucket, and
+/// both are the same host: one request a second each (a burst of two) keeps
+/// the two together at two a second, burst four, under that. Answers are
+/// cached for months.
+const RATE_LIMIT: RateLimit = RateLimit::per_second(1).with_burst(2);
 
 /// Road or rail: each is its own dataset and service.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

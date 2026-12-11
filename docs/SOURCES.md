@@ -31,7 +31,7 @@ under "Upstream notes" in the PR body.
 | IMD 2025 / WIMD 2025 (bulk) | Deprivation | None | E / W | n/a | Yearly | 4.3 |
 | data.police.uk archives (bulk) | LSOA crime baselines | None | E, W, NI | n/a | Monthly | 4.3 |
 | EA historic landfill (OGC API), reservoir flood extents (WFS), NCERM (OGC API) | Environmental extras | None | England | None published | 30 d | 4.4 |
-| Defra strategic noise maps, round 4 (WCS) | Road and rail noise (Lden) | None | England | **429 at about 3 requests a second**; we use 2 a second | 90 d | 4.5 |
+| Defra strategic noise maps, round 4 (WCS) | Road and rail noise (Lden) | None | England | **429 at about 3 requests a second**; we use at most 2 a second (1 a second per mode) | 90 d | 4.5 |
 | NRW / SEPA flood maps | Devolved flood | None | Wales / Scotland | Unknown | 30 d | 4.6 |
 
 The default licence is the
@@ -1153,8 +1153,9 @@ Read by PR 4.5. Checked live on 2026-12-11. Licence: Open Government Licence v3.
   are making too many requests" (and a link to
   `https://environment.data.gov.uk/support` for large amounts of data). Found when a
   script made roughly 40 requests in a few seconds, again recording fixtures at
-  about 3 a second, and cleared within a minute. 4.5 limits each mode to 2 requests a
-  second (burst 4), and a cold report makes two. A throttling page can in principle
+  about 3 a second, and cleared within a minute. 4.5 limits each mode to 1 request a
+  second (burst 2). Road and rail share a host, so together they stay within 2 a
+  second, below the threshold; a cold report makes two requests. A throttling page can in principle
   come with a 200, so a 200 that is not a grid is an error, never "no noise".
 - **Cache.** A fixed publication: dataset creation and revision date 2023-12-08,
   update frequency "notPlanned" (the next round is five years on). 4.5 caches each read
