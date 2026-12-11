@@ -75,6 +75,14 @@ expression: stable(report)
     {
       "text": "© Environment Agency copyright and/or database right 2024. All rights reserved. Contains information © Local Authorities",
       "url": "https://www.gov.uk/government/publications/environment-agency-conditional-licence/environment-agency-conditional-licence"
+    },
+    {
+      "text": "Planning application data from UK PlanIt (planit.org.uk), collected from council planning registers.",
+      "url": "https://www.planit.org.uk/acknowledgements/"
+    },
+    {
+      "text": "Planning application data from the Planning London Datahub, supplied by the London boroughs to the Greater London Authority.",
+      "url": "https://www.london.gov.uk/programmes-strategies/planning/digital-planning/planning-london-datahub"
     }
   ],
   "cards": [
@@ -442,6 +450,44 @@ expression: stable(report)
       "title": "Broadband"
     },
     {
+      "category": "NEARBY_DEVELOPMENT",
+      "caveats": [
+        "None recorded in national open data; verify with the local council.",
+        "Open planning data is incomplete. PlanIt reads each council's own website, so it misses applications the council has not published or that PlanIt cannot read, and it places roughly a quarter of applications only by their postcode, and some not at all. Only applications started in the last three years, within 500 m, are searched. Check the council's planning register for anything that matters."
+      ],
+      "details": {
+        "major_radius_metres": 250.0,
+        "search_radius_metres": 500.0,
+        "sources": {
+          "london_planning_datahub": {
+            "status": "outside_london"
+          },
+          "planit": {
+            "listed_in_full": true,
+            "major_search_complete": true,
+            "matched": 2,
+            "status": "read"
+          }
+        },
+        "started_within_days": 1095
+      },
+      "id": "development.applications",
+      "provenance": {
+        "cached": false,
+        "distance_metres": 500.0,
+        "licence": "No published licence",
+        "match_type": "PROXIMITY_METRES",
+        "retrieved_at": "[timestamp]",
+        "source_dataset": "PlanIt planning applications",
+        "source_id": "PLANIT",
+        "source_url": "https://www.planit.org.uk/",
+        "stale": false
+      },
+      "severity": "CLEAR",
+      "summary": "No planning applications started in the last three years were found within 500 m of this property in PlanIt. This does not mean there are none.",
+      "title": "Nearby planning applications"
+    },
+    {
       "category": "ENVIRONMENT",
       "caveats": [
         "None recorded in national open data; verify with the local council.",
@@ -755,7 +801,7 @@ expression: stable(report)
   },
   "summary": {
     "amber": 1,
-    "clear": 10,
+    "clear": 11,
     "info": 3,
     "red": 2,
     "unavailable": 2

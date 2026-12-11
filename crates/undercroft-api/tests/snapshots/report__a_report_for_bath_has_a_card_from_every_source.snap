@@ -59,6 +59,14 @@ expression: stable(report)
     {
       "text": "© Environment Agency copyright and/or database right 2024. All rights reserved. Contains information © Local Authorities",
       "url": "https://www.gov.uk/government/publications/environment-agency-conditional-licence/environment-agency-conditional-licence"
+    },
+    {
+      "text": "Planning application data from UK PlanIt (planit.org.uk), collected from council planning registers.",
+      "url": "https://www.planit.org.uk/acknowledgements/"
+    },
+    {
+      "text": "Planning application data from the Planning London Datahub, supplied by the London boroughs to the Greater London Authority.",
+      "url": "https://www.london.gov.uk/programmes-strategies/planning/digital-planning/planning-london-datahub"
     }
   ],
   "cards": [
@@ -282,6 +290,79 @@ expression: stable(report)
       "severity": "INFO",
       "summary": "36 crimes recorded by the police in the area around the centre of BA1 1LN (within about a mile, 1.6 km, of the middle of its 250 m grid square) in the 12 months to Sep 2026. Most common: burglary (36).",
       "title": "Crime nearby"
+    },
+    {
+      "category": "NEARBY_DEVELOPMENT",
+      "caveats": [
+        "Open planning data is incomplete. PlanIt reads each council's own website, so it misses applications the council has not published or that PlanIt cannot read, and it places roughly a quarter of applications only by their postcode, and some not at all. Only applications started in the last three years, within 500 m, are searched. Check the council's planning register for anything that matters.",
+        "Distances are measured from this postcode's centre, not from the property. Choose the address for distances from the building."
+      ],
+      "details": {
+        "applications": [
+          {
+            "address": "1 Example Street Exampleton EX1 1AA",
+            "authority": "Exampleton",
+            "decided": null,
+            "description": "Erection of a rear extension",
+            "distance_metres": 149.0,
+            "reference": "26/00001/FUL",
+            "size": "other",
+            "sources": [
+              "PLANIT"
+            ],
+            "started": "2026-06-01",
+            "status": "permitted",
+            "url": "https://council.example/applications/1"
+          },
+          {
+            "address": "1 Example Street Exampleton EX1 1AA",
+            "authority": "Exampleton",
+            "decided": null,
+            "description": "Erection of a rear extension",
+            "distance_metres": 236.0,
+            "reference": "26/00002/FUL",
+            "size": "other",
+            "sources": [
+              "PLANIT"
+            ],
+            "started": "2026-06-01",
+            "status": "pending",
+            "url": "https://council.example/applications/1"
+          }
+        ],
+        "count": 2,
+        "count_is_minimum": false,
+        "major_applications": [],
+        "major_radius_metres": 250.0,
+        "search_radius_metres": 500.0,
+        "sources": {
+          "london_planning_datahub": {
+            "status": "outside_london"
+          },
+          "planit": {
+            "listed_in_full": true,
+            "major_search_complete": true,
+            "matched": 2,
+            "status": "read"
+          }
+        },
+        "started_within_days": 1095
+      },
+      "id": "development.applications",
+      "provenance": {
+        "cached": false,
+        "distance_metres": 149.0,
+        "licence": "No published licence",
+        "match_type": "PROXIMITY_METRES",
+        "retrieved_at": "[timestamp]",
+        "source_dataset": "PlanIt planning applications",
+        "source_id": "PLANIT",
+        "source_url": "https://www.planit.org.uk/",
+        "stale": false
+      },
+      "severity": "INFO",
+      "summary": "2 planning applications started in the last three years lie within 500 m of this postcode's centre; the nearest is 149 m away: \"Erection of a rear extension\" (reference 26/00001/FUL, Exampleton). None within 250 m is recorded as a major development.",
+      "title": "Nearby planning applications"
     },
     {
       "category": "ENVIRONMENT",
@@ -617,7 +698,7 @@ expression: stable(report)
   "summary": {
     "amber": 1,
     "clear": 9,
-    "info": 1,
+    "info": 2,
     "red": 1,
     "unavailable": 3
   }

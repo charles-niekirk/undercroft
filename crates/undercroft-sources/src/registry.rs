@@ -61,6 +61,8 @@ pub fn register(
         &urls.ea_environment_url,
         &urls.nrw_flood_url,
         &urls.sepa_flood_url,
+        &urls.planit_url,
+        &urls.london_datahub_url,
     ]
     .into_iter()
     .flatten()
@@ -146,6 +148,12 @@ pub fn register(
         Some(url) => crate::ea_environment::EaEnvironment::with_base_url(&mocked.upstream, url)?,
         None => crate::ea_environment::EaEnvironment::new(&config.upstream)?,
     });
+
+    // 4.1 nearby planning applications (PlanIt and the London Planning Datahub, each behind
+    // its own flag: NOT_CONFIGURED unless one is on)
+    let builder = builder.source(crate::planning_applications::PlanningApplications::new(
+        config,
+    )?);
 
     // 4.3 deprivation (UNAVAILABLE / NOT_CONFIGURED without the database)
     let builder = builder.source(crate::deprivation::Deprivations::new(

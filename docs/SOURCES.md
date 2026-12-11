@@ -24,8 +24,8 @@ under "Upstream notes" in the PR body.
 | EPC API | Address list, energy and fabric | Bearer token (GOV.UK One Login) | E & W | 6,000 / 5 min | 30 d | 3.2 |
 | Ofcom broadband | Coverage per UPRN | Subscription key (approval) | UK | 100/min, 50k per 28 d (basic) | 7 d (terms: ≤ 1 month) | 3.5 |
 | HMLR Price Paid (SPARQL) | Sales history, tenure | None | E & W | "Polite" | 7 d | 3.6 |
-| PlanIt | Nearby planning applications | None | UK councils | 429 + Retry-After | 24 h | 4.1 |
-| London Planning Datahub | Nearby applications (London) | None | London | Unknown | 24 h | 4.1 |
+| PlanIt | Nearby planning applications | None (opt-in flag) | UK councils | **About 1 req/min is what its FAQ asks for**, 300/day cap, 429 + Retry-After | 24 h | 4.1 |
+| London Planning Datahub | Nearby applications (London) | None (opt-in flag) | London | None published (we use 2 req/s, burst 4) | 24 h | 4.1 |
 | Coal Authority (ArcGIS Online) | Coal mining reporting area | None | GB coalfields | None published (we use 5 req/s per layer, 10 req/s in all) | 30 d | 4.2 |
 | BGS/UKHSA radon atlas (bulk) | Radon potential (1 km) | None | GB | n/a | Yearly | 4.2 |
 | IMD 2025 / WIMD 2025 (bulk) | Deprivation | None | E / W | n/a | Yearly | 4.3 |
@@ -1095,26 +1095,92 @@ Loaded by `undercroft ingest os-open-uprn` and `undercroft ingest onsud` (PR 3.1
 
 ## PlanIt (nearby planning applications)
 
+Verified by hand on 2026-12-11. Read with the London Datahub by one source, which
+produces the card `development.applications` (listed as `PLANIT` in `/v1/sources`).
+
 - **Endpoint:** `GET https://www.planit.org.uk/api/applics/json`
-  - Parameters: `lat`, `lng`, `krad` (km), `recent` (days), `pg_sz`, `pcode`,
-    `select`, `compress`.
-  - Limits: at most 5,000 records or 1,000 kB per request.
-  - Records include `uprn`, `location` and `distance`.
-- **Rate limit:** enforced with 429 + `Retry-After`; no numbers published.
-- **⚠ Terms:** no published licence or commercial-use terms. It is a one-person,
-  donation-funded service, and the planning documents it links are copyright. **Ask
-  the operator before using it in production.** Behind
-  `UNDERCROFT_ENABLE_PLANIT`.
+  - Parameters: `lat`, `lng`, `krad` (km), `recent` (days back from an
+    application's **start date**), `app_size` (`Large` = major, `Medium`, `Small`),
+    `app_state` (`Permitted`, `Undecided`, `Rejected`, `Withdrawn`, `Referred`,
+    `Unresolved`, `Other`), `pg_sz` (default 300, at most 5,000; also 1,000 kB per
+    request), `page` / `index`, `sort`, `select`, `compress`, `pcode`.
+  - The envelope is `{from, to, total, records, secs_taken}`. `total` is the whole
+    match count, so a page can be checked for being cut off.
+  - A `krad` search returns nearest first. `distance` (km) is only returned when
+    named in `select` (undocumented, works), and we recompute it from `location_x`
+    / `location_y` anyway. `select` also keeps applicant and agent fields out of
+    what we read.
+  - A dense area is large: 3,393 applications within about 500 m of central London
+    with no `recent` filter. We ask for the nearest 100 within 500 m and the last
+    three years. Only if that page ends before the 250 m major radius do we ask
+    again, for `app_size=Large` within 250 m.
+  - **The two reads are cached apart (24 h each).** PlanIt cannot be asked twice in
+    a minute, so on a cold report in a dense area the second request is refused by
+    our own pacing at once: the card is INFO with a caveat that major developments
+    "have not been checked yet", and that report is not kept. The next report, a
+    minute on, takes the nearest page from the cache and spends its one request on
+    the majors, which is when an AMBER can appear.
+- **Errors:** 403 for a bad User-Agent or a blocked IP, 400 with an `error` field
+  for other bad requests (including queries that run past about 45 s), 429 with
+  `Retry-After`.
+- **Rate limit:** the FAQ gives **one request a minute** as safe, a cap of about
+  300 a day, and asks bulk users to run between 18:00 and 06:00. It also asks for a
+  fixed identifier **including an email address** in the User-Agent. We send the
+  shared client's User-Agent, which has a GitHub URL and no email. The client takes
+  one request a minute and a 300-a-day budget (given back evenly, and holding at
+  most 20 at a time), allows one in flight, never retries, and goes quiet for the `Retry-After` (10 minutes without one)
+  after a 429 and for an hour after a 403. A cold report can therefore come back
+  `UNAVAILABLE` / `RATE_LIMITED` rather than wait; it is cached for 24 h.
+- **Coverage:** data from about 2000. Roughly 64% of locations are exact, 27% are
+  derived from the postcode and about 9% have none, and the last are never found
+  by a spatial search. So the card always says coverage may be incomplete, even
+  when nothing is found. Applicant names are not stored ("See source").
+- **⚠ Terms:** no licence. The FAQ says the data may be used for anything with no
+  attribution needed, but that it is "not wise" to base a commercial service on the
+  API. The planning documents it links to are copyright and we never fetch them. It
+  is a one-person, donation-funded service. **Ask the operator before using it in
+  production.** Behind `UNDERCROFT_ENABLE_PLANIT`, off by default; when off, the
+  source reports `NOT_CONFIGURED` rather than failing startup.
 
 ## Planning London Datahub
 
-- **Endpoint:** `planningdata.london.gov.uk/api-guest/applications/_search`, an open
-  Elasticsearch endpoint that accepts GET or POST.
-  - The geo field is `centroid` (use `geo_distance`). There is no `location` field,
-    and `_mapping` is blocked.
+Verified by hand on 2026-12-11.
+
+- **Endpoint:** `https://planningdata.london.gov.uk/api-guest/applications/_search`,
+  an open Elasticsearch endpoint (about 1.31 M applications). We `POST` a JSON
+  query; `GET` with `q=` also works. The root of the host is a stock nginx page and
+  no documentation, licence or rate limit is published. Imperva sits in front.
+  - The geo field is `centroid` and **its `lat` / `lon` are strings**. Use
+    `geo_distance` as a filter and `_geo_distance` to sort. There is no `location`
+    field, and `_mapping` is blocked.
+  - `valid_date` and `decision_date` are real `date` fields that print as
+    `dd/MM/yyyy`, so a `range` filter with `"format": "dd/MM/yyyy"` compares dates,
+    not text. Checked on 2026-12-11 with four `size: 0` / `size: 12` queries around
+    one point in central London (500 m): 4,075 applications with no filter; 3,699
+    since 01/01/2000; 1,568 since 11/12/2023, with dates running on through 2024
+    whatever their day; and a calendar-year-2025 range returned only 2025 dates
+    (523). Text comparison would have mixed years.
+  - Size: the only signal is `development_type`, a keyword (`Major dwellings`,
+    `Major retail and service`, `Major all other major developments`, `Minor …`,
+    `Other house holder developments`, or null). `prefix: Major` finds the majors,
+    and it is case-sensitive. `application_type` is analysed text, not
+    aggregatable.
+  - `decision` and `status` are free text that varies by borough (`Approved`,
+    `TRN`, `Application Under Consideration`, …). A negated approval ("Not
+    approved", "Not permitted") is a refusal, never an approval. An unrecognised
+    value is treated as unknown status, which stays eligible for AMBER. `lpa_name` is clean; `borough`
+    is not.
+  - `track_total_hits: true` gives an exact total, and `_source` filtering works.
   - Syncs daily from the London boroughs.
+- **Limits:** none published. We use 2 req/s (burst 4).
+- **Coverage:** the boroughs only. We ask the Datahub only about a property whose
+  local authority district (from the geocoder) is one of the 33 London planning
+  authorities (the 32 boroughs and the City of London). A box around Greater London
+  is used only when the district is unknown, because it takes in Watford, Epsom,
+  Dartford and Brentwood. With PlanIt off, a property outside London makes the card
+  `UNAVAILABLE` / `NOT_CONFIGURED`, never `CLEAR`.
 - **⚠ Terms:** the endpoint appears in the GLA's own technical PDF, but no licence is
-  published. Behind `UNDERCROFT_ENABLE_LONDON_DATAHUB`.
+  published. Behind `UNDERCROFT_ENABLE_LONDON_DATAHUB`, off by default.
 
 ## Deprivation (bulk)
 
