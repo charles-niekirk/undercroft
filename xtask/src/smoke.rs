@@ -35,9 +35,17 @@ use undercroft_upstream::ErrorChain;
 use crate::{fixtures::describe, pipeline::Pipeline};
 
 /// England with every source (dense planning data), England with features
-/// in every flood layer, and Northern Ireland's police: few enough to keep
-/// the live calls to about 50, most of them the police's 12 months each.
-pub const POSTCODES: &[&str] = &["BA1 1LN", "GL20 5SL", "BT1 5GS", COAL_CANARY];
+/// in every flood layer, Northern Ireland's police, and a canary each for NRW
+/// and SEPA: few enough to keep
+/// the live calls to about 70, most of them the police's 12 months each.
+pub const POSTCODES: &[&str] = &[
+    "BA1 1LN",
+    "GL20 5SL",
+    "BT1 5GS",
+    COAL_CANARY,
+    NRW_CANARY,
+    SEPA_CANARY,
+];
 
 /// A postcode whose centre is inside a Coal Authority Development High Risk
 /// Area (checked December 2026). An `ArcGIS` layer that is renamed, emptied or
@@ -45,6 +53,16 @@ pub const POSTCODES: &[&str] = &["BA1 1LN", "GL20 5SL", "BT1 5GS", COAL_CANARY];
 /// this one must stay AMBER: if it does not, every "outside the reporting
 /// area" is in doubt.
 const COAL_CANARY: &str = "WN6 7TN";
+
+/// A Cardiff postcode whose centre is inside NRW's Low risk rivers and sea
+/// polygons (checked December 2026). A WFS layer that is renamed, emptied or
+/// queried with the axes swapped answers "nothing here" without failing to
+/// decode, so its rivers and sea card must name a band.
+const NRW_CANARY: &str = "CF11 6HX";
+
+/// A postcode near Stirling whose centre is inside SEPA's coastal High, Medium
+/// and Low likelihood extents (checked December 2026), for the same reason.
+const SEPA_CANARY: &str = "FK7 7LF";
 
 /// Fails the smoke check when a warning says this.
 fn is_drift(text: &str) -> bool {
@@ -137,17 +155,34 @@ async fn pass(pipeline: &Pipeline) -> anyhow::Result<Pass> {
 /// What is wrong with `postcode`'s cards if it is a canary that no longer
 /// finds what it must. A card that is `UNAVAILABLE` is weather, not drift.
 fn canary_problem(postcode: &str, cards: &[CatchCard]) -> Option<String> {
-    if postcode != COAL_CANARY {
-        return None;
-    }
-    let card = cards
-        .iter()
-        .find(|card| card.id().as_str() == "ground.coal-mining")?;
-    match card.severity() {
-        Severity::Amber | Severity::Unavailable => None,
-        other => Some(format!(
-            "{postcode} is in a Development High Risk Area, but the coal mining card is {other:?}"
-        )),
+    let find = |id: &str| cards.iter().find(|card| card.id().as_str() == id);
+    match postcode {
+        COAL_CANARY => {
+            let card = find("ground.coal-mining")?;
+            match card.severity() {
+                Severity::Amber | Severity::Unavailable => None,
+                other => Some(format!(
+                    "{postcode} is in a Development High Risk Area, but the coal mining card is \
+                     {other:?}"
+                )),
+            }
+        }
+        NRW_CANARY | SEPA_CANARY => {
+            let card = find("flood.rivers-sea")?;
+            let named = card
+                .details()
+                .and_then(|details| details.get("risk_band"))
+                .is_some_and(|band| !band.is_null());
+            if named || card.severity() == Severity::Unavailable {
+                None
+            } else {
+                Some(format!(
+                    "{postcode} is inside a mapped flood extent, but its rivers and sea card \
+                     names no band"
+                ))
+            }
+        }
+        _ => None,
     }
 }
 
