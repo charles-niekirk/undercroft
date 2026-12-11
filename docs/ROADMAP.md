@@ -405,7 +405,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
 
 ## Phase 4 — Nearby development and further hazards
 
-- [ ] **4.1 Nearby planning applications** ∥ — `feat/4.1-planning-applications`
+- [x] **4.1 Nearby planning applications** ∥ — `feat/4.1-planning-applications`
   - Depends on: 2.7
   - Model: **Sonnet 5.5** (two clients and deduplication)
   - PlanIt `GET /api/applics/json?lat&lng&krad=0.5&recent=…`. Honour 429 and

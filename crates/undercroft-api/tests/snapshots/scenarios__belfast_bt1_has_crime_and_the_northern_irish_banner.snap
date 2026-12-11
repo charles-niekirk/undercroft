@@ -216,6 +216,23 @@ expression: stable(report)
       "unavailable_reason": "OUT_OF_JURISDICTION"
     },
     {
+      "category": "NEARBY_DEVELOPMENT",
+      "caveats": [],
+      "id": "development.applications",
+      "provenance": {
+        "cached": false,
+        "licence": "No published licence",
+        "source_dataset": "PlanIt planning applications",
+        "source_id": "PLANIT",
+        "source_url": "https://www.planit.org.uk/",
+        "stale": false
+      },
+      "severity": "UNAVAILABLE",
+      "summary": "This service is not set up to use this source, so this check was not made.",
+      "title": "Nearby planning applications",
+      "unavailable_reason": "NOT_CONFIGURED"
+    },
+    {
       "category": "ENVIRONMENT",
       "caveats": [],
       "id": "environment.landfill",
@@ -383,6 +400,6 @@ expression: stable(report)
     "clear": 0,
     "info": 1,
     "red": 0,
-    "unavailable": 10
+    "unavailable": 11
   }
 }

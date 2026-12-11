@@ -1,0 +1,90 @@
+{
+ "key": "GET https://www.planit.org.uk/api/applics/json?compress=on&krad=0.515&lat=51.50000&lng=-0.10000&pg_sz=100&recent=1095&select=uid%2Creference%2Caltid%2Carea_name%2Caddress%2Cdescription%2Capp_size%2Capp_state%2Cstart_date%2Cdecided_date%2Clocation%2Curl%2Clink%2Cdistance&sort=distance",
+ "recorded_at": "2026-12-11T21:50:00Z",
+ "request": {
+  "method": "GET",
+  "url": "https://www.planit.org.uk/api/applics/json?compress=on&krad=0.515&lat=51.50000&lng=-0.10000&pg_sz=100&recent=1095&select=uid%2Creference%2Caltid%2Carea_name%2Caddress%2Cdescription%2Capp_size%2Capp_state%2Cstart_date%2Cdecided_date%2Clocation%2Curl%2Clink%2Cdistance&sort=distance"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json"
+  },
+  "body": {
+   "json": {
+    "from": 0,
+    "to": 2,
+    "total": 3,
+    "secs_taken": 0.05,
+    "records": [
+     {
+      "uid": "26/00101/FUL",
+      "reference": null,
+      "altid": null,
+      "area_name": "Exampleton",
+      "address": "3 Example Street Exampleton ZZ1 1ZZ",
+      "description": "Replacement windows",
+      "app_size": "Small",
+      "app_state": "Permitted",
+      "start_date": "2026-05-14",
+      "decided_date": "2026-08-03",
+      "location": {
+       "coordinates": [
+        -0.1,
+        51.50054
+       ],
+       "type": "Point"
+      },
+      "url": "https://council.example/applications/26-00101-FUL",
+      "link": "https://planit.example/planapplic/Exampleton/26/00101/FUL/",
+      "distance": 0.0
+     },
+     {
+      "uid": "26/00102/MAJ",
+      "reference": null,
+      "altid": null,
+      "area_name": "Exampleton",
+      "address": "Sample Road Exampleton ZZ1 2ZZ",
+      "description": "Erection of a mixed-use development of 60 flats with ground floor shops",
+      "app_size": "Large",
+      "app_state": "Undecided",
+      "start_date": "2026-05-14",
+      "decided_date": null,
+      "location": {
+       "coordinates": [
+        -0.1,
+        51.501709
+       ],
+       "type": "Point"
+      },
+      "url": "https://council.example/applications/26-00102-MAJ",
+      "link": "https://planit.example/planapplic/Exampleton/26/00102/MAJ/",
+      "distance": 0.0
+     },
+     {
+      "uid": "26/00103/HOU",
+      "reference": null,
+      "altid": null,
+      "area_name": "Exampleton",
+      "address": "7 Example Street Exampleton ZZ1 1ZZ",
+      "description": "Loft conversion with rear dormer",
+      "app_size": "Small",
+      "app_state": "Undecided",
+      "start_date": "2026-05-14",
+      "decided_date": null,
+      "location": {
+       "coordinates": [
+        -0.1,
+        51.502788
+       ],
+       "type": "Point"
+      },
+      "url": "https://council.example/applications/26-00103-HOU",
+      "link": "https://planit.example/planapplic/Exampleton/26/00103/HOU/",
+      "distance": 0.0
+     }
+    ]
+   }
+  }
+ }
+}

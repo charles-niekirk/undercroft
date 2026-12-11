@@ -112,3 +112,16 @@ Recording needs `UNDERCROFT_OFCOM_KEY` (a single key; the developer portal shows
 primary and a secondary, and the value must be one of them). The recorder redacts the
 `Ocp-Apim-Subscription-Key` header, and `recording_redacts_the_subscription_key` records
 through the real client and checks the file.
+
+## Planning application fixtures
+
+`fixtures/planit/` and `fixtures/london_planning_datahub/` are **hand-written**, not
+recorded: real planning records carry site addresses and descriptions. They follow
+the structure of the live responses of 2026-12-11 (envelope, nulls, string
+`centroid` coordinates, `dd/MM/yyyy` dates). Every address, reference, council,
+description and UID is made up (the fictional town of Exampleton, near
+`51.5, -0.1`), and no applicant or agent field is written.
+`the_fixtures_hold_only_fictional_values_and_no_names` in
+`crates/undercroft-sources/tests/planning_applications.rs` fails on anything
+outside its allow-list. The file names are the replay keys, so a changed request
+means a changed name: the test fails with the key it wanted.
