@@ -286,12 +286,7 @@ mod tests {
     fn nothing_readable_is_an_error_not_an_empty_postcode() {
         assert!(parse(r#"{"Availability":[{"UPRN":"x"}]}"#).is_err());
         // Whereas an empty list is just empty.
-        assert!(
-            parse(r#"{"Count":0,"Availability":[]}"#)
-                .unwrap()
-                .rows
-                .is_empty()
-        );
+        assert_eq!(parse(r#"{"Count":0,"Availability":[]}"#).unwrap().rows, []);
     }
 
     #[test]

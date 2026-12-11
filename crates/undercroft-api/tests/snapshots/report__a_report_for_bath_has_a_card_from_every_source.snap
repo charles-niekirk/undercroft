@@ -43,6 +43,14 @@ expression: stable(report)
     {
       "text": "Price Paid Data contains address data processed against Ordnance Survey's AddressBase Premium product, which incorporates Royal Mail's PAF® database (Address Data). Royal Mail and Ordnance Survey permit the use of the Address Data for personal and/or non-commercial use, and to display it for the purpose of providing residential property price information services. Any other use of the Address Data needs Royal Mail's permission (address.management@royalmail.com).",
       "url": "https://www.gov.uk/government/statistical-data-sets/price-paid-data-downloads"
+    },
+    {
+      "text": "Powered by Ofcom API",
+      "url": "https://www.ofcom.org.uk/siteassets/resources/images/illustrations/logos/powered-by-ofcom-api.png"
+    },
+    {
+      "text": "The data displayed on broadband coverage availability uses source data from Ofcom. The predicted speeds provided in the API data are provided by the leading UK ISPs. We understand that Ofcom did not receive data for every premise in the UK and that Ofcom continue to work with industry to fill in the gaps. If no predictions are shown for your address this does not necessarily mean broadband is not available and we suggest that you check availability on the ISP websites. For further information about the Ofcom APIs read their FAQs.",
+      "url": "https://www.ofcom.org.uk/__data/assets/pdf_file/0012/130215/API-FAQs.pdf"
     }
   ],
   "cards": [
@@ -122,6 +130,43 @@ expression: stable(report)
       "severity": "RED",
       "summary": "A Flood Warning (flooding is expected) is in force for River Avon at Bath. The centre of BA1 1LN lies inside this area.",
       "title": "Live flood warnings"
+    },
+    {
+      "category": "CONNECTIVITY",
+      "caveats": [
+        "These are speeds Ofcom's data predicts, from the UK's leading internet providers, not guarantees. Ofcom did not receive data for every premises: if no prediction is shown for an address, that does not mean broadband is unavailable. Check availability on the providers' own websites."
+      ],
+      "details": {
+        "addresses": 2,
+        "addresses_by_tier": {
+          "Basic": 0,
+          "Superfast": 1,
+          "Ultrafast": 1,
+          "no_prediction": 0
+        },
+        "best_down_mbit": 1800,
+        "best_tier": "Ultrafast",
+        "gigabit_capable_addresses": 1,
+        "property_match": "not_chosen",
+        "scope": "postcode",
+        "unreadable_rows": 0,
+        "worst_down_mbit": 80,
+        "worst_tier": "Superfast"
+      },
+      "id": "broadband.coverage",
+      "provenance": {
+        "cached": false,
+        "licence": "Ofcom API terms of use 2025",
+        "match_type": "POSTCODE_MATCH",
+        "retrieved_at": "[timestamp]",
+        "source_dataset": "Ofcom Connected Nations fixed broadband coverage (predicted speeds)",
+        "source_id": "OFCOM_BROADBAND",
+        "source_url": "https://checker.ofcom.org.uk/en-gb/broadband-coverage",
+        "stale": false
+      },
+      "severity": "AMBER",
+      "summary": "This is a summary of the postcode (2 addresses in Ofcom's data), not of one property. Predicted download speeds run from 80 Mbit/s at the slowest address to 1800 Mbit/s at the fastest; 1 of them has no Ultrafast broadband predicted.",
+      "title": "Broadband (postcode summary)"
     },
     {
       "category": "NEIGHBOURHOOD",
@@ -422,7 +467,7 @@ expression: stable(report)
     "postcode": "BA1 1LN"
   },
   "summary": {
-    "amber": 0,
+    "amber": 1,
     "clear": 5,
     "info": 1,
     "red": 1,

@@ -16,7 +16,7 @@ use sqlx::PgPool;
 use time::OffsetDateTime;
 use undercroft_api::{PROBLEM_JSON, Reports};
 use undercroft_cache::{Cache, Clock};
-use undercroft_sources::{Overrides, SourcesConfig, epc::EpcToken};
+use undercroft_sources::{Overrides, SourcesConfig, broadband::OfcomKey, epc::EpcToken};
 use undercroft_upstream::{RateLimit, Url};
 use wiremock::{
     Mock, MockServer, ResponseTemplate,
@@ -41,6 +41,9 @@ const WINDOW: [&str; 12] = [
     "2025-10", "2025-11", "2025-12", "2026-01", "2026-02", "2026-03", "2026-04", "2026-05",
     "2026-06", "2026-07", "2026-08", "2026-09",
 ];
+
+/// Ofcom's broadband coverage for the postcode (the proxy's path).
+const OFCOM_PATH: &str = "/broadband/coverage/BA11LN";
 
 /// HM Land Registry's SPARQL endpoint.
 const PRICE_PAID_PATH: &str = "/landregistry/query";
@@ -142,6 +145,22 @@ async fn serve_sources(server: &MockServer) {
         serve_month(server, month, json_body(&burglaries(month, 3))).await;
     }
 
+    // Two made-up addresses: the building the UPRN tests ask about has
+    // Ultrafast, the other has only Superfast.
+    serve(
+        server,
+        OFCOM_PATH,
+        json_body(&json!({
+            "PostCode": "BA11LN",
+            "Count": 2,
+            "Availability": [
+                ofcom_row(BUILDING, (19, 1), None, Some((1800, 220))),
+                ofcom_row(999_000_000_002, (19, 1), Some((80, 20)), None),
+            ],
+        })),
+    )
+    .await;
+
     // No recorded sale.
     serve(
         server,
@@ -152,6 +171,28 @@ async fn serve_sources(server: &MockServer) {
         ),
     )
     .await;
+}
+
+/// One made-up row of Ofcom's coverage: speeds are (down, up) in Mbit/s, and
+/// a tier that is not available is `-1`, as Ofcom writes it.
+fn ofcom_row(
+    uprn: u64,
+    basic: (i64, i64),
+    superfast: Option<(i64, i64)>,
+    ultrafast: Option<(i64, i64)>,
+) -> Value {
+    let tier = |t: Option<(i64, i64)>| t.unwrap_or((-1, -1));
+    let (sf, uf) = (tier(superfast), tier(ultrafast));
+    let best = [basic, sf, uf].into_iter().max().unwrap();
+    json!({
+        "UPRN": uprn,
+        "AddressShortDescription": "1, MADE UP ROAD",
+        "PostCode": "BA11LN",
+        "MaxBbPredictedDown": basic.0, "MaxBbPredictedUp": basic.1,
+        "MaxSfbbPredictedDown": sf.0, "MaxSfbbPredictedUp": sf.1,
+        "MaxUfbbPredictedDown": uf.0, "MaxUfbbPredictedUp": uf.1,
+        "MaxPredictedDown": best.0, "MaxPredictedUp": best.1,
+    })
 }
 
 async fn serve_month(server: &MockServer, month: &str, response: ResponseTemplate) {
@@ -200,9 +241,10 @@ fn reports_with(server: &MockServer, setup: Setup) -> Reports {
             // ages (and the snapshots) do not change as time passes.
             epc_today: Some(time::macros::date!(2026 - 12 - 08)),
             price_paid_url: Some(base.join(PRICE_PAID_PATH).unwrap()),
-            ofcom_url: None,
+            ofcom_url: Some(base.clone()),
         },
         epc_token: Some(EpcToken::new("test-token").unwrap()),
+        ofcom_key: Some(OfcomKey::new("test-key").unwrap()),
         ..SourcesConfig::default()
     };
     reports_from(&config, setup)
@@ -262,6 +304,25 @@ async fn a_report_for_bath_has_a_card_from_every_source() {
     assert_eq!(report["jurisdiction"]["country"], "ENGLAND");
     assert_eq!(card(&report, "flood.live")["severity"], "RED");
     assert_eq!(card(&report, "crime.street")["severity"], "INFO");
+    // Postcode precision: rated by the worst of the postcode's addresses.
+    let broadband = card(&report, "broadband.coverage");
+    assert_eq!(broadband["severity"], "AMBER", "{broadband:#}");
+    assert_eq!(broadband["provenance"]["match_type"], "POSTCODE_MATCH");
+    let attributions = report["attributions"].to_string();
+    assert!(
+        attributions.contains("Powered by Ofcom API"),
+        "{attributions}"
+    );
+    assert!(
+        attributions.contains("does not necessarily mean"),
+        "{attributions}"
+    );
+    // Ofcom was asked for the compact postcode, with the key in its header
+    // and nowhere in the report.
+    let asked = server.received_requests().await.unwrap();
+    let ofcom = asked.iter().find(|r| r.url.path() == OFCOM_PATH).unwrap();
+    assert_eq!(ofcom.headers["ocp-apim-subscription-key"], "test-key");
+    assert!(!report.to_string().contains("test-key"));
     for card in report["cards"].as_array().unwrap() {
         if card["id"] == "epc.certificate" {
             // A postcode-only report has no property to match a certificate to.
@@ -597,6 +658,7 @@ async fn sources_lists_postcodes_io_then_every_source_with_its_circuit() {
             "POLICE_UK",
             "EPC",
             "HMLR_PRICE_PAID",
+            "OFCOM_BROADBAND",
         ]
     );
     for source in &sources {
@@ -779,6 +841,11 @@ async fn a_uprn_in_the_postcode_puts_every_source_at_the_building(pool: PgPool) 
     assert_eq!(walls["severity"], "RED", "{walls:#}");
     assert_eq!(walls["provenance"]["match_type"], "UPRN_MATCH");
     assert_eq!(card(&report, "epc.rental-minimum")["severity"], "AMBER");
+    // Ofcom's row for the building itself, not the postcode's worst.
+    let broadband = card(&report, "broadband.coverage");
+    assert_eq!(broadband["severity"], "CLEAR", "{broadband:#}");
+    assert_eq!(broadband["provenance"]["match_type"], "UPRN_MATCH");
+    assert_eq!(broadband["details"]["tier"], "Ultrafast");
     assert!(!report.to_string().contains("Example Street"), "{report:#}");
     let attributions = report["attributions"].to_string();
     for owed in [
@@ -831,6 +898,11 @@ async fn a_uprn_that_cannot_be_placed_in_the_postcode_falls_back_to_its_centre(p
                 if card["id"] == "epc.certificate" {
                     card["summary"] = Value::Null;
                 }
+                // Broadband says that the chosen property was not used.
+                if card["id"] == "broadband.coverage" {
+                    card["summary"] = Value::Null;
+                    card["details"]["property_match"] = Value::Null;
+                }
             }
         }
         assert!(cards == plain_cards, "{uprn}");
@@ -839,6 +911,9 @@ async fn a_uprn_that_cannot_be_placed_in_the_postcode_falls_back_to_its_centre(p
             summary.contains("See the report's precision note"),
             "{summary}"
         );
+        let broadband = card(&report, "broadband.coverage");
+        assert_eq!(broadband["details"]["property_match"], "uprn_not_used");
+        assert_eq!(broadband["severity"], "AMBER", "{broadband:#}");
         assert_eq!(report["attributions"], plain["attributions"], "{uprn}");
     }
     // The building in another postcode was never asked about.
