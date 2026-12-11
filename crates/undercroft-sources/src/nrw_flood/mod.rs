@@ -36,7 +36,7 @@ use client::{NrwClient, NrwLayer, RIVERS, SEA, SURFACE_WATER};
 pub const TTL: Duration = Duration::from_hours(30 * 24);
 
 /// NRW's attribution statement for Flood Risk Assessment Wales. It is NRW's
-/// wording except for the year after "Wallingford HydroSolutions Limited",
+/// wording except for the year after the `HydroSolutions` copyright line,
 /// which NRW's page carries as the current year (2026 in December 2026): it
 /// would only go stale here.
 pub const ATTRIBUTION: &str = "Contains Natural Resources Wales information © Natural Resources \
