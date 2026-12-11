@@ -30,6 +30,17 @@ pub enum Locator {
         /// The item id.
         id: &'static str,
     },
+    /// A file at a fixed URL, for a publisher with no listing to ask. Nothing
+    /// says what it holds or whether it has changed, so it is downloaded
+    /// afresh on each day it is asked for, and only `max_size` bounds it.
+    Url {
+        /// The file's URL.
+        url: &'static str,
+        /// The local file name, which gets the day's date added.
+        file_name: &'static str,
+        /// The most bytes to accept; a larger body is abandoned.
+        max_size: u64,
+    },
 }
 
 /// The base URLs of the services releases are found on. Tests point these at
@@ -62,6 +73,8 @@ pub struct Download {
     pub size: Option<u64>,
     /// Its MD5 as lowercase hex, if published.
     pub md5: Option<String>,
+    /// The most bytes to accept when `size` is not published.
+    pub max_size: Option<u64>,
 }
 
 /// One file in an OS Downloads API product listing.
@@ -114,6 +127,7 @@ pub async fn locate(
                 file_name: safe_file_name(&file.file_name)?,
                 size: Some(file.size),
                 md5: Some(file.md5.to_ascii_lowercase()),
+                max_size: None,
             })
         }
         Locator::ArcGisItem { id } => {
@@ -129,6 +143,28 @@ pub async fn locate(
                 file_name: format!("{stem}-{}.{extension}", item.modified),
                 size: Some(item.size),
                 md5: None,
+                max_size: None,
+            })
+        }
+        Locator::Url {
+            url,
+            file_name,
+            max_size,
+        } => {
+            let name = safe_file_name(file_name)?;
+            let (stem, extension) = name.rsplit_once('.').unwrap_or((&name, "zip"));
+            let today = time::OffsetDateTime::now_utc().date();
+            Ok(Download {
+                url: url.to_owned(),
+                file_name: format!(
+                    "{stem}-{:04}{:02}{:02}.{extension}",
+                    today.year(),
+                    u8::from(today.month()),
+                    today.day()
+                ),
+                size: None,
+                md5: None,
+                max_size: Some(max_size),
             })
         }
     }
@@ -178,8 +214,12 @@ pub async fn fetch(
     let started = std::time::Instant::now();
     // A body larger than the publisher said is wrong; stop before it can
     // fill the disk.
-    http.to_file(download.url.as_str(), &path, download.size)
-        .await?;
+    http.to_file(
+        download.url.as_str(),
+        &path,
+        download.size.or(download.max_size),
+    )
+    .await?;
     tracing::info!(secs = started.elapsed().as_secs(), "downloaded");
 
     if let Err(error) = verify(&path, download).await {

@@ -20,6 +20,7 @@ mod load;
 mod lookup;
 mod onsud;
 mod os_open_uprn;
+mod radon;
 
 pub use archive::{Archive, CsvFile, Row};
 pub use dataset::{Dataset, Options, Outcome, dataset, datasets, ingest, load_archive};
@@ -28,4 +29,6 @@ pub use fetch::{Download, Endpoints, Locator, fetch, locate, verify};
 pub use load::{
     DatasetMeta, IndexSpec, Load, LoadedDataset, Release, RowWriter, TableSpec, loaded_dataset,
 };
-pub use lookup::{LookupError, PostcodeUprn, UprnPoint, postcode_uprns, uprn_point};
+pub use lookup::{
+    LookupError, PostcodeUprn, RadonSquare, UprnPoint, postcode_uprns, radon_squares, uprn_point,
+};
