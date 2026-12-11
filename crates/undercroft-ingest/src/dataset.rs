@@ -11,7 +11,7 @@ use crate::archive::Archive;
 use crate::fetch::{Endpoints, Locator, fetch, locate};
 use crate::{
     DatasetMeta, DerivedSpec, IngestError, Load, Release, RowWriter, TableSpec, deprivation, onsud,
-    os_open_uprn, police,
+    os_open_uprn, police, radon,
 };
 
 /// A bulk dataset: where its table goes and how to read its releases.
@@ -45,6 +45,7 @@ pub fn datasets() -> &'static [&'static dyn Dataset] {
     static DATASETS: &[&dyn Dataset] = &[
         &os_open_uprn::OsOpenUprn,
         &onsud::Onsud,
+        &radon::Radon,
         &police::PoliceArchive,
         &deprivation::Imd,
         &deprivation::Wimd,

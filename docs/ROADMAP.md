@@ -418,7 +418,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
   - Each source has its own enable flag (`UNDERCROFT_ENABLE_PLANIT`,
     `UNDERCROFT_ENABLE_LONDON_DATAHUB`), because neither publishes licence terms (see
     SOURCES.md).
-- [ ] **4.2 Ground hazards** ∥ — `feat/4.2-ground-hazards`
+- [x] **4.2 Ground hazards** ∥ — `feat/4.2-ground-hazards`
   - Depends on: 2.7, 3.1
   - Model: **Sonnet 5.5** (an ArcGIS point query plus a small ingest)
   - Coal Authority Development High Risk Area and coal mining reporting area, via an
@@ -449,7 +449,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
       month from the archive.
   - Crime severity re-tuned: AMBER when the LSOA is in the top decile nationally, or
     its 12-month trend is up more than 25% against the previous 12 months.
-- [ ] **4.4 EA extras** ∥ — `feat/4.4-ea-extras`
+- [x] **4.4 EA extras** ∥ — `feat/4.4-ea-extras`
   - Depends on: 2.7
   - Model: **Sonnet 5.5** (repeats the 2.4 pattern)
   - All via EA OGC API Features:

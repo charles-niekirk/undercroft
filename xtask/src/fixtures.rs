@@ -30,6 +30,7 @@ use undercroft_sources::{
     SourcesConfig,
     broadband::BROADBAND_CARD,
     epc::{CERTIFICATE_CARD, EpcToken},
+    radon::RADON,
 };
 use undercroft_upstream::{FixtureMode, UpstreamConfig};
 
@@ -240,7 +241,8 @@ fn check(
 /// not an upstream's bad moment: out of jurisdiction anywhere, for EPC, no
 /// property to match (no UPRN, or no certificate) or no token, and for
 /// broadband no key (scenarios never record Ofcom: its rows are per-UPRN
-/// data that its terms do not let us keep as a dataset).
+/// data that its terms do not let us keep as a dataset), and for radon no
+/// database (the atlas is read from `PostGIS`, which a recording lacks).
 fn expected(card: &CatchCard, reason: UnavailableReason) -> bool {
     reason == UnavailableReason::OutOfJurisdiction
         || (*card.id() == CERTIFICATE_CARD
@@ -249,6 +251,8 @@ fn expected(card: &CatchCard, reason: UnavailableReason) -> bool {
                 UnavailableReason::NoPropertyMatch | UnavailableReason::NotConfigured
             ))
         || (*card.id() == BROADBAND_CARD && reason == UnavailableReason::NotConfigured)
+        // Radon is read from the database, which a recording does not have.
+        || (*card.id() == RADON && reason == UnavailableReason::NotConfigured)
 }
 
 /// Fixtures of an upstream failing: a 429 or a 5xx, as `status key`.

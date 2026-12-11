@@ -216,6 +216,23 @@ expression: stable(report)
       "unavailable_reason": "OUT_OF_JURISDICTION"
     },
     {
+      "category": "ENVIRONMENT",
+      "caveats": [],
+      "id": "environment.landfill",
+      "provenance": {
+        "cached": false,
+        "licence": "Environment Agency Conditional Licence",
+        "source_dataset": "Environment Agency historic landfill, reservoir flood extents and coastal erosion",
+        "source_id": "EA_ENVIRONMENT",
+        "source_url": "https://environment.data.gov.uk/dataset/7a955570-d465-11e4-a37c-f0def148f590",
+        "stale": false
+      },
+      "severity": "UNAVAILABLE",
+      "summary": "This source does not cover Northern Ireland, so this check was not made.",
+      "title": "Historic landfill",
+      "unavailable_reason": "OUT_OF_JURISDICTION"
+    },
+    {
       "category": "RUNNING_COSTS",
       "caveats": [],
       "id": "epc.certificate",
@@ -264,6 +281,40 @@ expression: stable(report)
       "severity": "UNAVAILABLE",
       "summary": "This source does not cover Northern Ireland, so this check was not made.",
       "title": "Long-term flood risk",
+      "unavailable_reason": "OUT_OF_JURISDICTION"
+    },
+    {
+      "category": "GROUND",
+      "caveats": [],
+      "id": "ground.coal-mining",
+      "provenance": {
+        "cached": false,
+        "licence": "OGL-UK-3.0",
+        "source_dataset": "Coal Authority Development High Risk Area and Development Low Risk Area (coal mining reporting area)",
+        "source_id": "COAL_AUTHORITY",
+        "source_url": "https://www.gov.uk/government/publications/coal-mining-data-development-high-risk-areas",
+        "stale": false
+      },
+      "severity": "UNAVAILABLE",
+      "summary": "This source does not cover Northern Ireland, so this check was not made.",
+      "title": "Coal mining legacy",
+      "unavailable_reason": "OUT_OF_JURISDICTION"
+    },
+    {
+      "category": "GROUND",
+      "caveats": [],
+      "id": "ground.radon",
+      "provenance": {
+        "cached": false,
+        "licence": "OGL-UK-3.0",
+        "source_dataset": "BGS/UKHSA Indicative Atlas of Radon in Great Britain (1 km grid, v3)",
+        "source_id": "RADON",
+        "source_url": "https://www.bgs.ac.uk/datasets/radon-data-indicative-atlas-of-radon/",
+        "stale": false
+      },
+      "severity": "UNAVAILABLE",
+      "summary": "This source does not cover Northern Ireland, so this check was not made.",
+      "title": "Radon potential",
       "unavailable_reason": "OUT_OF_JURISDICTION"
     },
     {
@@ -317,7 +368,10 @@ expression: stable(report)
       "EA_FLOOD_RISK",
       "EPC",
       "HMLR_PRICE_PAID",
-      "DEPRIVATION"
+      "COAL_AUTHORITY",
+      "RADON",
+      "DEPRIVATION",
+      "EA_ENVIRONMENT"
     ]
   },
   "precision": "POSTCODE_CENTROID_ONLY",
@@ -329,6 +383,6 @@ expression: stable(report)
     "clear": 0,
     "info": 1,
     "red": 0,
-    "unavailable": 7
+    "unavailable": 10
   }
 }

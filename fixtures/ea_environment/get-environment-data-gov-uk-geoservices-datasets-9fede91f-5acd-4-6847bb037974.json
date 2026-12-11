@@ -1,0 +1,27 @@
+{
+  "key": "GET https://environment.data.gov.uk/geoservices/datasets/9fede91f-5acd-4fd2-9bd8-98153fa3c2ff/ogc/features/v1/collections/NCERM_SMP_2105_0CC/items?bbox=-0.378915%2C50.836391%2C-0.378885%2C50.836409&bbox-crs=http%3A%2F%2Fwww.opengis.net%2Fdef%2Fcrs%2FOGC%2F1.3%2FCRS84&crs=http%3A%2F%2Fwww.opengis.net%2Fdef%2Fcrs%2FOGC%2F1.3%2FCRS84&limit=25&startIndex=0",
+  "recorded_at": "2026-12-11T17:52:31.074814Z",
+  "request": {
+    "method": "GET",
+    "url": "https://environment.data.gov.uk/geoservices/datasets/9fede91f-5acd-4fd2-9bd8-98153fa3c2ff/ogc/features/v1/collections/NCERM_SMP_2105_0CC/items?bbox=-0.378915%2C50.836391%2C-0.378885%2C50.836409&bbox-crs=http%3A%2F%2Fwww.opengis.net%2Fdef%2Fcrs%2FOGC%2F1.3%2FCRS84&crs=http%3A%2F%2Fwww.opengis.net%2Fdef%2Fcrs%2FOGC%2F1.3%2FCRS84&limit=25&startIndex=0",
+    "headers": {
+      "accept": "application/geo+json, application/json;q=0.9"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/geo+json"
+    },
+    "body": {
+      "json": {
+        "crs": null,
+        "features": [],
+        "numberMatched": 0,
+        "numberReturned": 0,
+        "timeStamp": "2026-12-11T17:52:31.063Z",
+        "type": "FeatureCollection"
+      }
+    }
+  }
+}

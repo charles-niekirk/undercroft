@@ -95,7 +95,7 @@ fn assert_contained(report: &Value, id: &str) {
 /// No card failed: each is rated, out of jurisdiction, or (EPC, in a
 /// report without a UPRN) has no property to match, or is not configured:
 /// broadband, which no scenario records (its rows are per-UPRN data), and
-/// deprivation, which reads PostGIS and these tests have none.
+/// radon and deprivation, which read a database no scenario has.
 fn assert_nothing_failed(report: &Value) {
     let unsupported = |source: &str| {
         report["jurisdiction"]["unsupported_sources"]
@@ -107,6 +107,7 @@ fn assert_nothing_failed(report: &Value) {
     for card in report["cards"].as_array().unwrap() {
         if card["severity"] == "UNAVAILABLE" {
             let expected = if card["id"] == "broadband.coverage"
+                || (card["id"] == "ground.radon" && !unsupported("RADON"))
                 || (card["id"] == "deprivation.index" && !unsupported("DEPRIVATION"))
             {
                 "NOT_CONFIGURED"
@@ -197,9 +198,15 @@ fn assert_out_of_jurisdiction(report: &Value, ids: &[&str]) {
 #[tokio::test]
 async fn devolved_nations_asked_only_postcodes_io_the_police_and_land_registry() {
     // HM Land Registry for Cardiff only: Price Paid covers England and Wales.
+    // The Coal Authority covers Great Britain, so Cardiff and Edinburgh ask it.
     assert_only_recorded(
         "devolved",
-        &["hmlr_price_paid", "police_uk", "postcodes_io"],
+        &[
+            "coal_authority",
+            "hmlr_price_paid",
+            "police_uk",
+            "postcodes_io",
+        ],
     );
 }
 
@@ -212,7 +219,7 @@ async fn cardiff_cf10_has_crime_and_the_welsh_banner() {
         report["jurisdiction"],
         json!({
             "country": "WALES",
-            "unsupported_sources": ["PLANNING_DATA", "EA_FLOOD_WARNINGS", "EA_FLOOD_RISK"],
+            "unsupported_sources": ["PLANNING_DATA", "EA_FLOOD_WARNINGS", "EA_FLOOD_RISK", "EA_ENVIRONMENT"],
             "banner_message": "Coverage in Wales is partial. Several national datasets used \
                 here cover England only, so their checks are marked out of jurisdiction. \
                 Check planning constraints with the local council and flood risk with \
@@ -221,7 +228,12 @@ async fn cardiff_cf10_has_crime_and_the_welsh_banner() {
     );
     assert_out_of_jurisdiction(
         &report,
-        &["planning.constraints", "flood.live", "flood.zone"],
+        &[
+            "planning.constraints",
+            "flood.live",
+            "flood.zone",
+            "environment.landfill",
+        ],
     );
     assert_eq!(severity(&report, "crime.street"), "INFO");
     // EPC covers Wales; without a UPRN it has no property to match.
@@ -246,7 +258,7 @@ async fn edinburgh_eh1_has_no_crime_and_the_scottish_banner() {
             "country": "SCOTLAND",
             "unsupported_sources":
                 ["PLANNING_DATA", "EA_FLOOD_WARNINGS", "EA_FLOOD_RISK", "POLICE_UK", "EPC",
-                 "HMLR_PRICE_PAID", "DEPRIVATION"],
+                 "HMLR_PRICE_PAID", "DEPRIVATION", "EA_ENVIRONMENT"],
             "banner_message": "Coverage in Scotland is limited. Many national datasets used \
                 here cover England, or England and Wales, only, so their checks are marked \
                 out of jurisdiction. Check planning constraints with the local council, \
@@ -261,14 +273,17 @@ async fn edinburgh_eh1_has_no_crime_and_the_scottish_banner() {
             "planning.constraints",
             "flood.live",
             "flood.zone",
+            "environment.landfill",
             "crime.street",
             "epc.certificate",
             "price-paid.sales",
             "deprivation.index",
         ],
     );
-    // No source ran, so only the geocode is attributed.
-    assert_eq!(report["attributions"].as_array().unwrap().len(), 1);
+    // Only the Coal Authority ran here, so only it and the geocode are
+    // attributed.
+    assert_eq!(report["attributions"].as_array().unwrap().len(), 2);
+    assert_eq!(severity(&report, "ground.coal-mining"), "CLEAR");
 
     insta::assert_json_snapshot!(stable(report));
 }
@@ -284,7 +299,7 @@ async fn belfast_bt1_has_crime_and_the_northern_irish_banner() {
             "country": "NORTHERN_IRELAND",
             "unsupported_sources":
                 ["PLANNING_DATA", "EA_FLOOD_WARNINGS", "EA_FLOOD_RISK", "EPC", "HMLR_PRICE_PAID",
-                 "DEPRIVATION"],
+                 "COAL_AUTHORITY", "RADON", "DEPRIVATION", "EA_ENVIRONMENT"],
             "banner_message": "Coverage in Northern Ireland is limited. Most national \
                 datasets used here cover Great Britain only, so their checks are marked out \
                 of jurisdiction. Check planning constraints with the local council and flood \
@@ -297,8 +312,10 @@ async fn belfast_bt1_has_crime_and_the_northern_irish_banner() {
             "planning.constraints",
             "flood.live",
             "flood.zone",
+            "environment.landfill",
             "epc.certificate",
             "price-paid.sales",
+            "ground.coal-mining",
             "deprivation.index",
         ],
     );
@@ -551,10 +568,15 @@ async fn bath_crime(reports: &Reports) -> Value {
     let replayed = self::report(&self::reports("constraint-dense"), "BA1 1LN").await;
     for card in report["cards"].as_array().unwrap() {
         if card["id"] != "crime.street" {
-            // EPC has no property to match; no scenario records Ofcom;
-            // deprivation has no database here.
-            if !["epc.certificate", "broadband.coverage", "deprivation.index"]
-                .contains(&card["id"].as_str().unwrap())
+            // EPC has no property to match; no scenario records Ofcom or
+            // has a database for radon or deprivation.
+            if ![
+                "epc.certificate",
+                "broadband.coverage",
+                "ground.radon",
+                "deprivation.index",
+            ]
+            .contains(&card["id"].as_str().unwrap())
             {
                 assert_ne!(card["severity"], "UNAVAILABLE", "{card:#}");
             }

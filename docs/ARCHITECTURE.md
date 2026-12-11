@@ -70,8 +70,8 @@ See the crate map in [CLAUDE.md](../CLAUDE.md#crate-map). The key design choices
 - **`undercroft-ingest`** loads bulk open datasets into PostGIS. These are datasets
   that are too large or too slow to query live, or that are only published as bulk
   files.
-  - **Loaded:** OS Open UPRN and ONSUD (3.1); the police archive, IMD 2025 and
-    WIMD 2025 (4.3); later radon.
+  - **Loaded:** OS Open UPRN and ONSUD (3.1), the BGS radon atlas (4.2), and the
+    police archive, IMD 2025 and WIMD 2025 (4.3).
   - **How:** `undercroft ingest <dataset>` asks the publisher for the current
     release, downloads it into the data directory and checks its size and MD5. The
     rows are read straight out of the zip (or a plain CSV or ODS file) and checked,

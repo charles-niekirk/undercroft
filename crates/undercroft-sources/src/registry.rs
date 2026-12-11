@@ -57,6 +57,8 @@ pub fn register(
         &urls.epc_url,
         &urls.price_paid_url,
         &urls.ofcom_url,
+        &urls.coal_url,
+        &urls.ea_environment_url,
     ]
     .into_iter()
     .flatten()
@@ -126,6 +128,22 @@ pub fn register(
 
     // 3.5 broadband (UNAVAILABLE / NOT_CONFIGURED without UNDERCROFT_OFCOM_KEY)
     let builder = builder.source(crate::broadband::Broadband::new(config)?);
+
+    // 4.2 coal mining
+    let builder = builder.source(match (&urls.coal_url, &config.coal_url) {
+        (Some(url), _) => crate::coal::CoalMining::with_base_url(&mocked.upstream, url)?,
+        (None, Some(url)) => crate::coal::CoalMining::with_base_url(&config.upstream, url)?,
+        (None, None) => crate::coal::CoalMining::new(&config.upstream)?,
+    });
+
+    // 4.2 radon (UNAVAILABLE / NOT_CONFIGURED without a database)
+    let builder = builder.source(crate::radon::Radon::new(config));
+
+    // 4.4 EA extras (historic landfill, reservoir flood extents, coastal erosion)
+    let builder = builder.source(match &urls.ea_environment_url {
+        Some(url) => crate::ea_environment::EaEnvironment::with_base_url(&mocked.upstream, url)?,
+        None => crate::ea_environment::EaEnvironment::new(&config.upstream)?,
+    });
 
     // 4.3 deprivation (UNAVAILABLE / NOT_CONFIGURED without the database)
     let builder = builder.source(crate::deprivation::Deprivations::new(

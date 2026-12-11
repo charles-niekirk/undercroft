@@ -26,11 +26,11 @@ under "Upstream notes" in the PR body.
 | HMLR Price Paid (SPARQL) | Sales history, tenure | None | E & W | "Polite" | 7 d | 3.6 |
 | PlanIt | Nearby planning applications | None | UK councils | 429 + Retry-After | 24 h | 4.1 |
 | London Planning Datahub | Nearby applications (London) | None | London | Unknown | 24 h | 4.1 |
-| Coal Authority (ArcGIS) | Mining high-risk areas | None | Coalfields | Unknown | 30 d | 4.2 |
-| BGS/UKHSA radon atlas (bulk) | Radon potential | None | GB | n/a | Yearly | 4.2 |
+| Coal Authority (ArcGIS Online) | Coal mining reporting area | None | GB coalfields | None published (we use 5 req/s per layer, 10 req/s in all) | 30 d | 4.2 |
+| BGS/UKHSA radon atlas (bulk) | Radon potential (1 km) | None | GB | n/a | Yearly | 4.2 |
 | IMD 2025 / WIMD 2025 (bulk) | Deprivation | None | E / W | n/a | Yearly | 4.3 |
 | data.police.uk archives (bulk) | LSOA crime baselines | None | E, W, NI | n/a | Monthly | 4.3 |
-| EA landfill / reservoirs / NCERM (OGC API) | Environmental extras | None | England | None published | 30 d | 4.4 |
+| EA historic landfill (OGC API), reservoir flood extents (WFS), NCERM (OGC API) | Environmental extras | None | England | None published | 30 d | 4.4 |
 | Defra strategic noise maps | Road and rail noise | None | England | Unknown | 90 d | 4.5 |
 | NRW / SEPA flood maps | Devolved flood | None | Wales / Scotland | Unknown | 30 d | 4.6 |
 
@@ -303,9 +303,8 @@ Data Services Platform, under
   - depth-band variants of both NaFRA2 layers (`rofrs_4band_0_2m_depth` …
     `_1_2m_depth`, `rofsw_0_2m_depth` …)
   - Flood Zones plus climate change
-  - reservoir flood extents
-  - National Coastal Erosion Risk Mapping (NCERM)
-  - historic landfill
+  - reservoir flood extents, National Coastal Erosion Risk Mapping (NCERM) and
+    historic landfill: see [the next section](#environment-agency--historic-landfill-reservoir-flood-extents-and-ncerm)
 - **Caveats:**
   - The datasets' descriptions say they are "not suitable for identifying whether an
     individual property will flood" (RoFSW: "not to be used at property level"; Flood
@@ -317,6 +316,104 @@ Data Services Platform, under
   copyright and/or database right 2025. All rights reserved." Address-linked layers
   carry OS terms; we only use the polygon layers.
 - **Guidance:** https://www.gov.uk/guidance/updates-to-national-flood-and-coastal-erosion-risk-information
+
+## Environment Agency — historic landfill, reservoir flood extents and NCERM
+
+Three more datasets on the same Defra Data Services Platform, read by PR 4.4. They
+share the Flood Map for Planning's quirks (the OGC API `bbox` matches feature
+**envelopes**, so containment and distance are tested locally; paging must add up;
+when a page has neither `numberMatched` nor a `next` link, a full page of 25 is
+followed by another request and only a short page ends the read),
+with the differences below. Checked live in December 2026.
+
+- **Historic landfill sites** (dataset `7a955570-d465-11e4-a37c-f0def148f590`,
+  collection `Historic_Landfill_Sites`, OGC API Features):
+  - 19,853 polygons (mostly digitised from 1:10,000 maps, some a buffer drawn round a
+    point: `buff_point` is `Yes` for 962 of them), storage CRS EPSG:27700, served as CRS84. Fields include
+    `hld_ref`, `site_name`, `site_add`, `firstinput`, `lastinput` (dates like
+    `1937-01-01Z`), waste flags `inert`, `industrial`, `commercial`, `household`,
+    `special`, `liqsludge`, `wasteunk` (`Yes` or null), and the licence fields
+    `lic_hold`, `licholdadd`, `siteopname`, `siteopadd`.
+  - We query a 250 m box around the point (read as `bbox`, CRS84), then keep the sites
+    whose boundary is within 250 m by geodesic distance (zero when the point is on the
+    site). Cold answers took up to 2 s, bodies a few KB.
+  - **Licence: not OGL.** The dataset is under the
+    [Environment Agency Conditional Licence](https://www.gov.uk/government/publications/environment-agency-conditional-licence/environment-agency-conditional-licence),
+    which is OGL-like (commercial use allowed, attribution required) but the dataset's
+    abstract adds two conditions:
+    1. "this Licence has a limited duration of one year at the end of which it will
+       terminate automatically without notice" (the standard wording says perpetual);
+    2. the data holds personal data (individuals, or sites run by an individual or
+       partnership), and the user is responsible for compliance with data protection law.
+    So: **we never return the licence holder or operator fields** (`lic_hold`,
+    `licholdadd`, `siteopname`, `siteopadd`), only the site's name, address, dates and
+    waste types; and **the licence's term needs renewing or confirming with the EA
+    before launch** (an open question for the project owner, not something the code can
+    settle). Note that `site_name` and `site_add` can themselves identify a site run
+    by an individual (a farm, a named yard), so the name and address we do return are
+    still potentially personal data; the data protection duty above applies to them.
+  - Attribution: "© Environment Agency copyright and/or database right 2024. All rights
+    reserved. Contains information © Local Authorities" (not the 2025 sentence the other
+    datasets use).
+  - The EA's own caveats: the EA is not the regulator for historic landfills; much of the
+    data comes from a national survey in the early 1990s and may be incomplete; updated
+    about every six months. A `CLEAR` card therefore says only historic landfill records
+    were checked.
+- **Reservoir flood extents** (Wet Day: dataset `d81646cf-37e5-4e71-bbcf-b7d5b9ca3a1c`,
+  type `Reservoir_Flood_Extents_Wet_Day`; Dry Day: `c66ee97f-49d2-454e-9a19-d48a47bd22ad`,
+  `Reservoir_Flood_Extents_Dry_Day`):
+  - One polygon per large raised reservoir (those operating in October 2016), with
+    `reservoir`, `ngr`, `llfa_name`, `undertaker`, `risk_designation` and `comments`.
+    "Wet day" is failure while rivers are already in flood, which the EA calls the
+    "credible worst case"; "dry day" is failure when rivers are at normal levels.
+    **We read both and union them by reservoir name.** At the one place checked
+    (Audenshaw) wet day held 12 reservoirs against dry day's 2, the dry ones among the
+    wet, but nothing published says wet day always contains dry day, and a Defra Data
+    Services Platform FAQ (seen once, not re-verified) says a wet-day scenario "has
+    not been run for all reservoirs". Reading wet day alone could therefore read as
+    CLEAR inside a dry-day extent. Either extent is an AMBER. If one read fails, a hit
+    from the other stands as AMBER with a caveat naming the extent not checked; with no
+    hit, the card is `UNAVAILABLE`, never CLEAR.
+    **The undertaker is deliberately not requested, returned or cached:** small
+    reservoirs can be owned by individuals, and nothing in the dataset's metadata says
+    otherwise. The data gives no indication of likelihood. Quarterly updates. OGL, attribution
+    "© Environment Agency copyright and/or database right 2025. All rights reserved."
+  - **The OGC API cannot be used for a point query.** Each polygon is up to 12 MB of
+    GeoJSON and the envelope match returns every reservoir whose extent *might* reach
+    the point: a 2 m box in Manchester returned 158 MB in 43 s (others 3–170 MB,
+    0.9–12 s); `resultType=hits`, `properties=`, `propertyName=` and `skipGeometry`
+    are all ignored, and even an exact `filter=S_INTERSECTS(shape,POINT(lon lat))&filter-lang=cql2-text`
+    (the geometry property is `shape`; plain `INTERSECTS` is a 400) returns the 12 whole
+    polygons, 98 MB.
+  - **So we use the same server's WFS 2.0** at
+    `/geoservices/datasets/<id>/wfs` (the `/spatialdata/reservoir-flood-extents-wet-day/wfs`
+    alias answers too), `outputFormat=application/json`, `propertyName=reservoir,llfa_name,risk_designation`
+    and `cql_filter=INTERSECTS(shape,SRID=4326;POINT(<lon> <lat>))`. The server does the
+    containment and sends no geometry: 3 KB in 0.2–2.3 s. **Longitude first:** latitude
+    first matches nothing, which would read as "no reservoir". A bad filter is an XML
+    `ows:ExceptionReport` (HTTP 400 seen; a 200 is possible), so the answer must be JSON
+    with `features` and `numberMatched`, and the two must agree. The server transforms
+    the point from WGS84 to the storage CRS (EPSG:27700) itself, good to a few metres.
+- **National Coastal Erosion Risk Mapping, 2024** (dataset
+  `9fede91f-5acd-4fd2-9bd8-98153fa3c2ff`, OGC API Features; the 2018–2021 NCERM
+  `87badb85-…` is retired):
+  - 14 collections: `NCERM_{SMP,NFI}_{2055,2105}_{0,70,95}CC` (zones by scenario, epoch
+    and climate allowance) and `NCERM_Ground_Instability_{Zone,Recession}`. `SMP` is
+    "shoreline management plans delivered", `NFI` "no further intervention" (defences
+    not maintained); 2055 is the medium term, 2105 the long term; `0CC` is present-day
+    sea level, `70CC` and `95CC` the UKCP18 RCP8.5 70th- and 95th-percentile
+    allowances. All distances are cumulative metres (e.g. `smp2055_0`, `nfi2105_0`).
+  - Other fields: `frontageid`, `smp_no`, `smp_name`, `smp_pu`, `def_type` (defence
+    type), `maxoverlap`, `published`, and for `SMP` the policies `mt_smp`, `mt_smp_int`,
+    `lt_smp`, `lt_smp_int`. MultiPolygons with a z of 0 on every position. Answers
+    0.1–0.4 s, 3–9 KB.
+  - We read the four `0CC` collections (`SMP`/`NFI` × 2055/2105). RED is inside the 2055
+    `SMP` zone; AMBER is inside the 2105 `SMP` zone, or either `NFI` zone. The 70 and 95
+    percentile collections and ground instability are not read (follow-up), and the cards
+    say so. OGL, attribution "© Environment Agency copyright and/or database right 2025.
+    All rights reserved."
+  - The EA's warnings: for guidance only, cannot give details for an individual property,
+    does not show the precise future shoreline, and erosion may be faster or slower.
 
 ## data.police.uk
 
@@ -897,18 +994,108 @@ Loaded by `undercroft ingest os-open-uprn` and `undercroft ingest onsud` (PR 3.1
 - **Never compare ranks across nations.**
 - **Licence:** OGL.
 
+## Coal Authority (Mining Remediation Authority) — coal mining reporting area
+
+Verified in PR 4.2.
+
+- **Layers (hosted ArcGIS Online feature services, the same organisation as the
+  Authority's own data.gov.uk WMTS):**
+  - `https://services-eu1.arcgis.com/Qn4lKcPDVHNivEyr/ArcGIS/rest/services/DevelopmentHighRiskArea/FeatureServer/0/query`
+    (about 40,000 polygons)
+  - `https://services-eu1.arcgis.com/Qn4lKcPDVHNivEyr/ArcGIS/rest/services/DevelopmentLowRiskArea/FeatureServer/0/query`
+    (about 28,600 polygons)
+  - The **coal mining reporting area** is the union of the two layers. The Authority
+    labels the first "Development High Risk Area" and the second "Development Low
+    Risk Area"; both are "subject to change".
+- **Query:** `f=json`, `geometry=<lon>,<lat>`, `geometryType=esriGeometryPoint`,
+  `inSR=4326`, `spatialRel=esriSpatialRelIntersects`, `outFields=FEATURE_TY`,
+  `returnGeometry=false`. At postcode precision `distance=250` and
+  `units=esriSRUnit_Meter` are added (see Result). `maxRecordCount` is 2,000. The layers' own
+  `dataLastEditDate` moves when the Authority republishes (last seen April 2026).
+- **ArcGIS pitfalls, all handled as failures and never as "not in the area":**
+  - HTTP 200 with an `{"error": {...}}` body.
+  - `exceededTransferLimit: true` (a truncated answer).
+  - A body with no `features` array.
+  - Only an HTTP 200 body with an empty `features` array means "not in this layer".
+- **Result:** High Risk Area → AMBER; Low Risk Area only → INFO; neither layer
+  → CLEAR with the open-data caveat. If one layer fails, a High Risk hit still
+  stands, otherwise the card is UNAVAILABLE.
+  - **At a UPRN** the point is the building, and the layers are asked which polygons
+    contain it.
+  - **At postcode precision** the point is only the postcode's centre and the High
+    Risk polygons are small, so the layers are asked which polygons come **within
+    250 m** of it (the same reach as radon's postcode margin). A hit is still AMBER /
+    INFO, but the card says "lies within 250 m of this postcode's centre", has
+    `match_type` `PROXIMITY_METRES` with `distance_metres` 250, and carries a caveat
+    that the property may be inside or outside. CLEAR then says only that nothing lies
+    within 250 m. Checked against the live service: `distance` with `units` is honoured
+    with `inSR=4326`.
+- **Setting:** `UNDERCROFT_COAL_URL` replaces the service base URL (everything up to
+  `/rest/services`), for if the hosted service moves or the default is down.
+- **Rate limit:** each layer has its own client at 5 req/s (burst 10), so a report
+  can make 10 req/s in all. Answers are cached for 30 days.
+- **Licence:** the Authority's gov.uk metadata for both datasets says they are
+  "provided free of charge under the terms of the OGL", and data.gov.uk lists the
+  High Risk Area as `uk-ogl`. ⚠ The data.gov.uk record for the **Low Risk Area**
+  has its licence field as `notspecified` although its gov.uk metadata says OGL.
+  We treat both as OGL v3 and attribute accordingly; confirm with the Authority
+  before a commercial launch.
+- **Attribution:** "Contains public sector information licensed under the Open
+  Government Licence v3.0. Source: Coal Authority (Mining Remediation Authority)."
+- **Not used:** the BGS-hosted copy of the reporting areas
+  (`map.bgs.ac.uk/arcgis/.../coalauthority_coal_mining_reporting_areas`) was serving
+  a "Site Maintenance" page when probed.
+- **Scope:** Great Britain. Northern Ireland is `OUT_OF_JURISDICTION`.
+- **Canary:** `cargo xtask smoke` asks about WN6 7TN (Wigan), which must stay in the
+  High Risk Area.
+
+## BGS/UKHSA radon — Indicative Atlas of Radon in Great Britain (bulk)
+
+Verified in PR 4.2.
+
+- **Licence:** the 1 km Indicative Atlas is "free for commercial, research and public
+  use under the Open Government Licence" (BGS dataset page). The "premium access"
+  tier on the same page is a different, higher-resolution product (the licensed
+  Radon Potential dataset) and is **not** used.
+- **Attribution (required):** "Contains British Geological Survey materials © UKRI
+  2022. Radon Potential classification UK Health Security Agency © Crown copyright
+  2022".
+- **Release:** GB v3, 1 December 2022. Download (7 MB zip, `Radon_indicative_atlas_GB_v3_ESRI.zip`):
+  `https://www.bgs.ac.uk/download/radon-potential-indicative-atlas-data-for-great-britain/?wpdmdl=11858`
+- **Shape:** an ESRI shapefile of 242,326 exact 1 km squares aligned to the British
+  National Grid. `CLASS_MAX` (1–6) is the highest class within the square: the
+  share of homes at or above the 200 Bq/m³ Action Level is 1 = under 1%,
+  2 = 1–<3%, 3 = 3–<5%, 4 = 5–<10%, 5 = 10–<30%, 6 = 30% or more.
+- **Ingest:** `undercroft ingest radon` loads the squares into `radon_grid`
+  (`easting_km`, `northing_km`, `class_max`, `tile`) through the 3.1 framework
+  (dataset name `radon`; only the `.dbf` and `.shp` are read, the polygons are
+  checked to be the squares their grid reference says). Releases other than the
+  one in `KNOWN_RELEASES` are refused. Refresh yearly, or on a new BGS release.
+- **Result:** class 5–6 (10%+) → AMBER; class 2–4 → INFO; class 1 → CLEAR only if
+  every square within the margin of the point is present and class 1. The margin is
+  100 m at a building and 250 m at postcode precision, so a point near a square's
+  edge takes the highest class of the squares it touches. A missing own square is
+  UNAVAILABLE (`NO_PROPERTY_MATCH`) unless a class 5–6 neighbour is within the
+  margin, which rates AMBER with a note that the atlas has no square for the point;
+  a missing neighbour keeps the card at INFO. A property with no British National Grid
+  coordinates is `NO_PROPERTY_MATCH` too. Without a loaded dataset (or a database) it
+  is UNAVAILABLE / `NOT_CONFIGURED`.
+- **Freshness:** the card's `retrieved_at` is the time of the read, `cached` is true
+  (it is our copy) and `data_as_of` is the release date (1 Dec 2022 for GB v3), so
+  an old load does not stop a report being cached. The attribution is built from the
+  ingest's list of known releases, the one place its year is kept.
+- **Caveat:** the atlas is indicative at 1 km; a measurement is the only way to know
+  a property's level.
+- **Scope:** Great Britain. Northern Ireland has its own atlas, which is not
+  ingested.
+
 ## Later-phase hazards (verify licence in the PR that adds them)
 
-- **Coal Authority:**
-  - Layers: Development High Risk Area and coal mining reporting area.
-  - Access: ArcGIS / WMS, also at map.bgs.ac.uk.
-  - Licence: OGL according to Coal Authority guidance, but **check each layer**.
-- **Radon:** the BGS/UKHSA indicative atlas, a 1 km grid. Free download and WMS under
-  OGL, though one BGS page mentions a premium tier, so confirm.
 - **Defra Round 4 strategic noise maps:** road and rail Lden/Lnight, as WMS/WCS,
   under OGL.
-- **EA:** historic landfill, reservoir flood extents and NCERM, all via the EA data
-  services platform, under OGL.
+- **EA:** historic landfill, reservoir flood extents and NCERM: done in 4.4, see
+  [its section](#environment-agency--historic-landfill-reservoir-flood-extents-and-ncerm).
+  (Landfill is not OGL.)
 - **Wales (NRW / DataMapWales):** Flood Map for Planning and Flood Risk Assessment
   Wales, as WMS/WFS, under OGL. Note that bringing the new TAN 15 Flood Map for
   Planning into force has been suspended pending consultation.

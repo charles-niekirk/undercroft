@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use csv::ByteRecord;
 use zip::ZipArchive;
+use zip::read::ZipFile;
 
 use crate::IngestError;
 
@@ -67,6 +68,20 @@ impl Archive {
                 path: self.path.clone(),
                 error,
             })
+    }
+
+    /// Opens the file `name` for reading its bytes, for the formats that are
+    /// not CSV.
+    pub fn entry(&mut self, name: &str) -> Result<ZipFile<'_, BufReader<File>>, IngestError> {
+        let path = self.path.clone();
+        let Some(zip) = &mut self.zip else {
+            return Err(IngestError::Layout {
+                file: path.display().to_string(),
+                reason: format!("no file `{name}` in a plain CSV release"),
+            });
+        };
+        zip.by_name(name)
+            .map_err(|error| IngestError::Archive { path, error })
     }
 
     /// Opens the CSV file `name` and reads its header row.

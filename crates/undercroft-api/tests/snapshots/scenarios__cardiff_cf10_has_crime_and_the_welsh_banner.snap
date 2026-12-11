@@ -19,6 +19,10 @@ expression: stable(report)
     {
       "text": "Price Paid Data contains address data processed against Ordnance Survey's AddressBase Premium product, which incorporates Royal Mail's PAF® database (Address Data). Royal Mail and Ordnance Survey permit the use of the Address Data for personal and/or non-commercial use, and to display it for the purpose of providing residential property price information services. Any other use of the Address Data needs Royal Mail's permission (address.management@royalmail.com).",
       "url": "https://www.gov.uk/government/statistical-data-sets/price-paid-data-downloads"
+    },
+    {
+      "text": "Contains public sector information licensed under the Open Government Licence v3.0. Source: Coal Authority (Mining Remediation Authority).",
+      "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
     }
   ],
   "cards": [
@@ -185,6 +189,35 @@ expression: stable(report)
       "title": "Crime nearby"
     },
     {
+      "category": "GROUND",
+      "caveats": [
+        "None recorded in national open data; verify with the local council.",
+        "These areas are mapped for planning, not for individual properties. A Coal Authority mining report gives the record for a specific property.",
+        "Matched around this postcode's centre, not at the property itself. The property may be inside or outside the area; use the property's UPRN for a check at the building."
+      ],
+      "details": {
+        "coal_mining_area": "outside_reporting_area",
+        "high_risk_area": "outside",
+        "low_risk_area": "outside",
+        "search_distance_metres": 250
+      },
+      "id": "ground.coal-mining",
+      "provenance": {
+        "cached": false,
+        "distance_metres": 250.0,
+        "licence": "OGL-UK-3.0",
+        "match_type": "PROXIMITY_METRES",
+        "retrieved_at": "[timestamp]",
+        "source_dataset": "Coal Authority Development High Risk Area and Development Low Risk Area (coal mining reporting area)",
+        "source_id": "COAL_AUTHORITY",
+        "source_url": "https://www.gov.uk/government/publications/coal-mining-data-development-high-risk-areas",
+        "stale": false
+      },
+      "severity": "CLEAR",
+      "summary": "No part of the coal mining reporting area (the coalfields where the Coal Authority holds records of coal mining) lies within 250 m of this postcode's centre.",
+      "title": "Coal mining: outside the reporting area"
+    },
+    {
       "category": "PRICE_HISTORY",
       "caveats": [
         "None recorded in national open data; verify with the local council.",
@@ -253,6 +286,23 @@ expression: stable(report)
       "unavailable_reason": "NOT_CONFIGURED"
     },
     {
+      "category": "ENVIRONMENT",
+      "caveats": [],
+      "id": "environment.landfill",
+      "provenance": {
+        "cached": false,
+        "licence": "Environment Agency Conditional Licence",
+        "source_dataset": "Environment Agency historic landfill, reservoir flood extents and coastal erosion",
+        "source_id": "EA_ENVIRONMENT",
+        "source_url": "https://environment.data.gov.uk/dataset/7a955570-d465-11e4-a37c-f0def148f590",
+        "stale": false
+      },
+      "severity": "UNAVAILABLE",
+      "summary": "This source does not cover Wales, so this check was not made.",
+      "title": "Historic landfill",
+      "unavailable_reason": "OUT_OF_JURISDICTION"
+    },
+    {
       "category": "RUNNING_COSTS",
       "caveats": [],
       "id": "epc.certificate",
@@ -304,6 +354,23 @@ expression: stable(report)
       "unavailable_reason": "OUT_OF_JURISDICTION"
     },
     {
+      "category": "GROUND",
+      "caveats": [],
+      "id": "ground.radon",
+      "provenance": {
+        "cached": false,
+        "licence": "OGL-UK-3.0",
+        "source_dataset": "BGS/UKHSA Indicative Atlas of Radon in Great Britain (1 km grid, v3)",
+        "source_id": "RADON",
+        "source_url": "https://www.bgs.ac.uk/datasets/radon-data-indicative-atlas-of-radon/",
+        "stale": false
+      },
+      "severity": "UNAVAILABLE",
+      "summary": "This service is not set up to use this source, so this check was not made.",
+      "title": "Radon potential",
+      "unavailable_reason": "NOT_CONFIGURED"
+    },
+    {
       "category": "RENOVATION_RESTRICTIONS",
       "caveats": [],
       "id": "planning.constraints",
@@ -338,7 +405,8 @@ expression: stable(report)
     "unsupported_sources": [
       "PLANNING_DATA",
       "EA_FLOOD_WARNINGS",
-      "EA_FLOOD_RISK"
+      "EA_FLOOD_RISK",
+      "EA_ENVIRONMENT"
     ]
   },
   "precision": "POSTCODE_CENTROID_ONLY",
@@ -347,9 +415,9 @@ expression: stable(report)
   },
   "summary": {
     "amber": 0,
-    "clear": 1,
+    "clear": 2,
     "info": 1,
     "red": 0,
-    "unavailable": 6
+    "unavailable": 8
   }
 }

@@ -349,6 +349,64 @@ async fn a_repeated_feature_is_read_once_and_the_count_must_add_up() {
     assert_eq!(card(&report, "flood.rivers-sea").severity(), Severity::Red);
 }
 
+/// A page of exactly 25 features (the page size) that is not Low-band
+/// scenery for the point.
+fn full_page_of_low(prefix: &str) -> Value {
+    let features: Vec<Value> = (0..25)
+        .map(|i| {
+            feature(
+                &format!("{prefix}{i}"),
+                NEARBY,
+                &json!({"risk_band": "Low"}),
+            )
+        })
+        .collect();
+    json!({"type": "FeatureCollection", "features": features})
+}
+
+#[tokio::test]
+async fn a_full_page_with_no_count_or_next_link_is_followed_by_another() {
+    let server = MockServer::start().await;
+    // No `numberMatched`, no `next` link: a full page may not be the last,
+    // and the polygon holding the point is on the second.
+    rofrs_pages(
+        &server,
+        &[
+            (0, full_page_of_low("a")),
+            (
+                25,
+                json!({"type": "FeatureCollection", "features": [
+                    feature("c", STOW, &json!({"risk_band": "High"})),
+                ]}),
+            ),
+        ],
+    )
+    .await;
+
+    let report = against(&server).report(stow()).await;
+
+    assert_eq!(card(&report, "flood.rivers-sea").severity(), Severity::Red);
+}
+
+#[tokio::test]
+async fn a_full_page_that_never_ends_and_has_no_count_is_an_upstream_error() {
+    let server = MockServer::start().await;
+    // Every page is the same full page: it never says it is done.
+    Mock::given(method("GET"))
+        .and(path(ROFRS_PATH))
+        .respond_with(geojson(&full_page_of_low("a")))
+        .mount(&server)
+        .await;
+    empty(&server, &[ZONES_PATH, ROFSW_PATH]).await;
+
+    let report = against(&server).report(stow()).await;
+
+    assert_eq!(
+        card(&report, "flood.rivers-sea").unavailable_reason(),
+        Some(UnavailableReason::UpstreamError)
+    );
+}
+
 #[tokio::test]
 async fn fewer_features_than_number_matched_is_an_upstream_error() {
     let server = MockServer::start().await;

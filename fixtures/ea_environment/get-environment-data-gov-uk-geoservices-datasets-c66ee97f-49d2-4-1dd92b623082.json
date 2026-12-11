@@ -1,0 +1,61 @@
+{
+  "key": "GET https://environment.data.gov.uk/geoservices/datasets/c66ee97f-49d2-454e-9a19-d48a47bd22ad/wfs?count=101&cql_filter=INTERSECTS%28shape%2CSRID%3D4326%3BPOINT%28-2.244747+53.473135%29%29&outputFormat=application%2Fjson&propertyName=reservoir%2Cllfa_name%2Crisk_designation&request=GetFeature&service=WFS&typeNames=Reservoir_Flood_Extents_Dry_Day&version=2.0.0",
+  "recorded_at": "2026-12-11T18:30:10.522036Z",
+  "request": {
+    "method": "GET",
+    "url": "https://environment.data.gov.uk/geoservices/datasets/c66ee97f-49d2-454e-9a19-d48a47bd22ad/wfs?count=101&cql_filter=INTERSECTS%28shape%2CSRID%3D4326%3BPOINT%28-2.244747+53.473135%29%29&outputFormat=application%2Fjson&propertyName=reservoir%2Cllfa_name%2Crisk_designation&request=GetFeature&service=WFS&typeNames=Reservoir_Flood_Extents_Dry_Day&version=2.0.0",
+    "headers": {
+      "accept": "application/json"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json;charset=UTF-8"
+    },
+    "body": {
+      "json": {
+        "crs": null,
+        "features": [
+          {
+            "bbox": [
+              371852,
+              388938,
+              392604,
+              398412
+            ],
+            "geometry": null,
+            "id": "Reservoir_Flood_Extents_Dry_Day.59",
+            "properties": {
+              "llfa_name": "Tameside",
+              "reservoir": "Audenshaw No.1",
+              "risk_designation": "High-risk"
+            },
+            "type": "Feature"
+          },
+          {
+            "bbox": [
+              371852,
+              389040,
+              392364,
+              398412
+            ],
+            "geometry": null,
+            "id": "Reservoir_Flood_Extents_Dry_Day.61",
+            "properties": {
+              "llfa_name": "Tameside",
+              "reservoir": "Audenshaw No.3",
+              "risk_designation": "High-risk"
+            },
+            "type": "Feature"
+          }
+        ],
+        "numberMatched": 2,
+        "numberReturned": 2,
+        "timeStamp": "2026-12-11T18:30:10.511Z",
+        "totalFeatures": 2,
+        "type": "FeatureCollection"
+      }
+    }
+  }
+}

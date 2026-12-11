@@ -43,6 +43,21 @@ data © Royal Mail copyright and database right 2026; Contains GeoPlace data © 
 Government Information House Limited copyright and database right 2026; Source:
 Office for National Statistics licensed under the Open Government Licence v.3.0.
 
+## `radon/`
+
+From the BGS/UKHSA Indicative Atlas of Radon for Great Britain, version 3
+(`Radon_indicative_atlas_GB_v3_ESRI.zip`, the free shapefile download): 76 of
+its 242,326 1 km squares, as the real `.shp`, `.shx`, `.dbf`, `.prj` and `.cpg`
+files with their records copied byte for byte. They are the 49 squares around
+central Bath (BNG 372–378 km east, 162–168 km north), four of each class,
+one square with no neighbours, and a class 6 square beside a class 1 one. The
+release's other files (the colour table, layer file, spatial index and user
+guide) are left out.
+
+Contains British Geological Survey materials © UKRI 2022. Radon Potential
+classification UK Health Security Agency © Crown copyright 2022. Under the
+[Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
+
 ## `police-archive/`
 
 From data.police.uk's October 2026 archive (`2026-10.zip`, MD5

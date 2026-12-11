@@ -52,6 +52,17 @@ pub enum Locator {
         /// The response header holding the file's MD5, if there is one.
         md5_header: Option<&'static str>,
     },
+    /// A file at a fixed URL, for a publisher with no listing to ask. Nothing
+    /// says what it holds or whether it has changed, so it is downloaded
+    /// afresh on each day it is asked for, and only `max_size` bounds it.
+    Url {
+        /// The file's URL.
+        url: &'static str,
+        /// The local file name, which gets the day's date added.
+        file_name: &'static str,
+        /// The most bytes to accept; a larger body is abandoned.
+        max_size: u64,
+    },
 }
 
 /// The base URLs of the services releases are found on. Tests point these at
@@ -102,6 +113,8 @@ pub struct Download {
     pub size: Option<u64>,
     /// Its MD5 as lowercase hex, if published.
     pub md5: Option<String>,
+    /// The most bytes to accept when `size` is not published.
+    pub max_size: Option<u64>,
 }
 
 /// One file in an OS Downloads API product listing.
@@ -154,6 +167,7 @@ pub async fn locate(
                 file_name: safe_file_name(&file.file_name)?,
                 size: Some(file.size),
                 md5: Some(file.md5.to_ascii_lowercase()),
+                max_size: None,
             })
         }
         Locator::ArcGisItem { id } => {
@@ -169,6 +183,28 @@ pub async fn locate(
                 file_name: format!("{stem}-{}.{extension}", item.modified),
                 size: Some(item.size),
                 md5: None,
+                max_size: None,
+            })
+        }
+        Locator::Url {
+            url,
+            file_name,
+            max_size,
+        } => {
+            let name = safe_file_name(file_name)?;
+            let (stem, extension) = name.rsplit_once('.').unwrap_or((&name, "zip"));
+            let today = time::OffsetDateTime::now_utc().date();
+            Ok(Download {
+                url: url.to_owned(),
+                file_name: format!(
+                    "{stem}-{:04}{:02}{:02}.{extension}",
+                    today.year(),
+                    u8::from(today.month()),
+                    today.day()
+                ),
+                size: None,
+                md5: None,
+                max_size: Some(max_size),
             })
         }
         Locator::File {
@@ -181,40 +217,49 @@ pub async fn locate(
             file_name: safe_file_name(file_name)?,
             size,
             md5: md5.map(str::to_ascii_lowercase),
+            max_size: None,
         }),
-        Locator::Latest { url, md5_header } => {
-            let head = http
-                .head(endpoints.rewrite(url), md5_header.as_slice())
-                .await?;
-            let name = head
-                .url
-                .split(['?', '#'])
-                .next()
-                .and_then(|path| path.rsplit('/').next())
-                .unwrap_or_default();
-            let md5 = match md5_header {
-                Some(header) => Some(
-                    head.headers
-                        .iter()
-                        .find(|(name, _)| name == header)
-                        .map(|(_, value)| value.trim().to_ascii_lowercase())
-                        .filter(|value| {
-                            value.len() == 32 && value.bytes().all(|b| b.is_ascii_hexdigit())
-                        })
-                        .ok_or_else(|| IngestError::Locate {
-                            reason: format!("{} has no MD5 in its `{header}` header", head.url),
-                        })?,
-                ),
-                None => None,
-            };
-            Ok(Download {
-                file_name: safe_file_name(name)?,
-                url: head.url,
-                size: head.size,
-                md5,
-            })
-        }
+        Locator::Latest { url, md5_header } => latest(http, endpoints, url, md5_header).await,
     }
+}
+
+/// The current release behind a "latest" URL: where it redirects, with the
+/// size and MD5 its response headers give.
+async fn latest(
+    http: &Downloader,
+    endpoints: &Endpoints,
+    url: &str,
+    md5_header: Option<&'static str>,
+) -> Result<Download, IngestError> {
+    let head = http
+        .head(endpoints.rewrite(url), md5_header.as_slice())
+        .await?;
+    let name = head
+        .url
+        .split(['?', '#'])
+        .next()
+        .and_then(|path| path.rsplit('/').next())
+        .unwrap_or_default();
+    let md5 = match md5_header {
+        Some(header) => Some(
+            head.headers
+                .iter()
+                .find(|(name, _)| name == header)
+                .map(|(_, value)| value.trim().to_ascii_lowercase())
+                .filter(|value| value.len() == 32 && value.bytes().all(|b| b.is_ascii_hexdigit()))
+                .ok_or_else(|| IngestError::Locate {
+                    reason: format!("{} has no MD5 in its `{header}` header", head.url),
+                })?,
+        ),
+        None => None,
+    };
+    Ok(Download {
+        file_name: safe_file_name(name)?,
+        url: head.url,
+        size: head.size,
+        md5,
+        max_size: None,
+    })
 }
 
 /// Rejects a published file name that could escape the data directory.
@@ -261,8 +306,12 @@ pub async fn fetch(
     let started = std::time::Instant::now();
     // A body larger than the publisher said is wrong; stop before it can
     // fill the disk.
-    http.to_file(download.url.as_str(), &path, download.size)
-        .await?;
+    http.to_file(
+        download.url.as_str(),
+        &path,
+        download.size.or(download.max_size),
+    )
+    .await?;
     tracing::info!(secs = started.elapsed().as_secs(), "downloaded");
 
     if let Err(error) = verify(&path, download).await {
