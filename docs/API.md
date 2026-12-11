@@ -20,6 +20,7 @@ full setup.
 ```bash
 docker compose up -d --wait
 export UNDERCROFT_DATABASE_URL=postgres://undercroft:undercroft@localhost:5432/undercroft
+export UNDERCROFT_REQUIRE_API_KEY=false   # local only: /v1 without keys
 cargo run -p undercroft -- migrate
 cargo run -p undercroft -- serve
 ```
@@ -50,8 +51,35 @@ What you get depends on what you configure. None of this stops the server starti
   or `UNDERCROFT_ENABLE_LONDON_DATAHUB` is `true`. Read
   [DATA-LICENCES.md](DATA-LICENCES.md) before switching either on.
 
-**Authentication:** see 5.1. API keys land in a separate PR, and this page does not
-describe them.
+## Authentication
+
+Every `/v1` request needs an API key, sent as a bearer token:
+
+```bash
+cargo run -p undercroft -- keys create --name my-app   # prints the key, once
+curl -H "Authorization: Bearer uc_live_<public id>_<secret>" \
+  'http://localhost:8080/v1/report?postcode=BA1%201LN'
+```
+
+- **Keys** look like `uc_live_<12 hex digits>_<64 hex digits>`. The server keeps
+  only a hash, so a lost key cannot be shown again: create a new one and revoke the
+  old one with `keys revoke <public id>`. `keys list` shows every key's public id,
+  name, rate and dates.
+- **Refusals are all the same.** A missing, malformed, unknown, wrong or revoked key
+  gets one 401 `unauthorized` body, with `WWW-Authenticate: Bearer`. It never says
+  which of those it was.
+- **Rate limits** are per key: by default 60 requests a minute, in bursts of up to
+  60 (`UNDERCROFT_API_KEY_RATE_PER_MINUTE`). `keys create --rate-per-minute <n>`
+  gives one key its own rate. Over it, you get a 429 `rate-limited` with
+  `Retry-After` in seconds. Wait that long before retrying.
+- **Busy server.** If too many keys are being checked at once, you may get a 503
+  `overloaded` with `Retry-After: 1`. Retry after a second. A key that was
+  accepted in the last few minutes is not affected.
+- **Open endpoints.** `/healthz`, `/readyz`, `/openapi.json` and `/docs` never need
+  a key. Neither does the operator's `/metrics`.
+- **`UNDERCROFT_REQUIRE_API_KEY`.** Unset means keys are required. `false` turns
+  keys and rate limits off, for local development only. `.env.example` sets it to
+  `false`. Any other value stops the server starting.
 
 ## `GET /v1/report`
 
@@ -355,6 +383,7 @@ Errors are `application/problem+json`, with a stable `type` of
 
 | Status | `type` slug | When |
 | --- | --- | --- |
+| 401 | `unauthorized` | No valid API key (see [Authentication](#authentication)). |
 | 404 | `postcode-not-found` | The postcode is unknown, terminated, or has no location yet. |
 | 404 | `route-not-found` | No such route. |
 | 405 | `method-not-allowed` | The route does not take that method. |
@@ -362,6 +391,8 @@ Errors are `application/problem+json`, with a stable `type` of
 | 422 | `invalid-uprn` | The `uprn` parameter is not a valid UPRN. |
 | 422 | `unsupported-territory` | The postcode is in the Channel Islands or the Isle of Man. |
 | 503 | `geocoder-unavailable` | The postcode lookup service is down. |
-| 503 | `not-ready` | Reports are not configured, or the database is not reachable. |
+| 429 | `rate-limited` | This API key's rate limit is used up. `Retry-After` says how many seconds to wait. |
+| 503 | `not-ready` | Reports are not configured, or the database is not reachable (so API keys cannot be checked either). |
+| 503 | `overloaded` | Too many API key checks are running. `Retry-After: 1`. |
 | 504 | `timeout` | The postcode lookup (geocoder) did not answer in time, or the request as a whole ran past the server's time limit. |
 | 500 | `internal` | An unexpected error. |

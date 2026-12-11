@@ -545,8 +545,9 @@ the `?uprn=` lookup and the address picker.
 ## Privacy
 
 Undercroft takes a postcode, and optionally a UPRN, and returns findings about the
-property. It has no accounts, and until 5.1 lands, no API keys: see 5.1 for how
-callers will be identified.
+property. It has no user accounts. Callers are identified by API key (5.1). For each
+key the server stores a public id, a name, an optional rate, its dates and an Argon2id
+hash of the secret. Requests are logged by route template, never with the key.
 
 ### EPC data is personal data
 
