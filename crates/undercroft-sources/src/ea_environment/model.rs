@@ -125,12 +125,46 @@ pub struct ErosionZone {
     pub policy: Option<String>,
 }
 
-/// A reservoir whose wet-day flood extent contains the point.
+/// Which of the EA's two reservoir failure scenarios an extent is for.
+/// Neither is known to contain the other everywhere, so both are read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Extent {
+    /// Failure while the local rivers have already overflowed.
+    WetDay,
+    /// Failure with the rivers at normal levels.
+    DryDay,
+}
+
+impl Extent {
+    /// The WFS type name, which also names the cache key.
+    pub const fn type_name(self) -> &'static str {
+        match self {
+            Self::WetDay => "Reservoir_Flood_Extents_Wet_Day",
+            Self::DryDay => "Reservoir_Flood_Extents_Dry_Day",
+        }
+    }
+
+    /// The dataset's id on the platform.
+    pub const fn dataset(self) -> &'static str {
+        match self {
+            Self::WetDay => "d81646cf-37e5-4e71-bbcf-b7d5b9ca3a1c",
+            Self::DryDay => "c66ee97f-49d2-454e-9a19-d48a47bd22ad",
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::WetDay => "wet day",
+            Self::DryDay => "dry day",
+        }
+    }
+}
+
+/// A reservoir whose flood extent contains the point. The undertaker is
+/// not kept: small or private reservoirs can be owned by individuals.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Reservoir {
     pub name: String,
-    /// The undertaker (owner or operator), a company or public body.
-    pub undertaker: Option<String>,
     /// The lead local flood authority.
     pub council: Option<String>,
     /// `High-risk` or the like, the Reservoirs Act designation.
@@ -234,7 +268,6 @@ pub(super) fn reservoir(properties: Option<&Map<String, Value>>) -> Reservoir {
     let p = properties.unwrap_or(&empty);
     Reservoir {
         name: text(p, "reservoir").unwrap_or_else(|| "an unnamed reservoir".to_owned()),
-        undertaker: text(p, "undertaker"),
         council: text(p, "llfa_name"),
         designation: text(p, "risk_designation"),
     }

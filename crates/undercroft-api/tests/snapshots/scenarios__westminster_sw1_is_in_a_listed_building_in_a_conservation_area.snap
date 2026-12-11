@@ -2678,60 +2678,79 @@ expression: stable(report)
       ],
       "details": {
         "count": 9,
+        "extents_unread": 0,
         "reservoirs": [
           {
             "designation": "Not high-risk",
+            "extents": [
+              "wet day"
+            ],
             "lead_local_flood_authority": "Richmond upon Thames",
-            "name": "Pen Pond Lower Lake, Richmond",
-            "undertaker": "The Royal Parks"
+            "name": "Pen Pond Lower Lake, Richmond"
           },
           {
             "designation": "High-risk",
+            "extents": [
+              "wet day"
+            ],
             "lead_local_flood_authority": "Richmond upon Thames",
-            "name": "Pen Pond Upper Lake, Richmond",
-            "undertaker": "The Royal Parks"
+            "name": "Pen Pond Upper Lake, Richmond"
           },
           {
             "designation": "High-risk",
+            "extents": [
+              "wet day"
+            ],
             "lead_local_flood_authority": "Surrey",
-            "name": "Queen Elizabeth II",
-            "undertaker": "Thames Water Utilities Limited"
+            "name": "Queen Elizabeth II"
           },
           {
             "designation": "Not yet determined",
+            "extents": [
+              "wet day"
+            ],
             "lead_local_flood_authority": "Surrey",
-            "name": "Queen Mary",
-            "undertaker": "Thames Water Limited"
+            "name": "Queen Mary"
           },
           {
             "designation": "High-risk",
+            "extents": [
+              "wet day"
+            ],
             "lead_local_flood_authority": "Westminster",
-            "name": "Serpentine",
-            "undertaker": "The Royal Parks"
+            "name": "Serpentine"
           },
           {
             "designation": "High-risk",
+            "extents": [
+              "wet day"
+            ],
             "lead_local_flood_authority": "Surrey",
-            "name": "Staines North",
-            "undertaker": "Thames Water Utilities Limited"
+            "name": "Staines North"
           },
           {
             "designation": "High-risk",
+            "extents": [
+              "wet day"
+            ],
             "lead_local_flood_authority": "Surrey",
-            "name": "Staines South",
-            "undertaker": "Thames Water Utilities Limited"
+            "name": "Staines South"
           },
           {
             "designation": "High-risk",
+            "extents": [
+              "wet day"
+            ],
             "lead_local_flood_authority": "Merton",
-            "name": "Wimbledon Park Lake",
-            "undertaker": "London Borough of Merton"
+            "name": "Wimbledon Park Lake"
           },
           {
             "designation": "High-risk",
+            "extents": [
+              "wet day"
+            ],
             "lead_local_flood_authority": "Surrey",
-            "name": "Wraysbury",
-            "undertaker": "Thames Water Limited"
+            "name": "Wraysbury"
           }
         ]
       },
@@ -2747,7 +2766,7 @@ expression: stable(report)
         "stale": false
       },
       "severity": "AMBER",
-      "summary": "This postcode's centre is inside the area the Environment Agency maps as flooded if Pen Pond Lower Lake, Richmond, Pen Pond Upper Lake, Richmond or 7 other reservoirs failed on a \"wet day\", when local rivers have already overflowed. This is a credible worst case and gives no indication of how likely a failure is.",
+      "summary": "This postcode's centre is inside the area the Environment Agency maps as flooded if Pen Pond Lower Lake, Richmond, Pen Pond Upper Lake, Richmond or 7 other reservoirs failed. The maps show credible worst cases, on a \"wet day\" (when local rivers have already overflowed) and on a \"dry day\", and give no indication of how likely a failure is.",
       "title": "In a reservoir flood extent"
     },
     {

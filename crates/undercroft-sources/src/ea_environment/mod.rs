@@ -37,11 +37,11 @@ use undercroft_upstream::{BuildError, ErrorChain, Instant, UpstreamConfig, Upstr
 
 pub use classify::{
     EROSION, EROSION_SCOPE, Erosion, Findings, LANDFILL, LANDFILL_LICENCE, LANDFILL_SCOPE,
-    RESERVOIR, RESERVOIR_SCOPE,
+    RESERVOIR, RESERVOIR_SCOPE, ReservoirReads,
 };
 pub use client::{DEFAULT_BASE_URL, LANDFILL_RADIUS_METRES};
-use client::{EaClient, LANDFILL as LANDFILL_COLLECTION, RESERVOIR_ID, erosion_collection};
-pub use model::{Epoch, ErosionZone, FeatureError, LandfillSite, Reservoir, Scenario};
+use client::{EaClient, LANDFILL as LANDFILL_COLLECTION, erosion_collection};
+pub use model::{Epoch, ErosionZone, Extent, FeatureError, LandfillSite, Reservoir, Scenario};
 
 /// How long each dataset's matches for a point are kept. Landfill is
 /// updated about every six months, reservoir extents quarterly and NCERM
@@ -117,6 +117,20 @@ impl EaEnvironment {
     {
         fx.cached_with_retrieval(&key, self.ttl, move |deadline| async move {
             Ok(Fetched::new(fetch(deadline).await?))
+        })
+        .await
+    }
+
+    async fn reservoir_extent(
+        &self,
+        fx: &Fetcher,
+        extent: Extent,
+        point: Point<f64>,
+    ) -> Result<(Vec<Reservoir>, Retrieval), SourceError> {
+        let client = self.reservoirs.clone();
+        let key = cache_key(extent.type_name(), point);
+        self.read(fx, key, move |deadline| async move {
+            client.reservoirs(extent, point, deadline).await
         })
         .await
     }
@@ -208,13 +222,13 @@ impl Source for EaEnvironment {
                 move |deadline| async move { client.landfill(point, deadline).await },
             )
         };
-        let reservoirs = {
-            let client = self.reservoirs.clone();
-            self.read(
-                fx,
-                cache_key(RESERVOIR_ID, point),
-                move |deadline| async move { client.reservoirs(point, deadline).await },
+        let reservoirs = async {
+            let (wet_day, dry_day) = futures_util::future::join(
+                self.reservoir_extent(fx, Extent::WetDay, point),
+                self.reservoir_extent(fx, Extent::DryDay, point),
             )
+            .await;
+            ReservoirReads { wet_day, dry_day }
         };
         let erosion = async {
             let (plan_2055, plan_2105, no_intervention_2055, no_intervention_2105) = join4(
@@ -238,7 +252,8 @@ impl Source for EaEnvironment {
         // dataset failed here, where the others' cards still go out.
         let failures = [
             ("landfill", landfill.as_ref().err()),
-            ("reservoirs", reservoirs.as_ref().err()),
+            ("reservoirs/wet-day", reservoirs.wet_day.as_ref().err()),
+            ("reservoirs/dry-day", reservoirs.dry_day.as_ref().err()),
             ("erosion/plan/2055", erosion.plan_2055.as_ref().err()),
             ("erosion/plan/2105", erosion.plan_2105.as_ref().err()),
             (
@@ -261,7 +276,7 @@ impl Source for EaEnvironment {
             }
         }
         // Nothing answered: let the engine show its stand-in with the reason.
-        if let (Err(err), Err(_), true) = (&landfill, &reservoirs, erosion.all_failed()) {
+        if let (Err(err), true, true) = (&landfill, reservoirs.all_failed(), erosion.all_failed()) {
             return Err(err.clone());
         }
         Ok(Findings {

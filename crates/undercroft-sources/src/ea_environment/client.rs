@@ -19,7 +19,7 @@ use undercroft_upstream::{
 };
 
 use super::model::{
-    Epoch, ErosionZone, Feature, LandfillSite, Page, Read, Reservoir, Scenario, WfsAnswer,
+    Epoch, ErosionZone, Extent, Feature, LandfillSite, Page, Read, Reservoir, Scenario, WfsAnswer,
     erosion_zone, reservoir, within,
 };
 
@@ -85,13 +85,6 @@ pub(super) const fn erosion_collection(scenario: Scenario, epoch: Epoch) -> Coll
         id,
     }
 }
-
-/// Reservoir Flood Extents, Wet Day (National): the larger of the two
-/// extents, for failure while the rivers are already in flood.
-const RESERVOIR_DATASET: &str = "d81646cf-37e5-4e71-bbcf-b7d5b9ca3a1c";
-pub(super) const RESERVOIR_TYPE: &str = "Reservoir_Flood_Extents_Wet_Day";
-/// The WFS cache-key id, which stands in for a collection id.
-pub(super) const RESERVOIR_ID: &str = RESERVOIR_TYPE;
 
 /// The client for one upstream service. Each has its own
 /// [`UpstreamClient`], so its own circuit breaker.
@@ -262,8 +255,8 @@ impl EaClient {
         )))
     }
 
-    /// The reservoirs whose wet-day flood extent contains `point`, asked of
-    /// the WFS with the geometry left out.
+    /// The reservoirs whose flood extent for `extent` contains `point`,
+    /// asked of the WFS with the geometry left out.
     ///
     /// The upstream does the containment test (the point is sent as
     /// longitude then latitude, `SRID=4326`: latitude first matches nothing,
@@ -272,10 +265,16 @@ impl EaClient {
     /// is an error, never "none".
     pub async fn reservoirs(
         &self,
+        extent: Extent,
         point: Point<f64>,
         deadline: Instant,
     ) -> Result<Vec<Reservoir>, UpstreamError> {
-        let url = format!("{}/geoservices/datasets/{RESERVOIR_DATASET}/wfs", self.base);
+        let type_name = extent.type_name();
+        let url = format!(
+            "{}/geoservices/datasets/{}/wfs",
+            self.base,
+            extent.dataset()
+        );
         let filter = format!(
             "INTERSECTS(shape,SRID=4326;POINT({} {}))",
             point.x(),
@@ -289,12 +288,9 @@ impl EaClient {
                 ("service", "WFS"),
                 ("version", "2.0.0"),
                 ("request", "GetFeature"),
-                ("typeNames", RESERVOIR_TYPE),
+                ("typeNames", type_name),
                 ("outputFormat", "application/json"),
-                (
-                    "propertyName",
-                    "reservoir,llfa_name,undertaker,risk_designation",
-                ),
+                ("propertyName", "reservoir,llfa_name,risk_designation"),
                 ("count", count.as_str()),
                 ("cql_filter", filter.as_str()),
             ])
@@ -306,13 +302,13 @@ impl EaClient {
         let sent = answer.features.len() as u64;
         if answer.number_matched != sent {
             return Err(UpstreamError::decode(format!(
-                "{RESERVOIR_TYPE} said it matched {} reservoirs but sent {sent}",
+                "{type_name} said it matched {} reservoirs but sent {sent}",
                 answer.number_matched
             )));
         }
         if sent > MAX_RESERVOIRS {
             return Err(UpstreamError::decode(format!(
-                "{RESERVOIR_TYPE} matched more than {MAX_RESERVOIRS} reservoirs at one point"
+                "{type_name} matched more than {MAX_RESERVOIRS} reservoirs at one point"
             )));
         }
         let mut reservoirs: Vec<Reservoir> = answer

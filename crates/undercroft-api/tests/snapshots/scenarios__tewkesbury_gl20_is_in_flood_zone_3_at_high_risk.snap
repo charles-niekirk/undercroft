@@ -1872,30 +1872,39 @@ expression: stable(report)
       ],
       "details": {
         "count": 4,
+        "extents_unread": 0,
         "reservoirs": [
           {
             "designation": "High-risk",
+            "extents": [
+              "wet day"
+            ],
             "lead_local_flood_authority": "Gloucestershire",
-            "name": "Cheltenham Racecourse",
-            "undertaker": "The Steeplechase Company (Cheltenham) Ltd"
+            "name": "Cheltenham Racecourse"
           },
           {
             "designation": "High-risk",
+            "extents": [
+              "wet day"
+            ],
             "lead_local_flood_authority": "Gloucestershire",
-            "name": "Cox's Meadow",
-            "undertaker": "Environment Agency"
+            "name": "Cox's Meadow"
           },
           {
             "designation": "High-risk",
+            "extents": [
+              "wet day"
+            ],
             "lead_local_flood_authority": "Gloucestershire",
-            "name": "Dowdeswell",
-            "undertaker": "Environment Agency"
+            "name": "Dowdeswell"
           },
           {
             "designation": "High-risk",
+            "extents": [
+              "wet day"
+            ],
             "lead_local_flood_authority": "Warwickshire",
-            "name": "Draycote Water",
-            "undertaker": "Severn Trent Water"
+            "name": "Draycote Water"
           }
         ]
       },
@@ -1911,7 +1920,7 @@ expression: stable(report)
         "stale": false
       },
       "severity": "AMBER",
-      "summary": "This postcode's centre is inside the area the Environment Agency maps as flooded if Cheltenham Racecourse, Cox's Meadow or 2 other reservoirs failed on a \"wet day\", when local rivers have already overflowed. This is a credible worst case and gives no indication of how likely a failure is.",
+      "summary": "This postcode's centre is inside the area the Environment Agency maps as flooded if Cheltenham Racecourse, Cox's Meadow or 2 other reservoirs failed. The maps show credible worst cases, on a \"wet day\" (when local rivers have already overflowed) and on a \"dry day\", and give no indication of how likely a failure is.",
       "title": "In a reservoir flood extent"
     },
     {

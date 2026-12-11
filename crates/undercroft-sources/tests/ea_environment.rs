@@ -26,6 +26,7 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 
 const LANDFILL_PATH: &str = "/geoservices/datasets/7a955570-d465-11e4-a37c-f0def148f590/ogc/features/v1/collections/Historic_Landfill_Sites/items";
 const WFS_PATH: &str = "/geoservices/datasets/d81646cf-37e5-4e71-bbcf-b7d5b9ca3a1c/wfs";
+const WFS_DRY_PATH: &str = "/geoservices/datasets/c66ee97f-49d2-454e-9a19-d48a47bd22ad/wfs";
 const EROSION_IDS: [&str; 4] = [
     "NCERM_SMP_2055_0CC",
     "NCERM_SMP_2105_0CC",
@@ -144,6 +145,12 @@ async fn audenshaw_is_in_twelve_reservoir_flood_extents() {
         .as_array()
         .unwrap();
     assert!(named.iter().any(|r| r["name"] == "Audenshaw No.1"));
+    // The dry-day extents were read too; here they sit inside the wet-day set.
+    assert!(
+        named
+            .iter()
+            .any(|r| r["extents"].as_array().is_some_and(|e| e.len() == 2))
+    );
     assert_eq!(
         reservoirs.provenance().unwrap().match_type,
         MatchType::ContainedInPolygon
@@ -243,6 +250,15 @@ fn wfs(names: &[&str]) -> ResponseTemplate {
         }))
 }
 
+/// Answers the dry-day reservoir extents with `answer`.
+async fn serve_dry(server: &MockServer, answer: ResponseTemplate) {
+    Mock::given(method("GET"))
+        .and(path(WFS_DRY_PATH))
+        .respond_with(answer)
+        .mount(server)
+        .await;
+}
+
 async fn serve_empty(server: &MockServer) {
     let empty = collection(&[]);
     Mock::given(method("GET"))
@@ -262,6 +278,7 @@ async fn serve_empty(server: &MockServer) {
         .respond_with(wfs(&[]))
         .mount(server)
         .await;
+    serve_dry(server, wfs(&[])).await;
 }
 
 fn landfill_site(id: &str, north: f64, half: f64) -> Value {
@@ -318,6 +335,7 @@ async fn serve_empty_except_landfill(server: &MockServer) {
         .respond_with(wfs(&[]))
         .mount(server)
         .await;
+    serve_dry(server, wfs(&[])).await;
 }
 
 #[tokio::test]
@@ -560,9 +578,19 @@ async fn the_reservoir_query_sends_longitude_then_latitude_without_geometry() {
     );
     assert_eq!(query["typeNames"], "Reservoir_Flood_Extents_Wet_Day");
     assert_eq!(query["outputFormat"], "application/json");
-    // Without `propertyName` the answer carries 100 MB of polygons.
+    // Without `propertyName` the answer carries 100 MB of polygons, and the
+    // undertaker (who can be an individual) is never asked for.
     assert!(query["propertyName"].split(',').all(|p| p != "shape"));
-    assert!(query.contains_key("propertyName"));
+    assert!(query["propertyName"].split(',').all(|p| p != "undertaker"));
+
+    // The dry-day extents are read too, for the same point.
+    let dry = requests
+        .iter()
+        .find(|r| r.url.path() == WFS_DRY_PATH)
+        .expect("dry-day reservoirs were asked");
+    let dry: std::collections::HashMap<_, _> = dry.url.query_pairs().collect();
+    assert_eq!(dry["typeNames"], "Reservoir_Flood_Extents_Dry_Day");
+    assert_eq!(dry["cql_filter"], query["cql_filter"]);
 }
 
 #[tokio::test]
@@ -583,7 +611,111 @@ async fn a_reservoir_extent_is_amber() {
     assert!(reservoirs.summary().contains("Entwistle or Wayoh"));
 }
 
+#[tokio::test]
+async fn a_dry_day_only_extent_is_amber_not_clear() {
+    let server = MockServer::start().await;
+    serve_dry(&server, wfs(&["Wayoh"])).await;
+    serve_empty_except_reservoirs(&server).await;
+    Mock::given(method("GET"))
+        .and(path(WFS_PATH))
+        .respond_with(wfs(&[]))
+        .mount(&server)
+        .await;
+
+    let report = against(&server).report(at("GL54 4AB", STOW)).await;
+
+    let reservoirs = card(&report, "environment.reservoir-flood");
+    assert_eq!(reservoirs.severity(), Severity::Amber, "{reservoirs:#?}");
+    assert_eq!(
+        reservoirs.details().unwrap()["reservoirs"][0]["extents"],
+        json!(["dry day"])
+    );
+}
+
+#[tokio::test]
+async fn the_two_extents_are_unioned_by_reservoir_name() {
+    let server = MockServer::start().await;
+    serve_dry(&server, wfs(&["Wayoh", "Entwistle"])).await;
+    serve_empty_except_reservoirs(&server).await;
+    Mock::given(method("GET"))
+        .and(path(WFS_PATH))
+        .respond_with(wfs(&["Wayoh"]))
+        .mount(&server)
+        .await;
+
+    let report = against(&server).report(at("GL54 4AB", STOW)).await;
+
+    let reservoirs = card(&report, "environment.reservoir-flood");
+    assert_eq!(reservoirs.details().unwrap()["count"], 2);
+}
+
+#[tokio::test]
+async fn a_failed_wet_day_read_with_an_empty_dry_day_is_unavailable() {
+    let server = MockServer::start().await;
+    serve_empty_except_reservoirs(&server).await;
+    Mock::given(method("GET"))
+        .and(path(WFS_PATH))
+        .respond_with(ResponseTemplate::new(500))
+        .mount(&server)
+        .await;
+
+    let report = against(&server).report(at("GL54 4AB", STOW)).await;
+
+    assert_eq!(
+        card(&report, "environment.reservoir-flood").unavailable_reason(),
+        Some(UnavailableReason::UpstreamError)
+    );
+}
+
+#[tokio::test]
+async fn a_failed_dry_day_read_with_an_empty_wet_day_is_unavailable() {
+    let server = MockServer::start().await;
+    serve_dry(&server, ResponseTemplate::new(500)).await;
+    serve_empty_except_reservoirs(&server).await;
+    Mock::given(method("GET"))
+        .and(path(WFS_PATH))
+        .respond_with(wfs(&[]))
+        .mount(&server)
+        .await;
+
+    let report = against(&server).report(at("GL54 4AB", STOW)).await;
+
+    assert_eq!(
+        card(&report, "environment.reservoir-flood").unavailable_reason(),
+        Some(UnavailableReason::UpstreamError)
+    );
+}
+
+#[tokio::test]
+async fn a_hit_stands_as_amber_when_the_other_extent_fails() {
+    let server = MockServer::start().await;
+    serve_dry(&server, ResponseTemplate::new(500)).await;
+    serve_empty_except_reservoirs(&server).await;
+    Mock::given(method("GET"))
+        .and(path(WFS_PATH))
+        .respond_with(wfs(&["Wayoh"]))
+        .mount(&server)
+        .await;
+
+    let report = against(&server).report(at("GL54 4AB", STOW)).await;
+
+    let reservoirs = card(&report, "environment.reservoir-flood");
+    assert_eq!(reservoirs.severity(), Severity::Amber, "{reservoirs:#?}");
+    assert!(
+        reservoirs
+            .caveats()
+            .iter()
+            .any(|c| c.contains("dry day flood extent could not be checked")),
+        "{:?}",
+        reservoirs.caveats()
+    );
+}
+
+/// Everything but the wet-day reservoir extents answers empty. The dry-day
+/// extents answer empty too, unless a test mounted its own answer first
+/// (the first matching mock wins).
 async fn serve_empty_except_reservoirs(server: &MockServer) {
+    serve_dry(server, wfs(&[])).await;
     let empty = collection(&[]);
     Mock::given(method("GET"))
         .and(path(LANDFILL_PATH))
@@ -694,6 +826,7 @@ async fn serve_all_but_erosion(server: &MockServer) {
         .respond_with(wfs(&[]))
         .mount(server)
         .await;
+    serve_dry(server, wfs(&[])).await;
 }
 
 #[tokio::test]
@@ -877,8 +1010,8 @@ async fn answers_are_cached_per_dataset_and_point() {
             card.id()
         );
     }
-    // Landfill, reservoirs and four erosion collections, once each.
-    assert_eq!(server.received_requests().await.unwrap().len(), 6);
+    // Landfill, wet and dry reservoirs and four erosion collections, once each.
+    assert_eq!(server.received_requests().await.unwrap().len(), 7);
 }
 
 #[tokio::test]

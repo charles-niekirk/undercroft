@@ -6,7 +6,7 @@
 //! the erosion card, a failed collection must never leave a card that reads
 //! lower than what it might have been: see [`erosion_card`].
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Map, Value, json};
 use undercroft_core::{
@@ -16,7 +16,7 @@ use undercroft_core::{
 use undercroft_engine::{ReportContext, Retrieval, SourceError};
 
 use super::client::LANDFILL_RADIUS_METRES;
-use super::model::{Epoch, ErosionZone, LandfillSite, Reservoir, Scenario};
+use super::model::{Epoch, ErosionZone, Extent, LandfillSite, Reservoir, Scenario};
 
 pub const LANDFILL: CardId = CardId::from_static("environment.landfill");
 pub const RESERVOIR: CardId = CardId::from_static("environment.reservoir-flood");
@@ -53,7 +53,7 @@ pub const EROSION_SCOPE: &str = "The Environment Agency's coastal erosion map sh
 #[derive(Debug, Clone)]
 pub struct Findings {
     pub landfill: Result<(Vec<LandfillSite>, Retrieval), SourceError>,
-    pub reservoirs: Result<(Vec<Reservoir>, Retrieval), SourceError>,
+    pub reservoirs: ReservoirReads,
     pub erosion: Erosion,
 }
 
@@ -240,20 +240,74 @@ pub fn landfill_card(
     ]))
 }
 
-pub fn reservoir_card(
-    ctx: &ReportContext,
-    read: &Result<(Vec<Reservoir>, Retrieval), SourceError>,
-) -> CatchCard {
+/// Both reservoir failure scenarios' reads for one point.
+#[derive(Debug, Clone)]
+pub struct ReservoirReads {
+    pub wet_day: ReservoirRead,
+    pub dry_day: ReservoirRead,
+}
+
+pub type ReservoirRead = Result<(Vec<Reservoir>, Retrieval), SourceError>;
+
+impl ReservoirReads {
+    pub fn all_failed(&self) -> bool {
+        self.wet_day.is_err() && self.dry_day.is_err()
+    }
+}
+
+/// The reservoir card, from the wet-day and dry-day extents. Neither is known
+/// to contain the other everywhere, so a point is clear only when both were
+/// read and neither holds it. When one read failed, what the other found
+/// stands (AMBER, saying so); with nothing found, the card is `UNAVAILABLE`.
+pub fn reservoir_card(ctx: &ReportContext, reads: &ReservoirReads) -> CatchCard {
     let source = reservoir_source();
-    let (reservoirs, retrieval) = match read {
-        Ok(found) => found,
-        Err(err) => {
-            return unavailable(RESERVOIR, "Reservoir flooding", source, err)
-                .with_caveat(RESERVOIR_SCOPE);
+    // Name -> (council, designation, extents holding the point).
+    let mut found: BTreeMap<&str, (&Reservoir, BTreeSet<Extent>)> = BTreeMap::new();
+    let mut failed: Vec<(Extent, &SourceError)> = Vec::new();
+    let mut retrieval: Option<Retrieval> = None;
+    for (extent, read) in [
+        (Extent::WetDay, &reads.wet_day),
+        (Extent::DryDay, &reads.dry_day),
+    ] {
+        match read {
+            Ok((reservoirs, got)) => {
+                retrieval = Some(retrieval.map_or(*got, |r| merge(r, *got)));
+                for reservoir in reservoirs {
+                    found
+                        .entry(reservoir.name.as_str())
+                        .or_insert_with(|| (reservoir, BTreeSet::new()))
+                        .1
+                        .insert(extent);
+                }
+            }
+            Err(err) => failed.push((extent, err)),
         }
+    }
+    let (Some(retrieval), Some((_, err))) = (retrieval, failed.first().copied()) else {
+        // Both read, or neither.
+        return match retrieval {
+            Some(retrieval) => reservoir_found(ctx, source, retrieval, &found, &failed),
+            None => unavailable(RESERVOIR, "Reservoir flooding", source, failed[0].1)
+                .with_caveat(RESERVOIR_SCOPE),
+        };
     };
+    if found.is_empty() {
+        // One scenario unread and the other found nothing: it might have.
+        return unavailable(RESERVOIR, "Reservoir flooding", source, err)
+            .with_caveat(RESERVOIR_SCOPE);
+    }
+    reservoir_found(ctx, source, retrieval, &found, &failed)
+}
+
+fn reservoir_found(
+    ctx: &ReportContext,
+    source: SourceRef,
+    retrieval: Retrieval,
+    found: &BTreeMap<&str, (&Reservoir, BTreeSet<Extent>)>,
+    failed: &[(Extent, &SourceError)],
+) -> CatchCard {
     let place = place(ctx);
-    if reservoirs.is_empty() {
+    if found.is_empty() {
         return CatchCard::rated(
             RESERVOIR,
             Category::Environment,
@@ -262,20 +316,21 @@ pub fn reservoir_card(
             "Not in a mapped reservoir flood extent",
             format!(
                 "{place} is outside the flood extents the Environment Agency maps for the \
-                 failure of large raised reservoirs. Smaller and newer reservoirs are not mapped."
+                 failure of large raised reservoirs, on a wet day and on a dry day. Smaller and \
+                 newer reservoirs are not mapped."
             ),
         )
         .with_caveat(RESERVOIR_SCOPE)
         .with_details(details([("count", json!(0))]));
     }
-    let names: Vec<&str> = reservoirs.iter().map(|r| r.name.as_str()).collect();
+    let names: Vec<&str> = found.keys().copied().collect();
     let summary = format!(
-        "{place} is inside the area the Environment Agency maps as flooded if {} failed on a \
-         \"wet day\", when local rivers have already overflowed. This is a credible worst case \
-         and gives no indication of how likely a failure is.",
+        "{place} is inside the area the Environment Agency maps as flooded if {} failed. The \
+         maps show credible worst cases, on a \"wet day\" (when local rivers have already \
+         overflowed) and on a \"dry day\", and give no indication of how likely a failure is.",
         list(&names)
     );
-    CatchCard::rated(
+    let mut card = CatchCard::rated(
         RESERVOIR,
         Category::Environment,
         Rating::Amber,
@@ -283,23 +338,32 @@ pub fn reservoir_card(
         "In a reservoir flood extent",
         summary,
     )
-    .with_caveat(RESERVOIR_SCOPE)
-    .with_details(details([
-        ("count", json!(reservoirs.len())),
+    .with_caveat(RESERVOIR_SCOPE);
+    if !failed.is_empty() {
+        let unread: Vec<&str> = failed.iter().map(|(extent, _)| extent.label()).collect();
+        card = card.with_caveat(format!(
+            "The {} flood extent could not be checked, so other reservoirs may also reach \
+             this point.",
+            unread.join(" and the ")
+        ));
+    }
+    card.with_details(details([
+        ("count", json!(found.len())),
         (
             "reservoirs",
             json!(
-                reservoirs
-                    .iter()
-                    .map(|r| json!({
-                        "name": r.name,
-                        "undertaker": r.undertaker,
-                        "lead_local_flood_authority": r.council,
-                        "designation": r.designation,
+                found
+                    .values()
+                    .map(|(reservoir, extents)| json!({
+                        "name": reservoir.name,
+                        "lead_local_flood_authority": reservoir.council,
+                        "designation": reservoir.designation,
+                        "extents": extents.iter().map(|e| e.label()).collect::<Vec<_>>(),
                     }))
                     .collect::<Vec<_>>()
             ),
         ),
+        ("extents_unread", json!(failed.len())),
     ]))
 }
 
@@ -668,17 +732,29 @@ mod tests {
     fn reservoir(name: &str) -> Reservoir {
         Reservoir {
             name: name.into(),
-            undertaker: Some("United Utilities PLC".into()),
             council: Some("Tameside".into()),
             designation: Some("High-risk".into()),
         }
     }
 
-    fn reservoirs(found: Vec<Reservoir>) -> CatchCard {
+    #[allow(clippy::unnecessary_wraps)]
+    fn read_of(found: Vec<Reservoir>) -> ReservoirRead {
+        Ok((found, retrieval(Freshness::Cached)))
+    }
+
+    /// Both scenarios read, wet day holding `wet` and dry day `dry`.
+    fn both(wet: Vec<Reservoir>, dry: Vec<Reservoir>) -> CatchCard {
         reservoir_card(
             &ctx(Precision::BuildingUprn),
-            &Ok((found, retrieval(Freshness::Cached))),
+            &ReservoirReads {
+                wet_day: read_of(wet),
+                dry_day: read_of(dry),
+            },
         )
+    }
+
+    fn reservoirs(found: Vec<Reservoir>) -> CatchCard {
+        both(found, vec![])
     }
 
     #[test]
@@ -698,10 +774,101 @@ mod tests {
         );
         assert_eq!(card.provenance().unwrap().freshness, Freshness::Cached);
         assert_eq!(card.details().unwrap()["count"], 2);
+        let listed = &card.details().unwrap()["reservoirs"][1];
+        assert_eq!(listed["lead_local_flood_authority"], "Tameside");
+        // The undertaker can be an individual, so it is never returned.
+        assert!(listed.get("undertaker").is_none(), "{listed}");
+    }
+
+    #[test]
+    fn a_dry_day_only_extent_is_amber_not_clear() {
+        let card = both(vec![], vec![reservoir("Audenshaw No.3")]);
+
+        assert_eq!(card.severity(), Severity::Amber);
         assert_eq!(
-            card.details().unwrap()["reservoirs"][1]["undertaker"],
-            "United Utilities PLC"
+            card.details().unwrap()["reservoirs"][0]["extents"],
+            json!(["dry day"])
         );
+    }
+
+    #[test]
+    fn the_union_is_by_name_and_says_which_extents_hold_the_point() {
+        let card = both(
+            vec![reservoir("Audenshaw No.1"), reservoir("Wayoh")],
+            vec![reservoir("Audenshaw No.1")],
+        );
+
+        assert_eq!(card.details().unwrap()["count"], 2);
+        let listed = card.details().unwrap()["reservoirs"].as_array().unwrap();
+        assert_eq!(listed[0]["name"], "Audenshaw No.1");
+        assert_eq!(listed[0]["extents"], json!(["wet day", "dry day"]));
+        assert_eq!(listed[1]["extents"], json!(["wet day"]));
+    }
+
+    #[test]
+    fn a_failed_wet_day_read_with_nothing_in_dry_day_is_unavailable_not_clear() {
+        let card = reservoir_card(
+            &ctx(Precision::BuildingUprn),
+            &ReservoirReads {
+                wet_day: Err(failure()),
+                dry_day: read_of(vec![]),
+            },
+        );
+
+        assert_eq!(card.severity(), Severity::Unavailable);
+        assert_eq!(
+            card.unavailable_reason(),
+            Some(UnavailableReason::UpstreamError)
+        );
+    }
+
+    #[test]
+    fn a_failed_dry_day_read_with_nothing_in_wet_day_is_unavailable_not_clear() {
+        let card = reservoir_card(
+            &ctx(Precision::BuildingUprn),
+            &ReservoirReads {
+                wet_day: read_of(vec![]),
+                dry_day: Err(failure()),
+            },
+        );
+
+        assert_eq!(card.severity(), Severity::Unavailable);
+    }
+
+    #[test]
+    fn a_hit_stands_when_the_other_extent_could_not_be_read() {
+        for (wet_day, dry_day) in [
+            (read_of(vec![reservoir("Wayoh")]), Err(failure())),
+            (Err(failure()), read_of(vec![reservoir("Wayoh")])),
+        ] {
+            let card = reservoir_card(
+                &ctx(Precision::BuildingUprn),
+                &ReservoirReads { wet_day, dry_day },
+            );
+
+            assert_eq!(card.severity(), Severity::Amber);
+            assert!(
+                card.caveats()
+                    .iter()
+                    .any(|c| c.contains("could not be checked")),
+                "{:?}",
+                card.caveats()
+            );
+            assert_eq!(card.details().unwrap()["extents_unread"], 1);
+        }
+    }
+
+    #[test]
+    fn both_reservoir_reads_failing_is_unavailable() {
+        let card = reservoir_card(
+            &ctx(Precision::BuildingUprn),
+            &ReservoirReads {
+                wet_day: Err(failure()),
+                dry_day: Err(failure()),
+            },
+        );
+
+        assert_eq!(card.severity(), Severity::Unavailable);
     }
 
     #[test]

@@ -508,7 +508,7 @@ expression: stable(report)
         "stale": false
       },
       "severity": "CLEAR",
-      "summary": "This property is outside the flood extents the Environment Agency maps for the failure of large raised reservoirs. Smaller and newer reservoirs are not mapped.",
+      "summary": "This property is outside the flood extents the Environment Agency maps for the failure of large raised reservoirs, on a wet day and on a dry day. Smaller and newer reservoirs are not mapped.",
       "title": "Not in a mapped reservoir flood extent"
     },
     {
