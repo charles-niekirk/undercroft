@@ -65,3 +65,6 @@ pub mod devolved_flood;
 
 // 4.6 devolved flood: Wales (NRW)
 pub mod nrw_flood;
+
+// 4.6 devolved flood: Scotland (SEPA)
+pub mod sepa_flood;

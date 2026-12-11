@@ -1,0 +1,121 @@
+{
+  "key": "GET https://map.sepa.org.uk/server/rest/services/Open/Flood_Maps/MapServer/2/query?f=json&geometry=%7B%22x%22%3A-3.801505098037763%2C%22y%22%3A56.10297700456584%2C%22spatialReference%22%3A%7B%22wkid%22%3A4326%7D%7D&geometryType=esriGeometryPoint&inSR=4326&outFields=*&returnGeometry=false&spatialRel=esriSpatialRelIntersects",
+  "recorded_at": "2026-12-11T22:04:34.421678Z",
+  "request": {
+    "method": "GET",
+    "url": "https://map.sepa.org.uk/server/rest/services/Open/Flood_Maps/MapServer/2/query?f=json&geometry=%7B%22x%22%3A-3.801505098037763%2C%22y%22%3A56.10297700456584%2C%22spatialReference%22%3A%7B%22wkid%22%3A4326%7D%7D&geometryType=esriGeometryPoint&inSR=4326&outFields=*&returnGeometry=false&spatialRel=esriSpatialRelIntersects",
+    "headers": {
+      "accept": "application/json"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=UTF-8",
+      "etag": "\"1738241937\""
+    },
+    "body": {
+      "json": {
+        "displayFieldName": "SOURCE",
+        "features": [],
+        "fieldAliases": {
+          "BAND_DESC": "BAND_DESC",
+          "CCGRIDCODE": "CCGRIDCODE",
+          "GRIDCODE": "GRIDCODE",
+          "ISSUE_DATE": "ISSUE_DATE",
+          "MAP_TYPE": "MAP_TYPE",
+          "METRIC": "METRIC",
+          "OBJECTID": "OBJECTID",
+          "PROB": "PROB",
+          "REFERENCE": "REFERENCE",
+          "SCENARIO": "SCENARIO",
+          "SOURCE": "SOURCE",
+          "Shape_Area": "Shape_Area",
+          "Shape_Length": "Shape_Length",
+          "VERSION": "VERSION"
+        },
+        "fields": [
+          {
+            "alias": "OBJECTID",
+            "name": "OBJECTID",
+            "type": "esriFieldTypeOID"
+          },
+          {
+            "alias": "MAP_TYPE",
+            "length": 50,
+            "name": "MAP_TYPE",
+            "type": "esriFieldTypeString"
+          },
+          {
+            "alias": "SOURCE",
+            "length": 50,
+            "name": "SOURCE",
+            "type": "esriFieldTypeString"
+          },
+          {
+            "alias": "METRIC",
+            "length": 50,
+            "name": "METRIC",
+            "type": "esriFieldTypeString"
+          },
+          {
+            "alias": "PROB",
+            "length": 50,
+            "name": "PROB",
+            "type": "esriFieldTypeString"
+          },
+          {
+            "alias": "BAND_DESC",
+            "length": 50,
+            "name": "BAND_DESC",
+            "type": "esriFieldTypeString"
+          },
+          {
+            "alias": "GRIDCODE",
+            "name": "GRIDCODE",
+            "type": "esriFieldTypeSmallInteger"
+          },
+          {
+            "alias": "SCENARIO",
+            "length": 50,
+            "name": "SCENARIO",
+            "type": "esriFieldTypeString"
+          },
+          {
+            "alias": "CCGRIDCODE",
+            "name": "CCGRIDCODE",
+            "type": "esriFieldTypeSmallInteger"
+          },
+          {
+            "alias": "REFERENCE",
+            "length": 50,
+            "name": "REFERENCE",
+            "type": "esriFieldTypeString"
+          },
+          {
+            "alias": "VERSION",
+            "length": 50,
+            "name": "VERSION",
+            "type": "esriFieldTypeString"
+          },
+          {
+            "alias": "ISSUE_DATE",
+            "length": 8,
+            "name": "ISSUE_DATE",
+            "type": "esriFieldTypeDate"
+          },
+          {
+            "alias": "Shape_Length",
+            "name": "Shape_Length",
+            "type": "esriFieldTypeDouble"
+          },
+          {
+            "alias": "Shape_Area",
+            "name": "Shape_Area",
+            "type": "esriFieldTypeDouble"
+          }
+        ]
+      }
+    }
+  }
+}

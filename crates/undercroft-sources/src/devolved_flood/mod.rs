@@ -132,7 +132,9 @@ pub fn combine(layers: Vec<(Layer, LayerRead)>) -> Result<Read, SourceError> {
                 retrieval = Some(retrieval.map_or(seen, |so_far| merge(so_far, seen)));
             }
             Err(err) => {
-                unchecked.push(layer);
+                if !unchecked.contains(&layer) {
+                    unchecked.push(layer);
+                }
                 first_error.get_or_insert(err);
             }
         }

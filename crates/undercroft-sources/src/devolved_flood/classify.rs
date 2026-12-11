@@ -164,7 +164,7 @@ fn hazard_card(
         details.insert("unchecked_layers".into(), json!(layers));
         if worst != Some(Band::High) {
             card = card.with_caveat(format!(
-                "The {}'s flood map for {} could not be read, so the risk here may be \
+                "Part of the {} flood map for {} could not be read, so the risk here may be \
                  higher than shown.",
                 agency.short,
                 layers.join(" and "),
