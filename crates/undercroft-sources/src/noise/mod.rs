@@ -4,8 +4,9 @@
 //! One card, `environment.noise`, rated by the louder of road and rail (see
 //! [`classify`]). The dataset is a fixed publication (December 2023, "not
 //! planned" to be updated until round 5), so an answer is cached for 90
-//! days and dated by the publication (`data_as_of`), never by when it was
-//! read. Each mode is cached on its own, by the point and the reach read.
+//! days. Cards carry both `retrieved_at` (when the service was asked) and
+//! `data_as_of` (the publication date, which is what the data describes).
+//! Each mode is cached on its own, by the point and the reach read.
 
 mod classify;
 mod client;

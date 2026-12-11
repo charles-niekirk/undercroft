@@ -1118,7 +1118,8 @@ Read by PR 4.5. Checked live on 2026-12-11. Licence: Open Government Licence v3.
   E 82650, N 657600). The model gives levels at 4 m above ground, annual average,
   from a lower cutoff of 40 dB for Lden. The legend's classes (`<40`, `40 to <45`, …,
   `>=80`) are only styling. So the roadmap's "rate by a band's lower bound" rule is
-  not needed: the card rates the exact value, rounded to 0.1 dB.
+  not needed: the card rates the exact value, rounded to 0.1 dB
+  before it is compared, so a raw 64.95 reads 65.0 and is AMBER.
 - **Three kinds of cell.**
   - A level: `40.0` upwards (we saw up to 81.4 for roads and 79.5 for rail).
   - **`0`**: no level modelled here. Below the cutoff or no source in range. Peak
@@ -1159,8 +1160,15 @@ Read by PR 4.5. Checked live on 2026-12-11. Licence: Open Government Licence v3.
   come with a 200, so a 200 that is not a grid is an error, never "no noise".
 - **Cache.** A fixed publication: dataset creation and revision date 2023-12-08,
   update frequency "notPlanned" (the next round is five years on). 4.5 caches each read
-  for 90 days (per mode, per point and reach) and dates cards by the publication
-  (`data_as_of` 2023-12-08), not by when the service was asked.
+  for 90 days (per mode, per point and reach). A card carries both dates:
+  `retrieved_at` is when the service was asked (the first read, for a cached one) and
+  `data_as_of` is the publication date, 2023-12-08, which is what the data describes.
+- **A grid must cover the window asked for.** A WCS answer is a grid of whatever cells
+  fall in the subset, so 4.5 checks that the grid's index range spans every cell
+  centre inside the requested window and treats a shorter one as a decode error
+  (`UNAVAILABLE`), never as no noise: a loud cell beyond a clipped edge was not read.
+  Likewise only a 404 that says "Empty intersection" is read as outside the raster;
+  any other subsetting error is an error and is not cached.
 - **Attribution (required, as the datasets' pages give it):** "© Department for
   Environment, Food & Rural Affairs copyright and/or database right 2023. All rights
   reserved." Licence: Open Government Licence.
