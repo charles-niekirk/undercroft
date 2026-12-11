@@ -58,7 +58,7 @@ expression: stable(report)
       "category": "NEIGHBOURHOOD",
       "caveats": [
         "This counts crimes the police recorded within about a mile of the middle of the 250 m grid square the property is in, not at the property itself, and busy town centres, shops and stations raise it. Locations are rounded to the nearest street, and not every crime is reported or recorded.",
-        "Shown for context, not rated: Undercroft does not yet compare this count with other neighbourhoods, so it cannot say whether it is high or low."
+        "Shown for context, not rated: the police archive Undercroft compares neighbourhoods with is not loaded here, so it cannot say whether this count is high or low."
       ],
       "details": {
         "area": {

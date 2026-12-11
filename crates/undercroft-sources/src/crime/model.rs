@@ -8,6 +8,8 @@ use std::str::FromStr;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use time::{Date, Month};
 
+pub use super::archive::LsoaBaseline;
+
 /// A calendar month, as data.police.uk names them: `2026-09`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct YearMonth {
@@ -32,6 +34,20 @@ impl YearMonth {
             Month::January => Self::new(self.year - 1, Month::December),
             month => Self::new(self.year, month.previous()),
         }
+    }
+
+    /// The month after this one.
+    #[must_use]
+    pub fn next(self) -> Self {
+        match self.month {
+            Month::December => Self::new(self.year + 1, Month::January),
+            month => Self::new(self.year, month.next()),
+        }
+    }
+
+    /// The month `date` is in.
+    pub fn of(date: Date) -> Self {
+        Self::new(date.year(), date.month())
     }
 
     /// Its first day, the way a card gives a month as its data date.
@@ -183,7 +199,8 @@ impl MonthTally {
 /// The months a report covers and what each held.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Crimes {
-    /// The most recent month data.police.uk has.
+    /// The window's last month: the most recent month data.police.uk has, or
+    /// the archive's newest when a newer one could not be counted.
     pub latest: YearMonth,
     /// Oldest first. Every month here was fetched and counted, and always
     /// includes `latest`. A month that was not is in one of the lists below,
@@ -195,6 +212,28 @@ pub struct Crimes {
     /// deadline, or that our own rate limit held back. Oldest first. They stay
     /// out of the total, and the card says so.
     pub missing: Vec<YearMonth>,
+    /// Where the months came from, and what the archive adds.
+    pub archive: Option<ArchiveView>,
+}
+
+/// What the bulk archive adds to a report that reads it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ArchiveView {
+    /// Months up to and including this one came from the archive; any after
+    /// it, from the API.
+    pub through: YearMonth,
+    /// Months data.police.uk has after the archive's that could not be
+    /// counted (or were not listed), so the window ends at `through`
+    /// instead. Oldest first.
+    pub not_counted: Vec<YearMonth>,
+    /// The API could not be asked which months it has, so any newer than the
+    /// archive's are not counted.
+    pub newer_unknown: bool,
+    /// Months in the window when a force policing the circle published well
+    /// under its usual number of crimes. Oldest first.
+    pub gaps: Vec<YearMonth>,
+    /// The property's LSOA as the archive ranks it, if it has one there.
+    pub baseline: Option<LsoaBaseline>,
 }
 
 #[cfg(test)]

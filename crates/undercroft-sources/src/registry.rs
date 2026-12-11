@@ -95,7 +95,8 @@ pub fn register(
     });
 
     // 2.5 crime
-    let builder = builder.source(match &urls.police_url {
+    let builder = builder.source(
+        match &urls.police_url {
         Some(url) => crate::crime::PoliceUk::with_base_url_and_rate_limit(
             &mocked.upstream,
             url,
@@ -103,7 +104,10 @@ pub fn register(
                 .unwrap_or(crate::crime::DEFAULT_RATE_LIMIT),
         )?,
         None => crate::crime::PoliceUk::new(&config.upstream)?,
-    });
+    }
+    // 4.3 crime from the police archive
+    .with_archive(config.db.clone()),
+    );
 
     // 3.3 EPC certificates, on the deployment's one EPC client (which the
     // address picker shares through `Epc::new(config)`)

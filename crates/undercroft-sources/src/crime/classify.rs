@@ -1,7 +1,10 @@
 //! From the counted months to the `crime.street` card.
 //!
-//! One card per report, always `INFO`: until the neighbourhood baselines of
-//! roadmap 4.3 exist there is nothing to say a count is high or low.
+//! One card per report. With the police archive loaded, the property's
+//! neighbourhood (its LSOA) is compared with every other in England and
+//! Wales: `AMBER` in the top tenth, or when its crimes rose by more than a
+//! quarter on the year before; `INFO` otherwise. Without a comparison (no
+//! archive, no LSOA) the card is `INFO` and says why it is not rated.
 
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -14,7 +17,7 @@ use undercroft_core::{
 use undercroft_engine::{ReportContext, Retrieval};
 use undercroft_geo::{grid::grid_key, measure::geodesic_distance_metres};
 
-use super::model::{Crimes, MonthTally, YearMonth};
+use super::model::{ArchiveView, Crimes, LsoaBaseline, MonthTally, YearMonth};
 use super::{CARD_TITLE, CRIME_CARD, MONTHS, RADIUS_METRES};
 
 /// What a count of crimes around a point is, and is not.
@@ -23,9 +26,27 @@ pub const AREA_CAVEAT: &str = "This counts crimes the police recorded within abo
      busy town centres, shops and stations raise it. Locations are rounded to the nearest \
      street, and not every crime is reported or recorded.";
 
-/// Why the card has no severity.
-pub const UNRATED_CAVEAT: &str = "Shown for context, not rated: Undercroft does not yet compare \
-     this count with other neighbourhoods, so it cannot say whether it is high or low.";
+/// Why the card has no severity: no archive to compare with.
+pub const UNRATED_CAVEAT: &str = "Shown for context, not rated: the police archive Undercroft \
+     compares neighbourhoods with is not loaded here, so it cannot say whether this count is \
+     high or low.";
+
+/// Why the card has no severity: no neighbourhood to compare.
+pub const NO_BASELINE_CAVEAT: &str = "Shown for context, not rated: the property is not in a \
+     neighbourhood (LSOA) of England or Wales with crimes in the police archive, so Undercroft \
+     has nothing to compare this count with and cannot say whether it is high or low.";
+
+/// How the card is rated, when it is.
+pub const BASELINE_CAVEAT: &str = "Rated against other neighbourhoods: AMBER when the \
+     property's neighbourhood (its LSOA, a small area of about 1,500 people) is in the top tenth \
+     of England and Wales for crimes recorded in the police archive's latest 12 months, or when \
+     they rose by more than a quarter on the 12 months before. Neighbourhoods are ranked only \
+     where the police data is complete, and a town centre, shops or a station raise a \
+     neighbourhood's count.";
+
+/// The fewest crimes in the year before for a rise to be judged: below it a
+/// handful of crimes is a large percentage.
+pub const MIN_TREND_BASE: i32 = 50;
 
 /// Outcomes that are still in progress. A crime with one of these has no
 /// result yet, so it counts neither for nor against "no further action".
@@ -63,24 +84,67 @@ pub fn classify(
     let provenance = retrieval
         .provenance(source.clone(), MatchType::AreaStatistic)
         .with_data_as_of(crimes.latest.first_day());
+    let view = crimes.archive.as_ref();
+    let baseline = view.and_then(|view| view.baseline.as_ref());
+    let judgement = baseline.map(Judgement::of);
+    let rating = if judgement.is_some_and(|j| j.high || j.rising) {
+        Rating::Amber
+    } else {
+        Rating::Info
+    };
 
+    let mut text = summary(ctx, crimes, &stats);
+    if let (Some(baseline), Some(judgement)) = (baseline, judgement) {
+        text.push(' ');
+        text.push_str(&neighbourhood(baseline, judgement));
+    }
+    let mut details = details(ctx, crimes, &stats);
+    if let Some(view) = view {
+        details.insert("archive".to_owned(), archive_details(view));
+        details.insert(
+            "neighbourhood".to_owned(),
+            baseline
+                .zip(judgement)
+                .map_or(Value::Null, |(b, j)| neighbourhood_details(b, j)),
+        );
+    }
     let mut card = CatchCard::rated(
         CRIME_CARD,
         Category::Neighbourhood,
-        Rating::Info,
+        rating,
         provenance,
         CARD_TITLE,
-        summary(ctx, crimes, &stats),
+        text,
     )
-    .with_details(details(ctx, crimes, &stats))
-    .with_caveat(AREA_CAVEAT)
-    .with_caveat(UNRATED_CAVEAT);
+    .with_details(details)
+    .with_caveat(AREA_CAVEAT);
+    card = match (view, baseline) {
+        (None, _) => card.with_caveat(UNRATED_CAVEAT),
+        (Some(_), None) => card.with_caveat(NO_BASELINE_CAVEAT),
+        (Some(_), Some(baseline)) => {
+            let card = card.with_caveat(BASELINE_CAVEAT);
+            if baseline.recent_gaps.is_empty() && !baseline.previous_gaps.is_empty() {
+                card.with_caveat(format!(
+                    "The change on the year before is not judged: the police data for the \
+                     neighbourhood's area has gaps in {}.",
+                    list(&months_of(&baseline.previous_gaps)),
+                ))
+            } else {
+                card
+            }
+        }
+    };
 
     if stats.total == 0 {
         // Nothing recorded is not nothing happening.
         card = card.with_caveat(OPEN_DATA_CAVEAT);
     }
-    let quiet = Stats::empty_months(crimes);
+    if let Some(view) = view {
+        card = archive_caveats(card, view);
+    }
+    let mut quiet = Stats::empty_months(crimes);
+    // A month already named as a gap is not named twice.
+    quiet.retain(|month| view.is_none_or(|view| !view.gaps.contains(month)));
     if stats.total > 0 && !quiet.is_empty() {
         card = card.with_caveat(format!(
             "{} {} no crimes at all, while other months had some. That can mean the force did \
@@ -119,6 +183,151 @@ pub fn classify(
         );
     }
     vec![card]
+}
+
+/// What the archive's caveats say about the window.
+fn archive_caveats(mut card: CatchCard, view: &ArchiveView) -> CatchCard {
+    if !view.gaps.is_empty() {
+        card = card.with_caveat(format!(
+            "In {} the police published well under their usual number of crimes for part of \
+             this area, or none, so the total for the area is too low.",
+            list(&view.gaps),
+        ));
+    }
+    if !view.not_counted.is_empty() {
+        card = card.with_caveat(format!(
+            "data.police.uk also has {}, but {} could not be counted in time, so this covers the \
+             {MONTHS} months to {} from its bulk archive.",
+            list(&view.not_counted),
+            if view.not_counted.len() == 1 {
+                "it"
+            } else {
+                "they"
+            },
+            view.through.label(),
+        ));
+    }
+    if view.newer_unknown {
+        card = card.with_caveat(format!(
+            "data.police.uk could not be asked for months newer than its bulk archive's ({}), so \
+             any it has are not counted.",
+            view.through.label(),
+        ));
+    }
+    card
+}
+
+/// How a neighbourhood compares.
+#[derive(Debug, Clone, Copy)]
+struct Judgement {
+    /// In the national top tenth. A count with gaps is a lower bound, so it
+    /// can be high but never low.
+    high: bool,
+    /// Up by more than a quarter, both years complete, on a base of at least
+    /// [`MIN_TREND_BASE`].
+    rising: bool,
+    /// The change on the year before, in whole per cent, when both years are
+    /// complete.
+    change_percent: Option<i64>,
+}
+
+impl Judgement {
+    fn of(baseline: &LsoaBaseline) -> Self {
+        let complete = baseline.recent_gaps.is_empty() && baseline.previous_gaps.is_empty();
+        let (recent, previous) = (i64::from(baseline.recent), i64::from(baseline.previous));
+        Self {
+            high: baseline
+                .top_decile_from
+                .is_some_and(|from| baseline.recent >= from),
+            rising: complete && baseline.previous >= MIN_TREND_BASE && recent * 4 > previous * 5,
+            change_percent: (complete && previous > 0)
+                .then(|| ((recent - previous) * 200 + previous).div_euclid(2 * previous)),
+        }
+    }
+}
+
+/// The summary's sentence about the neighbourhood.
+fn neighbourhood(baseline: &LsoaBaseline, judgement: Judgement) -> String {
+    let to = YearMonth::of(baseline.recent_to).label();
+    let code = &baseline.lsoa21;
+    let recent = baseline.recent;
+    let Some(percentile) = baseline.percentile else {
+        let gaps = baseline.recent_gaps.len();
+        return if judgement.high {
+            format!(
+                "Its neighbourhood (LSOA {code}) had at least {recent} crimes in the {MONTHS} \
+                 months to {to}, already in the top tenth of England and Wales, although the \
+                 police published well under their usual number for its area in {gaps} of those \
+                 months."
+            )
+        } else {
+            format!(
+                "Its neighbourhood (LSOA {code}) had at least {recent} crimes in the {MONTHS} \
+                 months to {to}, but the police published well under their usual number for its \
+                 area in {gaps} of those months, so it is not ranked against other \
+                 neighbourhoods."
+            )
+        };
+    };
+    let mut text = format!(
+        "Its neighbourhood (LSOA {code}) had {recent} crimes in the {MONTHS} months to {to}, more \
+         than in {percentile}% of neighbourhoods in England and Wales."
+    );
+    match judgement.change_percent {
+        Some(0) => text.push_str(" That is the same as the year before."),
+        Some(change) => {
+            let _ = write!(
+                text,
+                " That is {} {}% on the year before ({}).",
+                if change > 0 { "up" } else { "down" },
+                change.abs(),
+                baseline.previous,
+            );
+        }
+        None => {}
+    }
+    text
+}
+
+fn neighbourhood_details(baseline: &LsoaBaseline, judgement: Judgement) -> Value {
+    let mut reasons = Vec::new();
+    if judgement.high {
+        reasons.push("top_decile");
+    }
+    if judgement.rising {
+        reasons.push("rising");
+    }
+    json!({
+        "lsoa21": baseline.lsoa21,
+        "force": baseline.force,
+        "district": baseline.district,
+        "period": {
+            "from": YearMonth::of(baseline.recent_from),
+            "to": YearMonth::of(baseline.recent_to),
+        },
+        "recent": baseline.recent,
+        "previous": baseline.previous,
+        "change_percent": judgement.change_percent,
+        "percentile": baseline.percentile,
+        "compared": baseline.compared,
+        "top_decile_from": baseline.top_decile_from,
+        "recent_gaps": months_of(&baseline.recent_gaps),
+        "previous_gaps": months_of(&baseline.previous_gaps),
+        "amber_because": reasons,
+    })
+}
+
+fn archive_details(view: &ArchiveView) -> Value {
+    json!({
+        "through": view.through,
+        "months_not_counted": view.not_counted,
+        "newer_unknown": view.newer_unknown,
+        "months_with_gaps": view.gaps,
+    })
+}
+
+fn months_of(dates: &[time::Date]) -> Vec<YearMonth> {
+    dates.iter().copied().map(YearMonth::of).collect()
 }
 
 /// Everything counted from the months.
@@ -388,6 +597,7 @@ mod tests {
             months,
             unpublished: Vec::new(),
             missing: Vec::new(),
+            archive: None,
         }
     }
 
@@ -627,8 +837,160 @@ mod tests {
     }
 
     #[test]
-    fn every_card_says_it_is_not_rated() {
+    fn without_the_archive_the_card_says_it_is_not_rated() {
         let card = card(&ctx(Precision::BuildingUprn), &year(10));
+        assert_eq!(card.severity(), Severity::Info);
         assert!(card.caveats().contains(&UNRATED_CAVEAT.to_owned()));
+        assert!(card.details().unwrap().get("neighbourhood").is_none());
+    }
+
+    // --- against the archive's baselines ---------------------------------------
+
+    /// A complete LSOA with `recent` crimes this year and `previous` the year
+    /// before, at `percentile`, where the top tenth starts at 300.
+    fn lsoa(recent: i32, previous: i32, percentile: i32) -> LsoaBaseline {
+        LsoaBaseline {
+            lsoa21: "E01014370".into(),
+            force: "avon-and-somerset".into(),
+            district: "Bath and North East Somerset".into(),
+            recent,
+            previous,
+            recent_gaps: Vec::new(),
+            previous_gaps: Vec::new(),
+            recent_from: time::macros::date!(2025 - 11 - 01),
+            recent_to: time::macros::date!(2026 - 10 - 01),
+            percentile: Some(percentile),
+            compared: 30_000,
+            top_decile_from: Some(300),
+        }
+    }
+
+    fn with(baseline: Option<LsoaBaseline>) -> Crimes {
+        let mut crimes = year(10);
+        crimes.archive = Some(ArchiveView {
+            through: "2026-09".parse().unwrap(),
+            not_counted: Vec::new(),
+            newer_unknown: false,
+            gaps: Vec::new(),
+            baseline,
+        });
+        crimes
+    }
+
+    fn rated(baseline: LsoaBaseline) -> CatchCard {
+        card(&ctx(Precision::BuildingUprn), &with(Some(baseline)))
+    }
+
+    #[test]
+    fn the_national_top_tenth_is_amber() {
+        let card = rated(lsoa(400, 390, 95));
+        assert_eq!(card.severity(), Severity::Amber);
+        assert!(
+            card.summary().ends_with(
+                "Its neighbourhood (LSOA E01014370) had 400 crimes in the 12 months to Oct 2026, \
+                 more than in 95% of neighbourhoods in England and Wales. That is up 3% on the \
+                 year before (390)."
+            ),
+            "{}",
+            card.summary()
+        );
+        let details = card.details().unwrap();
+        assert_eq!(
+            details["neighbourhood"]["amber_because"],
+            json!(["top_decile"])
+        );
+        assert_eq!(details["neighbourhood"]["change_percent"], 3);
+        assert!(card.caveats().contains(&BASELINE_CAVEAT.to_owned()));
+        assert!(!card.caveats().contains(&UNRATED_CAVEAT.to_owned()));
+    }
+
+    #[test]
+    fn below_the_top_tenth_and_steady_is_info_never_green() {
+        let card = rated(lsoa(299, 290, 89));
+        assert_eq!(card.severity(), Severity::Info);
+        assert_eq!(
+            card.details().unwrap()["neighbourhood"]["amber_because"],
+            json!([])
+        );
+    }
+
+    #[test]
+    fn a_rise_of_more_than_a_quarter_is_amber() {
+        let card = rated(lsoa(126, 100, 50));
+        assert_eq!(card.severity(), Severity::Amber);
+        assert!(card.summary().contains("up 26% on the year before (100)"));
+        assert_eq!(
+            card.details().unwrap()["neighbourhood"]["amber_because"],
+            json!(["rising"])
+        );
+        // A quarter exactly is not more than a quarter.
+        assert_eq!(rated(lsoa(125, 100, 50)).severity(), Severity::Info);
+        // A small base is not judged: 40 to 60 is noise, not a trend.
+        let small = rated(lsoa(60, 40, 20));
+        assert_eq!(small.severity(), Severity::Info);
+        assert!(small.summary().contains("up 50%"));
+        // A fall reads as one.
+        assert!(rated(lsoa(80, 100, 40)).summary().contains("down 20%"));
+    }
+
+    #[test]
+    fn a_gap_this_year_is_never_read_as_low() {
+        let mut baseline = lsoa(120, 300, 0);
+        baseline.percentile = None;
+        baseline.recent_gaps = vec![time::macros::date!(2026 - 03 - 01)];
+        let card = rated(baseline.clone());
+        assert_eq!(card.severity(), Severity::Info);
+        assert!(
+            card.summary().ends_with(
+                "Its neighbourhood (LSOA E01014370) had at least 120 crimes in the 12 months to \
+                 Oct 2026, but the police published well under their usual number for its area \
+                 in 1 of those months, so it is not ranked against other neighbourhoods."
+            ),
+            "{}",
+            card.summary()
+        );
+        // And no trend is judged across it, even a fall.
+        assert!(card.details().unwrap()["neighbourhood"]["change_percent"].is_null());
+
+        // A lower bound already in the top tenth is amber all the same.
+        baseline.recent = 310;
+        let card = rated(baseline);
+        assert_eq!(card.severity(), Severity::Amber);
+        assert!(card.summary().contains("already in the top tenth"));
+    }
+
+    #[test]
+    fn a_gap_last_year_stops_only_the_trend() {
+        let mut baseline = lsoa(200, 100, 70);
+        baseline.previous_gaps = vec![time::macros::date!(2025 - 01 - 01)];
+        let card = rated(baseline);
+        // Doubled, but last year's count is too low to trust.
+        assert_eq!(card.severity(), Severity::Info);
+        assert!(card.summary().contains("more than in 70%"));
+        assert!(card.caveats().iter().any(
+            |c| c.contains("change on the year before is not judged") && c.contains("Jan 2025")
+        ));
+    }
+
+    #[test]
+    fn no_lsoa_in_the_archive_is_info_and_says_why() {
+        let card = card(&ctx(Precision::BuildingUprn), &with(None));
+        assert_eq!(card.severity(), Severity::Info);
+        assert!(card.caveats().contains(&NO_BASELINE_CAVEAT.to_owned()));
+        assert!(card.details().unwrap()["neighbourhood"].is_null());
+    }
+
+    #[test]
+    fn gap_months_in_the_area_are_named_once() {
+        let mut crimes = with(None);
+        let view = crimes.archive.as_mut().unwrap();
+        view.gaps = vec!["2026-01".parse().unwrap()];
+        crimes.months[3].tallies.clear();
+        let card = card(&ctx(Precision::BuildingUprn), &crimes);
+        assert!(card.caveats().iter().any(|c| {
+            c.starts_with("In Jan 2026 the police published well under their usual number")
+        }));
+        // Not named again as a quiet month.
+        assert!(!card.caveats().iter().any(|c| c.contains("did not publish")));
     }
 }
