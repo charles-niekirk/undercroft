@@ -199,6 +199,23 @@ expression: stable(report)
       "unavailable_reason": "NOT_CONFIGURED"
     },
     {
+      "category": "NEIGHBOURHOOD",
+      "caveats": [],
+      "id": "deprivation.index",
+      "provenance": {
+        "cached": false,
+        "licence": "OGL-UK-3.0",
+        "source_dataset": "English and Welsh indices of deprivation 2025",
+        "source_id": "DEPRIVATION",
+        "source_url": "https://www.gov.uk/government/statistics/english-indices-of-deprivation-2025",
+        "stale": false
+      },
+      "severity": "UNAVAILABLE",
+      "summary": "This source does not cover Northern Ireland, so this check was not made.",
+      "title": "Neighbourhood deprivation",
+      "unavailable_reason": "OUT_OF_JURISDICTION"
+    },
+    {
       "category": "RUNNING_COSTS",
       "caveats": [],
       "id": "epc.certificate",
@@ -299,7 +316,8 @@ expression: stable(report)
       "EA_FLOOD_WARNINGS",
       "EA_FLOOD_RISK",
       "EPC",
-      "HMLR_PRICE_PAID"
+      "HMLR_PRICE_PAID",
+      "DEPRIVATION"
     ]
   },
   "precision": "POSTCODE_CENTROID_ONLY",
@@ -311,6 +329,6 @@ expression: stable(report)
     "clear": 0,
     "info": 1,
     "red": 0,
-    "unavailable": 6
+    "unavailable": 7
   }
 }

@@ -93,20 +93,24 @@ fn assert_contained(report: &Value, id: &str) {
 }
 
 /// No card failed: each is rated, out of jurisdiction, or (EPC, in a
-/// report without a UPRN) has no property to match, or (broadband, which no
-/// scenario records: its rows are per-UPRN data) is not configured.
+/// report without a UPRN) has no property to match, or is not configured:
+/// broadband, which no scenario records (its rows are per-UPRN data), and
+/// deprivation, which reads PostGIS and these tests have none.
 fn assert_nothing_failed(report: &Value) {
+    let unsupported = |source: &str| {
+        report["jurisdiction"]["unsupported_sources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|s| s == source)
+    };
     for card in report["cards"].as_array().unwrap() {
         if card["severity"] == "UNAVAILABLE" {
-            let expected = if card["id"] == "broadband.coverage" {
-                "NOT_CONFIGURED"
-            } else if card["id"] == "epc.certificate"
-                && report["jurisdiction"]["unsupported_sources"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .all(|source| source != "EPC")
+            let expected = if card["id"] == "broadband.coverage"
+                || (card["id"] == "deprivation.index" && !unsupported("DEPRIVATION"))
             {
+                "NOT_CONFIGURED"
+            } else if card["id"] == "epc.certificate" && !unsupported("EPC") {
                 "NO_PROPERTY_MATCH"
             } else {
                 "OUT_OF_JURISDICTION"
@@ -242,7 +246,7 @@ async fn edinburgh_eh1_has_no_crime_and_the_scottish_banner() {
             "country": "SCOTLAND",
             "unsupported_sources":
                 ["PLANNING_DATA", "EA_FLOOD_WARNINGS", "EA_FLOOD_RISK", "POLICE_UK", "EPC",
-                 "HMLR_PRICE_PAID"],
+                 "HMLR_PRICE_PAID", "DEPRIVATION"],
             "banner_message": "Coverage in Scotland is limited. Many national datasets used \
                 here cover England, or England and Wales, only, so their checks are marked \
                 out of jurisdiction. Check planning constraints with the local council, \
@@ -260,6 +264,7 @@ async fn edinburgh_eh1_has_no_crime_and_the_scottish_banner() {
             "crime.street",
             "epc.certificate",
             "price-paid.sales",
+            "deprivation.index",
         ],
     );
     // No source ran, so only the geocode is attributed.
@@ -278,7 +283,8 @@ async fn belfast_bt1_has_crime_and_the_northern_irish_banner() {
         json!({
             "country": "NORTHERN_IRELAND",
             "unsupported_sources":
-                ["PLANNING_DATA", "EA_FLOOD_WARNINGS", "EA_FLOOD_RISK", "EPC", "HMLR_PRICE_PAID"],
+                ["PLANNING_DATA", "EA_FLOOD_WARNINGS", "EA_FLOOD_RISK", "EPC", "HMLR_PRICE_PAID",
+                 "DEPRIVATION"],
             "banner_message": "Coverage in Northern Ireland is limited. Most national \
                 datasets used here cover Great Britain only, so their checks are marked out \
                 of jurisdiction. Check planning constraints with the local council and flood \
@@ -293,6 +299,7 @@ async fn belfast_bt1_has_crime_and_the_northern_irish_banner() {
             "flood.zone",
             "epc.certificate",
             "price-paid.sales",
+            "deprivation.index",
         ],
     );
     assert_eq!(severity(&report, "crime.street"), "INFO");
@@ -544,8 +551,11 @@ async fn bath_crime(reports: &Reports) -> Value {
     let replayed = self::report(&self::reports("constraint-dense"), "BA1 1LN").await;
     for card in report["cards"].as_array().unwrap() {
         if card["id"] != "crime.street" {
-            // EPC has no property to match; no scenario records Ofcom.
-            if !["epc.certificate", "broadband.coverage"].contains(&card["id"].as_str().unwrap()) {
+            // EPC has no property to match; no scenario records Ofcom;
+            // deprivation has no database here.
+            if !["epc.certificate", "broadband.coverage", "deprivation.index"]
+                .contains(&card["id"].as_str().unwrap())
+            {
                 assert_ne!(card["severity"], "UNAVAILABLE", "{card:#}");
             }
             assert_eq!(

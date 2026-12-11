@@ -327,6 +327,9 @@ async fn a_report_for_bath_has_a_card_from_every_source() {
         if card["id"] == "epc.certificate" {
             // A postcode-only report has no property to match a certificate to.
             assert_eq!(card["unavailable_reason"], "NO_PROPERTY_MATCH", "{card:#}");
+        } else if card["id"] == "deprivation.index" {
+            // Deprivation reads PostGIS, which these tests do not have.
+            assert_eq!(card["unavailable_reason"], "NOT_CONFIGURED", "{card:#}");
         } else {
             assert_ne!(card["severity"], "UNAVAILABLE", "{card:#}");
         }
@@ -348,7 +351,7 @@ async fn a_report_is_served_again_from_the_cache() {
     assert_eq!(server.received_requests().await.unwrap().len(), asked);
     assert_eq!(second["generated_at"], first["generated_at"]);
     // Every card but EPC's, which has no property to match and so no
-    // provenance.
+    // provenance, and deprivation's, which has no database here.
     let rated = |report: &Value| -> Vec<Value> {
         report["cards"]
             .as_array()
@@ -360,7 +363,7 @@ async fn a_report_is_served_again_from_the_cache() {
     };
     assert_eq!(
         rated(&first).len(),
-        first["cards"].as_array().unwrap().len() - 1
+        first["cards"].as_array().unwrap().len() - 2
     );
     for card in rated(&first) {
         assert_eq!(card["provenance"]["cached"], false, "{card:#}");
@@ -659,10 +662,16 @@ async fn sources_lists_postcodes_io_then_every_source_with_its_circuit() {
             "EPC",
             "HMLR_PRICE_PAID",
             "OFCOM_BROADBAND",
+            "DEPRIVATION",
         ]
     );
     for source in &sources {
-        assert_eq!(source["circuit"], "CLOSED", "{source:#}");
+        if source["id"] == "DEPRIVATION" {
+            // It reads PostGIS, not an upstream, so it has no breaker.
+            assert!(source.get("circuit").is_none(), "{source:#}");
+        } else {
+            assert_eq!(source["circuit"], "CLOSED", "{source:#}");
+        }
         assert_ne!(source["attributions"], json!([]), "{source:#}");
     }
     let ttl = |id: &str| {

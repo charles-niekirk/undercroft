@@ -58,18 +58,15 @@ pub struct LsoaBaseline {
 
 /// The loaded release, if there is one.
 pub async fn release(pool: &PgPool) -> Result<Option<Release>, sqlx::Error> {
-    let row: Option<(String, OffsetDateTime)> =
-        sqlx::query_as("SELECT version, loaded_at FROM datasets WHERE name = $1")
-            .bind(DATASET)
-            .fetch_optional(pool)
-            .await?;
-    row.map(|(version, loaded_at)| {
-        let latest = version
-            .parse()
-            .map_err(|e| sqlx::Error::Decode(Box::new(e)))?;
-        Ok(Release { latest, loaded_at })
-    })
-    .transpose()
+    crate::db::release(pool, DATASET)
+        .await?
+        .map(|(version, loaded_at)| {
+            let latest = version
+                .parse()
+                .map_err(|e| sqlx::Error::Decode(Box::new(e)))?;
+            Ok(Release { latest, loaded_at })
+        })
+        .transpose()
 }
 
 /// Every street crime within a mile of `centre` from `from` to `to`, counted

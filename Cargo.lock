@@ -3343,6 +3343,7 @@ dependencies = [
 name = "undercroft-sources"
 version = "0.1.0"
 dependencies = [
+ "csv",
  "futures-util",
  "geo",
  "serde",

@@ -25,6 +25,7 @@ undercroft-geo = { path = "../undercroft-geo" }
 undercroft-upstream = { path = "../undercroft-upstream" }
 
 [dev-dependencies]
+csv.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
 undercroft-ingest = { path = "../undercroft-ingest" }

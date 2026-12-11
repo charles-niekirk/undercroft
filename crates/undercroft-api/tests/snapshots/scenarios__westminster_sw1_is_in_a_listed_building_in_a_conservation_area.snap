@@ -4685,6 +4685,23 @@ expression: stable(report)
       "unavailable_reason": "NOT_CONFIGURED"
     },
     {
+      "category": "NEIGHBOURHOOD",
+      "caveats": [],
+      "id": "deprivation.index",
+      "provenance": {
+        "cached": false,
+        "licence": "OGL-UK-3.0",
+        "source_dataset": "English and Welsh indices of deprivation 2025",
+        "source_id": "DEPRIVATION",
+        "source_url": "https://www.gov.uk/government/statistics/english-indices-of-deprivation-2025",
+        "stale": false
+      },
+      "severity": "UNAVAILABLE",
+      "summary": "This service is not set up to use this source, so this check was not made.",
+      "title": "Neighbourhood deprivation",
+      "unavailable_reason": "NOT_CONFIGURED"
+    },
+    {
       "category": "RUNNING_COSTS",
       "caveats": [],
       "id": "epc.certificate",
@@ -4726,6 +4743,6 @@ expression: stable(report)
     "clear": 3,
     "info": 2,
     "red": 3,
-    "unavailable": 2
+    "unavailable": 3
   }
 }

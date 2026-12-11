@@ -127,6 +127,9 @@ pub fn register(
     // 3.5 broadband (UNAVAILABLE / NOT_CONFIGURED without UNDERCROFT_OFCOM_KEY)
     let builder = builder.source(crate::broadband::Broadband::new(config)?);
 
+    // 4.3 deprivation (UNAVAILABLE / NOT_CONFIGURED without the database)
+    let builder = builder.source(crate::deprivation::Deprivations::new(config.db.clone()));
+
     Ok(builder)
 }
 

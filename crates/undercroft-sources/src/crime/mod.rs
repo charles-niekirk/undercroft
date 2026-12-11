@@ -90,7 +90,7 @@ use geo::Point;
 use sqlx::PgPool;
 use undercroft_cache::Fetched;
 use undercroft_core::{
-    Attribution, CardId, CatchCard, Category, Country, Freshness, OGL_V3, SourceId, SourceRef,
+    Attribution, CardId, CatchCard, Category, Country, OGL_V3, SourceId, SourceRef,
 };
 use undercroft_engine::{
     Fetcher, ReportContext, Retrieval, Source, SourceError, StandIn, coverage,
@@ -331,25 +331,21 @@ impl PoliceUk {
         let window = window(latest);
         let first = window[0];
         let mut months = if first <= through {
-            within(fx, archive::months(pool, centre, first, through)).await?
+            crate::db::within(fx, archive::months(pool, centre, first, through)).await?
         } else {
             Vec::new()
         };
         months.extend(newer);
         let gaps = if first <= through {
-            within(fx, archive::gaps(pool, centre, first, through)).await?
+            crate::db::within(fx, archive::gaps(pool, centre, first, through)).await?
         } else {
             Vec::new()
         };
         let baseline = match ctx.lsoa21.as_deref() {
-            Some(lsoa21) => within(fx, archive::baseline(pool, lsoa21)).await?,
+            Some(lsoa21) => crate::db::within(fx, archive::baseline(pool, lsoa21)).await?,
             None => None,
         };
-        fx.record(Retrieval {
-            retrieved_at: release.loaded_at,
-            freshness: Freshness::Cached,
-            data_as_of: Some(through.first_day()),
-        });
+        fx.record(crate::db::retrieval(release.loaded_at, through.first_day()));
         Ok(Crimes {
             latest,
             months,
@@ -457,18 +453,6 @@ fn window(latest: YearMonth) -> Vec<YearMonth> {
     months
 }
 
-/// A database read, cut off at the fetcher's deadline.
-async fn within<T>(
-    fx: &Fetcher,
-    read: impl Future<Output = Result<T, sqlx::Error>>,
-) -> Result<T, SourceError> {
-    match tokio::time::timeout_at(fx.deadline(), read).await {
-        Ok(Ok(value)) => Ok(value),
-        Ok(Err(error)) => Err(UpstreamError::decode(error).into()),
-        Err(_) => Err(UpstreamError::Timeout.into()),
-    }
-}
-
 impl Source for PoliceUk {
     type Payload = Crimes;
 
@@ -519,7 +503,7 @@ impl Source for PoliceUk {
         let centre = cell.centre();
 
         if let Some(pool) = &self.db {
-            match within(fx, archive::release(pool)).await {
+            match crate::db::within(fx, archive::release(pool)).await {
                 Ok(Some(release)) => {
                     return self
                         .archive_year(ctx, fx, pool, release, cell, centre)
