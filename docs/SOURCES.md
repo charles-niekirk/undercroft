@@ -7,6 +7,10 @@ auth, rate limits, cache TTL, licence and known caveats.
 behaviour differs from what's written here, fix this file in your PR and mention it
 under "Upstream notes" in the PR body.
 
+The licence, attribution text, retention and open licence questions for each source are
+collected in [DATA-LICENCES.md](DATA-LICENCES.md). The request-level guide is
+[API.md](API.md).
+
 ---
 
 ## Summary
