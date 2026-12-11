@@ -14,6 +14,7 @@
 
 mod archive;
 mod dataset;
+mod deprivation;
 mod error;
 mod fetch;
 mod load;
@@ -24,6 +25,7 @@ mod police;
 
 pub use archive::{Archive, CsvFile, Row};
 pub use dataset::{Dataset, Options, Outcome, dataset, datasets, ingest, load_archive};
+pub use deprivation::{IMD_LSOAS, WIMD_LSOAS};
 pub use error::IngestError;
 pub use fetch::{Download, Endpoints, Locator, fetch, locate, verify};
 pub use load::{

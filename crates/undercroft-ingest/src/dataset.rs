@@ -10,7 +10,7 @@ use undercroft_upstream::Downloader;
 use crate::archive::Archive;
 use crate::fetch::{Endpoints, Locator, fetch, locate};
 use crate::{
-    DatasetMeta, DerivedSpec, IngestError, Load, Release, RowWriter, TableSpec, onsud,
+    DatasetMeta, DerivedSpec, IngestError, Load, Release, RowWriter, TableSpec, deprivation, onsud,
     os_open_uprn, police,
 };
 
@@ -46,6 +46,8 @@ pub fn datasets() -> &'static [&'static dyn Dataset] {
         &os_open_uprn::OsOpenUprn,
         &onsud::Onsud,
         &police::PoliceArchive,
+        &deprivation::Imd,
+        &deprivation::Wimd,
     ];
     DATASETS
 }
