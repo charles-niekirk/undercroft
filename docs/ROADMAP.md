@@ -463,7 +463,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
     WMS `GetFeatureInfo` or a raster sample.
   - Severity: ≥ 65 dB → AMBER; ≥ 75 dB → RED.
   - England only.
-- [ ] **4.6 Devolved flood coverage** ∥ — `feat/4.6-devolved-flood`
+- [x] **4.6 Devolved flood coverage** ∥ — `feat/4.6-devolved-flood`
   - Depends on: 2.7
   - Model: **Sonnet 5.5** (repeats the 2.4 pattern)
   - Wales: Natural Resources Wales Flood Map for Planning / Flood Risk Assessment
