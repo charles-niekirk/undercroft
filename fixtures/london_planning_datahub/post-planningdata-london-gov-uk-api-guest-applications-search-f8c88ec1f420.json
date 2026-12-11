@@ -1,0 +1,95 @@
+{
+ "key": "POST https://planningdata.london.gov.uk/api-guest/applications/_search sha256:a03dab2ffe357929f51e9344364a2dcda08f8d59c18f0828debdb7158dd3f460",
+ "recorded_at": "2026-12-11T21:50:00Z",
+ "request": {
+  "method": "POST",
+  "url": "https://planningdata.london.gov.uk/api-guest/applications/_search"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json"
+  },
+  "body": {
+   "json": {
+    "took": 2,
+    "timed_out": false,
+    "_shards": {
+     "total": 1,
+     "successful": 1,
+     "skipped": 0,
+     "failed": 0
+    },
+    "hits": {
+     "total": {
+      "value": 2,
+      "relation": "eq"
+     },
+     "max_score": null,
+     "hits": [
+      {
+       "_index": "applications",
+       "_id": "Exampleton-26_00102_MAJ",
+       "_score": null,
+       "_source": {
+        "lpa_app_no": "26/00102/maj",
+        "lpa_name": "Exampleton",
+        "borough": "London Borough of Exampleton",
+        "description": "Erection of a mixed-use development of 60 flats with ground floor shops",
+        "decision": null,
+        "status": "Application Under Consideration",
+        "decision_date": null,
+        "valid_date": "14/05/2026",
+        "development_type": "Major dwellings",
+        "site_name": "",
+        "site_number": "",
+        "street_name": "Sample Road",
+        "secondary_street_name": null,
+        "locality": null,
+        "postcode": "ZZ1 1ZZ",
+        "url_planning_app": null,
+        "centroid": {
+         "lat": "51.5017267",
+         "lon": "-0.1000000"
+        }
+       },
+       "sort": [
+        0.0
+       ]
+      },
+      {
+       "_index": "applications",
+       "_id": "Exampleton-26_00104_FUL",
+       "_score": null,
+       "_source": {
+        "lpa_app_no": "26/00104/FUL",
+        "lpa_name": "Exampleton",
+        "borough": "London Borough of Exampleton",
+        "description": "Change of use of a shop to a cafe",
+        "decision": "Approved",
+        "status": "Approved",
+        "decision_date": "11/09/2026",
+        "valid_date": "14/05/2026",
+        "development_type": "Minor dwellings",
+        "site_name": "",
+        "site_number": "5",
+        "street_name": "Example Street",
+        "secondary_street_name": null,
+        "locality": null,
+        "postcode": "ZZ1 1ZZ",
+        "url_planning_app": null,
+        "centroid": {
+         "lat": "51.5003597",
+         "lon": "-0.0986998"
+        }
+       },
+       "sort": [
+        0.0
+       ]
+      }
+     ]
+    }
+   }
+  }
+ }
+}

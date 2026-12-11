@@ -1,0 +1,34 @@
+{
+ "key": "POST https://planningdata.london.gov.uk/api-guest/applications/_search sha256:7ba83f22c2fda1edb686f677a94bffb6d5390974e21f5d1ce7ca0444df0cb9d0",
+ "recorded_at": "2026-12-11T21:50:00Z",
+ "request": {
+  "method": "POST",
+  "url": "https://planningdata.london.gov.uk/api-guest/applications/_search"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json"
+  },
+  "body": {
+   "json": {
+    "took": 2,
+    "timed_out": false,
+    "_shards": {
+     "total": 1,
+     "successful": 1,
+     "skipped": 0,
+     "failed": 0
+    },
+    "hits": {
+     "total": {
+      "value": 0,
+      "relation": "eq"
+     },
+     "max_score": null,
+     "hits": []
+    }
+   }
+  }
+ }
+}
