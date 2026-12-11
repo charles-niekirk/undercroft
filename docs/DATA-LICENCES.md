@@ -139,7 +139,10 @@ asks 5.6 to carry. They are here so they are not lost.
   upstream fetch fails, for the **stale window**: 7 days by default
   (`DEFAULT_STALE_WINDOW`), so retention is TTL + 7 days.
 - A **ceiling** (`DEFAULT_MAX_TTLS`) bounds the TTL and the stale window together. Only
-  Ofcom and EPC have one, each 30 days, so their retention is at most 30 days.
+  Ofcom and EPC have one, each 30 days, so their retention can never exceed 30 days.
+  EPC's TTL is 30 days, so its ceiling is what ends its entries. Ofcom's TTL is fixed at
+  7 days (`Broadband::new` sets it, and no production code sets another), so its entries
+  end at TTL + 7 days = 14 days and the ceiling never comes into play.
 - Expired rows are deleted from Postgres by a purge job that runs hourly
   (`PURGE_EVERY` in `apps/undercroft/src/server.rs`), so a row can outlive its
   retention by up to an hour.
@@ -160,19 +163,22 @@ asks 5.6 to carry. They are here so they are not lost.
 | `POLICE_UK` | data.police.uk API and bulk archive | OGL v3.0 | 30 days per cell and month (24 hours for the newest month and the month list) | 37 days; archive until next load | OK |
 | `EPC` | EPC register (Get energy performance of buildings data) | OGL v3.0, except address and postcode fields | 30 days | 30 days (ceiling) | **Owner check needed** (decision 1) |
 | `HMLR_PRICE_PAID` | HM Land Registry Price Paid Data | OGL v3.0, address fields under Royal Mail and OS terms | 7 days | 14 days | **Owner check needed** (decision 1, and Royal Mail terms) |
-| `OFCOM_BROADBAND` | Ofcom Connected Nations coverage API | Ofcom API terms of use 2025 | 7 days | 30 days (ceiling) | OK |
+| `OFCOM_BROADBAND` | Ofcom Connected Nations coverage API | Ofcom API terms of use 2025 | 7 days | 14 days (the 30-day ceiling is a cap, and is never reached) | OK |
 | `COAL_AUTHORITY` | Coal mining reporting area | OGL v3.0 (Low Risk Area's data.gov.uk licence field is `notspecified`) | 30 days | 37 days | **Owner check needed** (decision 3) |
-| `RADON` | BGS/UKHSA Indicative Atlas of Radon, 1 km | OGL v3.0 | Bulk | Until the next load | OK |
+| `RADON` | BGS/UKHSA Indicative Atlas of Radon, 1 km (bulk) | OGL v3.0 | 30 days for the source's report entries (`ttl()`) | Dataset until the next load | OK |
 | `DEFRA_NOISE` | Defra strategic noise maps, round 4 | OGL v3.0 | 90 days | 97 days | OK |
 | `PLANIT` | PlanIt, and the London Planning Datahub | No published licence | 24 hours | 8 days | **Owner check needed** (decisions 5 and 6; off by default) |
-| `DEPRIVATION` | English Indices of Deprivation 2025, WIMD 2025 | OGL v3.0 | Bulk | Until the next load | OK |
-| (bulk) | OS Open UPRN | OS OpenData, under OGL v3.0 | Bulk | Until the next load | OK |
-| (bulk) | ONS UPRN Directory (ONSUD) | OGL v3.0, under ONS terms for UPRN products | Bulk | Until the next load | OK |
+| `DEPRIVATION` | English Indices of Deprivation 2025, WIMD 2025 (bulk) | OGL v3.0 | 30 days for the source's report entries (`ttl()`) | Dataset until the next load | OK |
+| `OS_OPEN_UPRN` | OS Open UPRN (bulk) | OS OpenData, under OGL v3.0 | Bulk | Until the next load | OK |
+| `ONSUD` | ONS UPRN Directory (ONSUD, bulk) | OGL v3.0, under ONS terms for UPRN products | Bulk | Until the next load | OK |
 
 `PLANIT` is the source id for the one `PlanningApplications` source, which reads PlanIt
-and the London Planning Datahub (its card is `development.applications`). `DEPRIVATION`
-and `RADON` read bulk tables. `POLICE_UK` also reads the bulk archive for neighbourhood
-baselines.
+and the London Planning Datahub (its card is `development.applications`). Cards that
+used the Datahub name `LONDON_PLANNING_DATAHUB` in their provenance. `DEPRIVATION` and
+`RADON` read bulk tables: the bulk datasets stay until the next load, and the 30-day TTL
+is for the source's own cache entries. `OS_OPEN_UPRN` and `ONSUD` are bulk datasets with
+their own source ids, read by the `?uprn=` lookup and the address picker, and are not
+registered sources. `POLICE_UK` also reads the bulk archive for neighbourhood baselines.
 
 The default licence is the
 [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/)
@@ -407,11 +413,15 @@ what `provenance.licence` and `GET /v1/sources` show.
      Ofcom APIs read their FAQs."
   - The code emits the logo's address, not the image. A client that shows the data to
     people has to show the logo.
-- **TTL and retention:** TTL 7 days. The cache ceiling is 30 days, which bounds the stale
-  window, so an entry is gone 30 days after it was fetched.
+- **TTL and retention:** TTL 7 days (`broadband::TTL`, fixed in `Broadband::new`), plus
+  the 7-day stale window, so an entry is gone 14 days after it was fetched.
   Clause 4.3.6 says anything cached for performance must be held "no longer than one
   month" and that you must not store the information to build a dataset of your own.
-  Whether 30 days always satisfies "one month" (February is shorter) is unconfirmed.
+  What the code guarantees is that nothing is held longer than 30 days: the cache's
+  ceiling for Ofcom (`DEFAULT_MAX_TTLS`) bounds the TTL and the stale window together,
+  and `Broadband::with_ttl` cannot raise the TTL past `MAX_TTL`. Whether a flat 30 days
+  always satisfies "one month" (February is shorter) is unconfirmed. The 14 days in
+  practice is inside it.
   Only the UPRN and speeds are cached: the row's address text is not kept or shown.
 - **Restrictions:**
   - 4.3.2: do not modify, translate or delete any portion of the information.
@@ -601,15 +611,16 @@ keys in the code, what a source is told about the property is:
 Checked in the tracing code (`tracing::` call sites in `crates`, `apps`), as of `a6f0ce6`.
 
 - **Subscriber** (`undercroft-api/src/telemetry.rs`): `tracing_subscriber` `fmt`, JSON
-  or pretty, to stderr, filtered by `RUST_LOG` and defaulting to `info`. Nothing is
+  or pretty, to stdout (`fmt()` with no `with_writer`), filtered by `RUST_LOG` and defaulting to `info`. Nothing is
   logged to a file or sent on by the service itself.
 - **Access log** (`router.rs`, `TraceLayer`): one span per request with the method, the
   **path** (not the query string), and the request id, and one `INFO` line per
   response. A report's `postcode` and `uprn` are query parameters, so a report request
   does not log them. The address picker's postcode is in its path.
 - **No request body or header is logged.** No call site logs a `ReportContext`, a
-  `ReportQuery`, an address, or a token. The EPC and Ofcom clients log only that the
-  key was rejected, with the status.
+  `ReportQuery`, an address or a token. The EPC and Ofcom clients log only that the key
+  was rejected, with the status. The exceptions that do log a postcode, UPRN, location or
+  certificate number are the follow-ups below.
 - **What is logged on failure** (`warn` and `error`): the source id, the layer or
   dataset, the upstream's error, the cache key, counts, and ages. The follow-ups
   below say which of these carry a postcode, UPRN or location.
@@ -641,13 +652,21 @@ PR. Each is more than an operator needs to see a failure, in the repo's own term
    in the path, which the access log records on every request (and on every event
    inside the request's span). A report's does not. Logging the route template instead
    of the path would fix it.
-4. **Test and recording modes only.** `undercroft-upstream/src/fixtures.rs` logs the
+4. **EPC certificate numbers.** `undercroft-sources/src/epc/client.rs` logs a
+   `certificate_number` (when it parses as one) in the "skipped an EPC search record that
+   could not be read" warning. It leaves out the error's text on purpose, because that can
+   quote the address, but the number identifies a certificate and so a property.
+5. **The address picker's EPC failure.** `undercroft-api/src/addresses.rs` (`reason`) logs
+   `ErrorChain(err)` when the register does not list a postcode. This is the same as
+   item 2, and it is one place where the URL would carry the postcode (EPC's search
+   query).
+6. **Test and recording modes only.** `undercroft-upstream/src/fixtures.rs` logs the
    fixture key, a redacted URL with query values, when a fixture is missing or recorded.
    It runs only with `UNDERCROFT_FIXTURES=replay` or `record`.
 
 Not a privacy matter but worth knowing: the in-memory report cache and the `cache_entries`
 table are keyed by postcode and UPRN, so anyone with database access can see what has
-been looked up in the last 7 to 37 days. The cache is not a query log, but it works as a
+been looked up in the last 14 to 37 days (EPC 30, price paid and Ofcom 14, postcodes.io 37). The cache is not a query log, but it works as a
 partial one.
 
 ---
