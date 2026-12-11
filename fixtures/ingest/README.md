@@ -75,9 +75,13 @@ v3.0.
 
 ## `wimd/`
 
-The whole WIMD 2025 ranks spreadsheet as published on 26 November 2025
+The WIMD 2025 ranks spreadsheet as published on 26 November 2025
 (`wimd-2025-index-and-domain-ranks-by-small-area.ods`, 242 KB, MD5
-`3c8deda9da30194d973abe048f4f82c8`).
+`3c8deda9da30194d973abe048f4f82c8`), rewritten without its styling to 86 KB.
+The loader needs every one of the 1,917 LSOAs, so every row is still there, with
+its real values. What was dropped: the guidance sheet, every style, and the
+deciles sheet's quintile and quartile columns. Each numeric cell keeps its value
+but not its displayed text.
 
 Contains public sector information licensed under the Open Government Licence
 v3.0.
