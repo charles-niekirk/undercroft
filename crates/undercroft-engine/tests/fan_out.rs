@@ -1449,3 +1449,95 @@ async fn a_fetcher_outside_the_fan_out_keeps_the_grace_and_starts_nothing_late()
     assert!(fx.recorded().is_none());
     assert!(!fx.is_incomplete());
 }
+
+type Series = (String, Vec<(String, String)>, u64);
+
+/// Every series the recorder holds: name, labels, and the counter's value (a
+/// histogram counts as the number of samples).
+fn series(snapshotter: &metrics_util::debugging::Snapshotter) -> Vec<Series> {
+    use metrics_util::debugging::DebugValue;
+    snapshotter
+        .snapshot()
+        .into_vec()
+        .into_iter()
+        .map(|(key, _, _, value)| {
+            let n = match value {
+                DebugValue::Counter(n) => n,
+                DebugValue::Histogram(samples) => samples.len() as u64,
+                DebugValue::Gauge(_) => 0,
+            };
+            let mut labels: Vec<_> = key
+                .key()
+                .labels()
+                .map(|l| (l.key().to_owned(), l.value().to_owned()))
+                .collect();
+            labels.sort();
+            (key.key().name().to_owned(), labels, n)
+        })
+        .collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn each_sources_outcome_is_counted_by_source_and_outcome_only() {
+    let recorder = metrics_util::debugging::DebuggingRecorder::new();
+    let snapshotter = recorder.snapshotter();
+    let _guard = metrics::set_default_local_recorder(&recorder);
+    let mut england_only =
+        Fake::answering(SourceId::PlanningData, &[("planning.main", Rating::Red)]);
+    england_only.jurisdictions = coverage::ENGLAND;
+    let engine = engine([
+        Fake::answering(SourceId::PoliceUk, &[("police-uk.main", Rating::Clear)]),
+        Fake::new(SourceId::Epc, Behaviour::Fail(|| UpstreamError::Timeout)),
+        Fake::new(SourceId::Planit, Behaviour::PanicInFetch),
+        england_only,
+    ]);
+
+    let _ = timed_report(&engine, context(Country::Scotland)).await;
+
+    let series = series(&snapshotter);
+    let runs = |source: &str, outcome: &str| {
+        series
+            .iter()
+            .find(|(name, labels, _)| {
+                name == "undercroft_source_runs_total"
+                    && *labels
+                        == [
+                            ("outcome".to_owned(), outcome.to_owned()),
+                            ("source".to_owned(), source.to_owned()),
+                        ]
+            })
+            .map(|(.., n)| *n)
+    };
+    assert_eq!(runs("POLICE_UK", "ok"), Some(1));
+    assert_eq!(runs("EPC", "timeout"), Some(1));
+    assert_eq!(runs("PLANIT", "upstream_error"), Some(1));
+    assert_eq!(runs("PLANNING_DATA", "out_of_jurisdiction"), Some(1));
+    let total = |name: &str| {
+        series
+            .iter()
+            .filter(|(n, ..)| n == name)
+            .map(|(.., n)| *n)
+            .sum::<u64>()
+    };
+    assert_eq!(total("undercroft_reports_total"), 1);
+    assert_eq!(total("undercroft_report_duration_seconds"), 1);
+    // Only sources that ran to the end have a duration: not the one that was
+    // skipped, nor the one that panicked.
+    assert_eq!(total("undercroft_source_duration_seconds"), 2);
+    // The cache's own series (other label keys) are checked in its tests.
+    let engines = series.iter().filter(|(name, ..)| {
+        name.starts_with("undercroft_source_") || name.starts_with("undercroft_report")
+    });
+    for (name, labels, _) in engines {
+        for (key, value) in labels {
+            assert!(
+                matches!(key.as_str(), "source" | "outcome"),
+                "{name}: {key}"
+            );
+            assert!(
+                !value.contains("BA1") && !value.contains("51.38"),
+                "{name}: {key}={value}"
+            );
+        }
+    }
+}

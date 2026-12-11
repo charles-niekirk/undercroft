@@ -3397,6 +3397,8 @@ dependencies = [
 name = "undercroft-engine"
 version = "0.1.0"
 dependencies = [
+ "metrics",
+ "metrics-util",
  "serde",
  "thiserror 2.0.21",
  "time",
