@@ -273,6 +273,50 @@ Wales, Scotland and NI.
 - Request coalescing means concurrent reports for the same postcode share one upstream
   fetch.
 
+## Observability
+
+Metrics and spans are recorded at the shared layers (`undercroft-upstream`,
+`undercroft-cache`, the engine fan-out), never in a source module, so a new source is
+covered the day it is registered. The libraries use the `metrics` and `tracing`
+facades, which do nothing until the binary installs a recorder or a subscriber.
+
+**Privacy rule.** A metric label or span attribute is one of a closed set: source id,
+outcome (`ok`, or an `UnavailableReason`, or an upstream failure kind), cache tier,
+cache result, circuit state, upstream host and the route template. Never a postcode,
+UPRN, coordinate, URL path or query string, cache key or API key. EPC data is personal
+data under UK GDPR, and a high-cardinality label also breaks Prometheus. Each layer has
+a test that fails if a postcode or UPRN reaches a label or span, and an end-to-end test
+checks the bytes sent to an OTLP collector.
+
+**Prometheus** (`GET /metrics`, text format, not in the OpenAPI contract):
+
+| Metric | Type | Labels |
+| --- | --- | --- |
+| `undercroft_upstream_requests_total` | counter | `source`, `outcome` |
+| `undercroft_upstream_request_duration_seconds` | histogram | `source`, `outcome` |
+| `undercroft_upstream_retries_total` | counter | `source` |
+| `undercroft_upstream_rate_limit_wait_seconds` | histogram | `source` |
+| `undercroft_circuit_state` | gauge, 1 for the current state | `source`, `state` |
+| `undercroft_cache_lookups_total` | counter | `source`, `tier` (`l1`, `l2`), `result` (`hit`, `stale`, `miss`) |
+| `undercroft_cache_fetches_total` | counter | `source`, `result` (`ok`, `stale`, `error`) |
+| `undercroft_cache_coalesced_total` | counter | `source` |
+| `undercroft_source_runs_total` | counter | `source`, `outcome` |
+| `undercroft_source_duration_seconds` | histogram | `source` |
+| `undercroft_reports_total`, `undercroft_report_duration_seconds` | counter, histogram | none |
+
+The cache hit ratio for a source is the `l1` hits over all `l1` lookups, since an L2
+hit follows an L1 miss. The circuit gauge is read at scrape time, because a breaker
+goes from open to half-open by the clock. `/metrics` is unauthenticated: turn it off
+with `UNDERCROFT_METRICS_ENABLED=false`, or move it off the public listener with
+`UNDERCROFT_METRICS_LISTEN`. Anything that gates the API with keys must let it through.
+
+**Traces** are OTLP over HTTP, off unless `UNDERCROFT_OTEL_ENDPOINT` or the standard
+`OTEL_EXPORTER_OTLP_ENDPOINT` is set. Export runs on its own thread, so a missing
+collector delays neither startup nor requests. Only spans from this workspace are
+exported, and no events, since an event's fields are free-form. The spans are `http`
+(route template), `source.run` (source id) and, beneath it, `upstream.request` (source
+id, host, method, status, outcome).
+
 ## Testing
 
 - **Unit:** classifiers, geo and domain parsing, with no I/O.
