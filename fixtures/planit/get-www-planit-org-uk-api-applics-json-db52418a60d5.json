@@ -1,0 +1,23 @@
+{
+ "key": "GET https://www.planit.org.uk/api/applics/json?compress=on&krad=0.515&lat=51.52000&lng=-0.12000&pg_sz=100&recent=1095&select=uid%2Creference%2Caltid%2Carea_name%2Caddress%2Cdescription%2Capp_size%2Capp_state%2Cstart_date%2Cdecided_date%2Clocation%2Curl%2Clink%2Cdistance&sort=distance",
+ "recorded_at": "2026-12-11T21:50:00Z",
+ "request": {
+  "method": "GET",
+  "url": "https://www.planit.org.uk/api/applics/json?compress=on&krad=0.515&lat=51.52000&lng=-0.12000&pg_sz=100&recent=1095&select=uid%2Creference%2Caltid%2Carea_name%2Caddress%2Cdescription%2Capp_size%2Capp_state%2Cstart_date%2Cdecided_date%2Clocation%2Curl%2Clink%2Cdistance&sort=distance"
+ },
+ "response": {
+  "status": 200,
+  "headers": {
+   "content-type": "application/json"
+  },
+  "body": {
+   "json": {
+    "from": 0,
+    "to": 0,
+    "total": 0,
+    "secs_taken": 0.05,
+    "records": []
+   }
+  }
+ }
+}

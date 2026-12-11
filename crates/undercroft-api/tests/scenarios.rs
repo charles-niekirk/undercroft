@@ -107,6 +107,8 @@ fn assert_nothing_failed(report: &Value) {
     for card in report["cards"].as_array().unwrap() {
         if card["severity"] == "UNAVAILABLE" {
             let expected = if card["id"] == "broadband.coverage"
+                // The opt-in sources are off unless a deployment turns them on.
+                || card["id"] == "development.applications"
                 || (card["id"] == "ground.radon" && !unsupported("RADON"))
                 || (card["id"] == "deprivation.index" && !unsupported("DEPRIVATION"))
             {
@@ -578,6 +580,8 @@ async fn bath_crime(reports: &Reports) -> Value {
                 "broadband.coverage",
                 "ground.radon",
                 "deprivation.index",
+                // Off unless a deployment opts in.
+                "development.applications",
             ]
             .contains(&card["id"].as_str().unwrap())
             {

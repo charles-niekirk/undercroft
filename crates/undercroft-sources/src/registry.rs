@@ -60,6 +60,8 @@ pub fn register(
         &urls.coal_url,
         &urls.ea_environment_url,
         &urls.noise_url,
+        &urls.planit_url,
+        &urls.london_datahub_url,
     ]
     .into_iter()
     .flatten()
@@ -151,6 +153,12 @@ pub fn register(
         Some(url) => crate::noise::DefraNoise::with_base_url(&mocked.upstream, url)?,
         None => crate::noise::DefraNoise::new(&config.upstream)?,
     });
+
+    // 4.1 nearby planning applications (PlanIt and the London Planning Datahub, each behind
+    // its own flag: NOT_CONFIGURED unless one is on)
+    let builder = builder.source(crate::planning_applications::PlanningApplications::new(
+        config,
+    )?);
 
     // 4.3 deprivation (UNAVAILABLE / NOT_CONFIGURED without the database)
     let builder = builder.source(crate::deprivation::Deprivations::new(

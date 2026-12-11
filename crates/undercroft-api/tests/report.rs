@@ -172,7 +172,40 @@ async fn serve_noise(server: &MockServer) {
     }
 }
 
+/// PlanIt's nearest applications to Bath's centre: two made-up ones.
+async fn serve_planit(server: &MockServer) {
+    let record = |uid: &str, metres_north: f64, size: &str, state: &str| {
+        json!({
+            "uid": uid,
+            "area_name": "Exampleton",
+            "address": "1 Example Street Exampleton EX1 1AA",
+            "description": "Erection of a rear extension",
+            "app_size": size,
+            "app_state": state,
+            "start_date": "2026-06-01",
+            "decided_date": null,
+            "location": {"type": "Point", "coordinates": [-2.36, 51.38 + metres_north / 111_000.0]},
+            "url": "https://council.example/applications/1",
+            "link": "https://planit.example/planapplic/1/",
+        })
+    };
+    serve(
+        server,
+        "/api/applics/json",
+        json_body(&json!({
+            "from": 0, "to": 1, "total": 2, "secs_taken": 0.1,
+            "records": [
+                record("26/00001/FUL", 120.0, "Small", "Permitted"),
+                record("26/00002/FUL", 310.0, "Small", "Undecided"),
+            ],
+        })),
+    )
+    .await;
+}
+
+#[allow(clippy::too_many_lines)]
 async fn serve_sources(server: &MockServer) {
+    serve_planit(server).await;
     serve(
         server,
         "/entity.json",
@@ -356,7 +389,12 @@ fn reports_with(server: &MockServer, setup: Setup) -> Reports {
             coal_url: Some(base.clone()),
             ea_environment_url: Some(base.clone()),
             noise_url: Some(base.clone()),
+            planit_url: Some(base.clone()),
+            london_datahub_url: Some(base.clone()),
         },
+        // Both opt-in sources on, so every source answers.
+        enable_planit: true,
+        enable_london_datahub: true,
         epc_token: Some(EpcToken::new("test-token").unwrap()),
         ofcom_key: Some(OfcomKey::new("test-key").unwrap()),
         ..SourcesConfig::default()
@@ -782,6 +820,7 @@ async fn sources_lists_postcodes_io_then_every_source_with_its_circuit() {
             "RADON",
             "EA_ENVIRONMENT",
             "DEFRA_NOISE",
+            "PLANIT",
             "DEPRIVATION",
         ]
     );
