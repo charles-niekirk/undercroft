@@ -64,7 +64,9 @@ impl NrwClient {
     pub fn new(config: &UpstreamConfig, base_url: Option<&Url>) -> Result<Self, BuildError> {
         let policy = SourcePolicy {
             // Point queries answered in 0.2–0.5 s, with 30–60 KB bodies, in
-            // Cardiff (December 2026).
+            // Cardiff. NRW cuts its polygons into pieces of at most about
+            // 150 KB, so a point in all three layers is well under 1 MB
+            // (December 2026, see docs/SOURCES.md).
             timeout: Duration::from_secs(4),
             ..SourcePolicy::default()
         };
@@ -86,9 +88,11 @@ impl NrwClient {
     ///
     /// The point goes in as `SRID=4326;POINT(longitude latitude)` and the
     /// geometry comes back as CRS84 (longitude, latitude). Latitude first
-    /// matches nothing, which would read as "no risk": the recorded
-    /// fixtures and the tests pin the order, and [`Answer::matches`] refuses
-    /// a feature that lies somewhere else.
+    /// matches nothing, which would read as "no risk". The tests pin the
+    /// order of the request (the recorded fixtures are keyed on it too),
+    /// [`Answer::matches`] refuses a feature that lies somewhere else, and
+    /// only the nightly smoke canaries would notice a service that changed
+    /// its axis order.
     pub async fn contained(
         &self,
         layer: NrwLayer,

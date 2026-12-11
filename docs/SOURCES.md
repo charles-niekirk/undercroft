@@ -468,8 +468,18 @@ with a caveat that the unread layer might be worse.
     read as "no risk". The GeoJSON comes back as longitude, latitude.
   - The geometry is read back, because the point is tested against it again locally (a
     feature that does not hold the point, or lies nowhere near it, is an error). A point query
-    returns 30–60 KB and answers in 0.2–0.5 s. `propertyName` without the geometry property
-    drops the geometry, which is useful to a probe but not to the source.
+    in Cardiff returns 30–60 KB and answers in 0.2–0.5 s. **Polygon size, measured across
+    Wales (December 2026):** NRW's polygons are cut into pieces, unlike SEPA's. Samples of
+    100 features at a time from the Severn (Newtown to Welshpool), Dee, Usk, Wye, Towy and
+    Teifi valleys, the Severn estuary coast and the Cardiff and Newport surface water layer
+    (about 900 polygons) had a largest geometry of 144 KB (rivers 102–137 KB, sea 88 KB,
+    surface water 144 KB, equal sizes recurring), with 100 features answered in 0.4–0.9 s
+    (up to 2.7 MB). One point meets one polygon per layer (the bands do not overlap), so a
+    point's three layers come to well under 1 MB, far inside the 4 s timeout and 25 MB body
+    limit. This is a sample, not the layer's maximum: a larger polygon would make that
+    layer, and its card, `UNAVAILABLE` rather than wrong. If that is seen, ask for
+    `propertyName=risk,mm_id,pub_date` and rely on the server's filter and the canaries, as
+    SEPA does. `propertyName` without the geometry property drops geometry.
   - The answer carries `numberMatched` and `numberReturned`; the count must equal the features
     sent, and with no count a full page (500) is an error, never the whole answer.
   - A WFS exception report (XML, or JSON with `exceptions`) has no `features`, so it cannot
@@ -490,7 +500,10 @@ with a caveat that the unread layer might be worse.
 - **Licence:** OGL v3.0. Attribution (the statement on the FRAW layer group's metadata page, shown
   as one attribution): "Contains Natural Resources Wales information © Natural Resources Body for
   Wales and database right. All rights reserved." followed by the FEH/UKCEH and Ordnance Survey
-  statements.
+  statements,
+  as NRW words it. One change: NRW's statement says "© Wallingford HydroSolutions Limited" with the
+  current year after it (2026 in December 2026), and the year is left out here so that it does not
+  go stale.
 - **Metadata:** https://datamap.gov.wales/layergroups/inspire-nrw:FloodRiskAssessmentWales
 
 ### SEPA flood maps
@@ -511,13 +524,15 @@ with a caveat that the unread layer might be worse.
 - **Bands** (from the service's own descriptions): High is a **10 year** return period (a 10%
   chance a year), Medium 200 years (0.5%), Low 1,000 years (0.1%). Each layer is the extent of a
   flood of that likelihood, so the extents nest: a point in High is also in Medium and Low.
-  These are not the EA's or NRW's thresholds: SEPA's High is rarer-flood-sized than their 1 in
-  30, and SEPA's Medium (0.5%) is AMBER where the EA's Low (0.1%–1%) is CLEAR.
-- **Fields:** `PROB` (`H`, `M`, `L`), `SCENARIO` (`Present Day`), `BAND_DESC` (`Appropriate`:
+  These are not the EA's or NRW's thresholds: SEPA's High (1 in 10) covers less than their
+  High (more than 1 in 30), and SEPA's Medium (0.5%) is AMBER where the EA's Low (0.1%–1%) is CLEAR.
+- **Fields:** `PROB` (`H`, `M`, `L`), `SOURCE` (`River` on layers 0–2, `Surface Water` on 3–5,
+  `Coastal` on 6–8; checked on all nine in December 2026), `SCENARIO` (`Present Day`), `BAND_DESC` (`Appropriate`:
   the only value the open service holds), `GRIDCODE`, `VERSION` (`v3_0`), `ISSUE_DATE` (epoch
   milliseconds, null on some surface water polygons) and, except for the coastal layers,
-  `REFERENCE`. A feature whose `PROB` is not its layer's band, or whose `SCENARIO` is not
-  `Present Day`, makes the card `UNAVAILABLE`.
+  `REFERENCE`. A feature whose `PROB` is not its layer's band, whose `SOURCE` is not its layer's hazard (so
+  SEPA renumbering its layers cannot make an inland point read a coastal layer as clear), or
+  whose `SCENARIO` is not `Present Day`, makes the card `UNAVAILABLE`.
 - **Querying:**
   - `layer/query` with `f=json`, `geometry={"x":<lon>,"y":<lat>,"spatialReference":{"wkid":4326}}`,
     `geometryType=esriGeometryPoint`, `inSR=4326`, `spatialRel=esriSpatialRelIntersects`,

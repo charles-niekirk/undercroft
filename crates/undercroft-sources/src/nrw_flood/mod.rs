@@ -35,11 +35,14 @@ use client::{NrwClient, NrwLayer, RIVERS, SEA, SURFACE_WATER};
 /// Wales Flood Map twice a year, in May and November.
 pub const TTL: Duration = Duration::from_hours(30 * 24);
 
-/// NRW's attribution statement for Flood Risk Assessment Wales, verbatim.
+/// NRW's attribution statement for Flood Risk Assessment Wales. It is NRW's
+/// wording except for the year after "Wallingford HydroSolutions Limited",
+/// which NRW's page carries as the current year (2026 in December 2026): it
+/// would only go stale here.
 pub const ATTRIBUTION: &str = "Contains Natural Resources Wales information © Natural Resources \
     Body for Wales and database right. All rights reserved. Flood flow estimates are based \
     upon FEH methodology and data, © and database right UKCEH 2015*, using WinFap FEH and/or \
-    the Revitalised Flood Hydrograph Modelling Tool © Wallingford HydroSolutions Limited 2026 \
+    the Revitalised Flood Hydrograph Modelling Tool © Wallingford HydroSolutions Limited \
     or its licensors. Catchment descriptors or other extracts from the FEH Web-Service, if \
     supplied, are © and database right UKCEH 2015*. All rights reserved. *UKCEH 2015. The Flood \
     Estimation Handbook (FEH) Online Service, UK Centre for Ecology & Hydrology, Wallingford, \
