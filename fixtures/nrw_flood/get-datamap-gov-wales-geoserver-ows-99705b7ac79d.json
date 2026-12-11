@@ -1,0 +1,116 @@
+{
+  "key": "GET https://datamap.gov.wales/geoserver/ows?count=500&cql_filter=INTERSECTS%28geom%2CSRID%3D4326%3BPOINT%28-3.19425+51.475625%29%29&outputFormat=application%2Fjson&request=GetFeature&service=WFS&srsName=CRS%3A84&typeNames=inspire-nrw%3ANRW_FLOOD_RISK_FROM_RIVERS&version=2.0.0",
+  "recorded_at": "2026-12-11T21:57:31.26916Z",
+  "request": {
+    "method": "GET",
+    "url": "https://datamap.gov.wales/geoserver/ows?count=500&cql_filter=INTERSECTS%28geom%2CSRID%3D4326%3BPOINT%28-3.19425+51.475625%29%29&outputFormat=application%2Fjson&request=GetFeature&service=WFS&srsName=CRS%3A84&typeNames=inspire-nrw%3ANRW_FLOOD_RISK_FROM_RIVERS&version=2.0.0",
+    "headers": {
+      "accept": "application/json"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json;charset=UTF-8"
+    },
+    "body": {
+      "json": {
+        "crs": {
+          "properties": {
+            "name": "urn:ogc:def:crs:EPSG::4326"
+          },
+          "type": "name"
+        },
+        "features": [
+          {
+            "geometry": {
+              "type": "MultiPolygon",
+              "coordinates": [
+                [
+                  [
+                    [
+                      -3.1946499999999998,
+                      51.475225
+                    ],
+                    [
+                      -3.19385,
+                      51.475225
+                    ],
+                    [
+                      -3.19385,
+                      51.476025
+                    ],
+                    [
+                      -3.1946499999999998,
+                      51.476025
+                    ],
+                    [
+                      -3.1946499999999998,
+                      51.475225
+                    ]
+                  ]
+                ]
+              ]
+            },
+            "geometry_name": "geom",
+            "id": "NRW_FLOOD_RISK_FROM_RIVERS.78444",
+            "properties": {
+              "mm_id": "TaffAndEly_5_V2.2_2015",
+              "objectid": 78444,
+              "pub_date": "2026-11-26",
+              "risk": "Low",
+              "risk_cy": "Isel"
+            },
+            "type": "Feature"
+          },
+          {
+            "geometry": {
+              "type": "MultiPolygon",
+              "coordinates": [
+                [
+                  [
+                    [
+                      -3.1946499999999998,
+                      51.475225
+                    ],
+                    [
+                      -3.19385,
+                      51.475225
+                    ],
+                    [
+                      -3.19385,
+                      51.476025
+                    ],
+                    [
+                      -3.1946499999999998,
+                      51.476025
+                    ],
+                    [
+                      -3.1946499999999998,
+                      51.475225
+                    ]
+                  ]
+                ]
+              ]
+            },
+            "geometry_name": "geom",
+            "id": "NRW_FLOOD_RISK_FROM_RIVERS.184538",
+            "properties": {
+              "mm_id": "TaffAndEly_5_V2.2_2015",
+              "objectid": 78444,
+              "pub_date": "2026-11-26",
+              "risk": "Low",
+              "risk_cy": "Isel"
+            },
+            "type": "Feature"
+          }
+        ],
+        "numberMatched": 2,
+        "numberReturned": 2,
+        "timeStamp": "2026-12-11T21:57:31.124Z",
+        "totalFeatures": 2,
+        "type": "FeatureCollection"
+      }
+    }
+  }
+}

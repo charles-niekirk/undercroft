@@ -59,3 +59,9 @@ pub mod ea_environment;
 
 // 4.3 deprivation
 pub mod deprivation;
+
+// 4.6 devolved flood: what NRW and SEPA share
+pub mod devolved_flood;
+
+// 4.6 devolved flood: Wales (NRW)
+pub mod nrw_flood;
