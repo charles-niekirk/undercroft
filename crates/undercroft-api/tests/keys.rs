@@ -1,0 +1,64 @@
+//! The `api_keys` table: create, list and revoke.
+
+use sqlx::PgPool;
+use undercroft_api::keys::{self, ApiKey, KeyError, Revoked};
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn create_stores_only_a_hash_and_returns_the_key_once(pool: PgPool) {
+    let (key, record) = keys::create(&pool, "  test client  ").await.unwrap();
+
+    assert_eq!(record.name, "test client");
+    assert_eq!(record.public_id, key.public_id());
+    assert_eq!(record.revoked_at, None);
+    assert_eq!(ApiKey::parse(&key.expose()), Some(key.clone()));
+
+    let full = key.expose();
+    let secret = full.rsplit('_').next().unwrap();
+    let (public_id, hash): (String, String) =
+        sqlx::query_as("SELECT public_id, secret_hash FROM api_keys")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(public_id, key.public_id());
+    assert!(hash.starts_with("$argon2id$"), "{hash}");
+    assert!(!hash.contains(secret));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn names_must_be_given(pool: PgPool) {
+    for name in ["", "   ", &"x".repeat(201)] {
+        assert!(matches!(
+            keys::create(&pool, name).await,
+            Err(KeyError::InvalidName)
+        ));
+    }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn list_shows_every_key_oldest_first(pool: PgPool) {
+    let (first, _) = keys::create(&pool, "first").await.unwrap();
+    let (second, _) = keys::create(&pool, "second").await.unwrap();
+
+    let listed = keys::list(&pool).await.unwrap();
+
+    let ids: Vec<_> = listed.iter().map(|r| r.public_id.as_str()).collect();
+    assert_eq!(ids, [first.public_id(), second.public_id()]);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn revoke_marks_a_key_once(pool: PgPool) {
+    let (key, _) = keys::create(&pool, "test client").await.unwrap();
+
+    let Revoked::Now(record) = keys::revoke(&pool, key.public_id()).await.unwrap() else {
+        panic!("expected the key to be revoked now");
+    };
+    assert!(record.revoked_at.is_some());
+    assert!(matches!(
+        keys::revoke(&pool, key.public_id()).await.unwrap(),
+        Revoked::Already(again) if again.revoked_at == record.revoked_at
+    ));
+    assert_eq!(
+        keys::revoke(&pool, "0123456789ab").await.unwrap(),
+        Revoked::NotFound
+    );
+}

@@ -14,6 +14,8 @@ publish = false
 # Add entries here when a PR first needs a dependency, not before.
 [workspace.dependencies]
 anyhow = "1.0.105"
+# Argon2id hashes of client API keys (5.1).
+argon2 = "0.6.0"
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
 bytes = "1.12.2"
 # Reads OpenDocument spreadsheets (WIMD is published only as .ods).
@@ -21,6 +23,7 @@ calamine = { version = "0.40.0", default-features = false }
 clap = { version = "4.6.10", features = ["derive", "env"] }
 csv = "1.4.0"
 geo = "0.34.0"
+getrandom = "0.4.4"
 geojson = "1.0.0"
 fastrand = "2.5.0"
 futures-util = { version = "0.3.34", default-features = false, features = ["std"] }
@@ -76,3 +79,10 @@ must_use_candidate = "allow"
 # Not pedantic, but cheap and useful.
 dbg_macro = "warn"
 todo = "warn"
+
+# Argon2id is slow unoptimised, and every API key check runs it, tests included.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3

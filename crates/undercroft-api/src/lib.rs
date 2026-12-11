@@ -7,6 +7,7 @@
 mod addresses;
 mod config;
 mod health;
+pub mod keys;
 mod openapi;
 mod problem;
 mod reports;
