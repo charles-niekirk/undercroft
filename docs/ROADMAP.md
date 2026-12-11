@@ -473,7 +473,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
 
 ## Phase 5 — Production readiness
 
-- [ ] **5.1 API keys and client rate limits** — `feat/5.1-api-keys`
+- [x] **5.1 API keys and client rate limits** — `feat/5.1-api-keys`
   - Depends on: 2.6
   - Model: **Opus 5.5** (security-sensitive authentication)
   - `api_keys` table (argon2 hash, name, quota, created and revoked times).
