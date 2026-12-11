@@ -22,7 +22,7 @@ under "Upstream notes" in the PR body.
 | OS Open UPRN (bulk) | UPRN → coordinates | None | GB | n/a | Every 6 weeks | 3.1 |
 | ONSUD (bulk) | UPRN → postcode, LSOA | None | GB | n/a | Every 6 weeks | 3.1 |
 | EPC API | Address list, energy and fabric | Bearer token (GOV.UK One Login) | E & W | 6,000 / 5 min | 30 d | 3.2 |
-| Ofcom broadband | Coverage per UPRN | Subscription key (approval) | UK | 100/min, 50k/month (basic) | ≤ 30 d (terms) | 3.5 |
+| Ofcom broadband | Coverage per UPRN | Subscription key (approval) | UK | 100/min, 50k per 28 d (basic) | 7 d (terms: ≤ 1 month) | 3.5 |
 | HMLR Price Paid (SPARQL) | Sales history, tenure | None | E & W | "Polite" | 7 d | 3.6 |
 | PlanIt | Nearby planning applications | None | UK councils | 429 + Retry-After | 24 h | 4.1 |
 | London Planning Datahub | Nearby applications (London) | None | London | Unknown | 24 h | 4.1 |
@@ -649,22 +649,84 @@ Loaded by `undercroft ingest os-open-uprn` and `undercroft ingest onsud` (PR 3.1
   - Header: `Ocp-Apim-Subscription-Key`.
   - This is the **only** broadband operation; there is no separate performance
     endpoint.
-- **Response:** you query by postcode, and it returns **one row per UPRN** with the
-  UPRN, a short address, and the maximum predicted download and upload speeds for
-  basic, superfast and ultrafast.
+  - **Verified 2026-12-11 (live calls):** the postcode must be written **without its
+    space** (`BA11LN`). With one (`BA1%201LN`) Ofcom answers 404 "Post code not
+    found". Case does not matter. Undercroft sends the compact upper-case form.
+- **Response (200):** one row per UPRN in the postcode.
+
+  ```json
+  { "PostCode": "BA11LN", "Count": 13, "Availability": [ {
+      "UPRN": 10001138358, "AddressShortDescription": "FIRST FLOOR, …", "PostCode": "BA11LN",
+      "MaxBbPredictedDown": 19, "MaxBbPredictedUp": 1,
+      "MaxSfbbPredictedDown": -1, "MaxSfbbPredictedUp": -1,
+      "MaxUfbbPredictedDown": 1800, "MaxUfbbPredictedUp": 220,
+      "MaxPredictedDown": 1800, "MaxPredictedUp": 220 } ] }
+  ```
+
+  - `UPRN` is a JSON integer. Speeds are whole **Mbit/s**. **`-1` means "no such
+    service predicted"**, not a speed. `Bb` is Basic, `Sfbb` Superfast and `Ufbb`
+    Ultrafast; `MaxPredicted*` is the best of the three.
+  - Seen in a dozen postcodes (England, Wales, Scotland and Northern Ireland, up to
+    25 rows each): Basic always under 30, Superfast 30 to 299, Ultrafast 1,000 or
+    more. A row can have Ultrafast and no Superfast, so a tier must not be read as
+    implying the one below. Undercroft takes the best of all the speeds in a row.
+  - Undercroft uses Ofcom's usual thresholds (Superfast 30, Ultrafast 300, gigabit
+    1,000 Mbit/s). The terms do not state them and the API documentation is behind
+    the portal's sign-in, so they are not verified against it, and no row between
+    300 and 999 was seen to test the 300 boundary.
+  - Each row has an address (`AddressShortDescription`) which Undercroft does not
+    keep or show: only the UPRN and the speeds are cached.
+- **No rows:** a postcode Ofcom has nothing for is
+  `404 {"PostCode": "…", "Error": "Post code not found"}`. That includes postcodes
+  that exist (LS1 1UR, IV2 7AA and HS1 2AB did) and Jersey. So a 404 is "no
+  prediction", never "has broadband": Undercroft shows `UNAVAILABLE` /
+  `NO_PROPERTY_MATCH`, and treats any other 404 (a moved route is
+  `{"statusCode":404,"message":"Resource not found"}`) as an upstream error.
+- **Errors:** a wrong key is `401 {"statusCode":401,"message":"Access denied due to
+  invalid subscription key. Make sure to provide a valid key for an active
+  subscription."}`.
+- **Headers:** no rate-limit headers are sent. A 200 carries `Cache-Control:
+  public, max-age=1800` and `Last-Modified` (the time of the request, not of the
+  data), so there is no data date for `data_as_of`.
+- **The key:** the developer portal issues a primary and a secondary key, each 32
+  hex characters, and `UNDERCROFT_OFCOM_KEY` must hold **one** of them. The two
+  pasted together (64 characters) are refused by Ofcom with the 401 above.
 - **Tiers** (both need Ofcom approval):
 
-  | Tier | Rate | Monthly quota |
+  | Tier | Rate | Quota |
   | --- | --- | --- |
-  | Basic | 100 calls/min | 50,000 |
-  | Premium | 500 calls/min | 150,000 |
+  | Basic | 100 calls/min | 50,000 per rolling 28 days |
+  | Premium | 500 calls/min | 150,000 per rolling 28 days |
 
-- **Terms** (2025 terms of use):
-  - Free, and commercial use is allowed.
-  - You **must** display "powered by Ofcom API" and the prescribed disclaimer.
-  - You must not alter Ofcom's descriptors or colours.
-  - You **must not cache or store data to build your own dataset**, and any cache is
-    limited to **one month**.
+  Undercroft paces itself at 100 a minute (bursts of 10). The 28-day quota is not
+  tracked; one call per postcode a week, from the cache, keeps well under it.
+- **Terms** ("Ofcom API terms of use 2025", read 2026-12-11 from
+  https://www.ofcom.org.uk/siteassets/ofcom/phones-telecoms-and-internet/advice-for-consumers-/broadband-and-mobile-coverage-checker/ofcom-api-terms-of-use-2025.pdf):
+  - Free, and commercial use is allowed (clause 3.1).
+  - 4.2.1: acknowledge Ofcom with the "powered by Ofcom API" logo
+    (`https://www.ofcom.org.uk/siteassets/resources/images/illustrations/logos/powered-by-ofcom-api.png`).
+  - 4.2.2: wherever the data is shown to third parties, show this text clearly
+    near it (Undercroft puts it in `attributions[]`, word for word):
+    > The data displayed on broadband coverage availability uses source data from
+    > Ofcom. The predicted speeds provided in the API data are provided by the
+    > leading UK ISPs. We understand that Ofcom did not receive data for every
+    > premise in the UK and that Ofcom continue to work with industry to fill in
+    > the gaps. If no predictions are shown for your address this does not
+    > necessarily mean broadband is not available and we suggest that you check
+    > availability on the ISP websites. For further information about the Ofcom
+    > APIs read their FAQs.
+
+    (The same clause has a longer mobile-coverage text, which does not apply.)
+  - 4.3.2: do not modify, translate or delete any portion of the information.
+    Undercroft summarises it in cards, and keeps Ofcom's descriptors as written.
+  - 4.3.4: use the descriptors **Basic**, **Superfast** and **Ultrafast** as
+    Ofcom writes them. Undercroft's cards and `details` use exactly those words.
+  - 4.3.6: you must not cache, aggregate or store the information to build a
+    partial or full dataset of your own, and **anything cached for performance
+    must be held no longer than one month**. Rows are kept only in the cache, for
+    7 days; the cache's own ceiling for this source is 30 days, which also bounds
+    stale-if-error.
+  - 4.3.3: the rate limit and quota above bind.
 - **Mobile:** the legacy mobile API was decommissioned on **30 Nov 2026**, and
   `api-proxy.ofcom.org.uk/mobile/...` now returns 404. Its replacements, a 2G API and
   a 4G/5G "Mobile Checker UPRN Coverage" API, are on a new portal
