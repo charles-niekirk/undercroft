@@ -243,3 +243,47 @@ fn retries_and_rate_limit_waits_are_counted_per_source() {
         assert_eq!(labels["source"], "EPC");
     }
 }
+
+#[test]
+fn a_call_dropped_before_it_finishes_is_counted_as_cancelled() {
+    let (spans, metrics) = observe(async {
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .respond_with(ResponseTemplate::new(200).set_delay(Duration::from_secs(5)))
+            .mount(&server)
+            .await;
+        let call = client(policy())
+            .get(format!("{}/lookup/SW1A1AA", server.uri()))
+            .send(Instant::now() + Duration::from_secs(5));
+        // The caller gives up: the future is dropped mid-call.
+        let _ = tokio::time::timeout(Duration::from_millis(50), call).await;
+    });
+
+    let (_, fields) = spans
+        .iter()
+        .find(|(name, _)| name == "upstream.request")
+        .unwrap();
+    assert_eq!(fields["outcome"], "cancelled");
+    let cancelled = metrics.iter().any(|(name, labels, value)| {
+        name == "undercroft_upstream_requests_total"
+            && labels.get("outcome").map(String::as_str) == Some("cancelled")
+            && matches!(value, DebugValue::Counter(1))
+    });
+    assert!(cancelled, "{metrics:?}");
+    assert!(metrics.iter().any(|(name, labels, _)| {
+        name == "undercroft_upstream_request_duration_seconds"
+            && labels.get("outcome").map(String::as_str) == Some("cancelled")
+    }));
+}
+
+#[test]
+fn a_5xx_records_its_status_on_the_span() {
+    let (spans, _) = observe(call(503, policy()));
+
+    let (_, fields) = spans
+        .iter()
+        .find(|(name, _)| name == "upstream.request")
+        .unwrap();
+    assert_eq!(fields["outcome"], "status");
+    assert_eq!(fields["http.response.status_code"], "503");
+}

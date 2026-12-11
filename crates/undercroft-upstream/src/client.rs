@@ -22,7 +22,8 @@ use crate::retry::{self, Failed};
 use crate::{SourcePolicy, UpstreamError};
 
 /// Metric names. Labels are `source` (a [`SourceId`] wire name) and `outcome`
-/// (`ok`, or [`UpstreamError::metric_outcome`]): nothing request-specific.
+/// (`ok`, `cancelled`, or [`UpstreamError::metric_outcome`]): nothing
+/// request-specific.
 mod metric {
     /// Counter: finished calls, by `source` and `outcome`.
     pub(super) const REQUESTS: &str = "undercroft_upstream_requests_total";
@@ -170,22 +171,26 @@ impl UpstreamClient {
             http.response.status_code = tracing::field::Empty,
             outcome = tracing::field::Empty,
         );
-        let started = Instant::now();
+        let mut finish = Finish {
+            source,
+            span: span.clone(),
+            started: Instant::now(),
+            done: false,
+        };
         let result = self
             .send_with_retries(request, deadline)
-            .instrument(span.clone())
+            .instrument(span)
             .await;
-        let outcome = match &result {
-            Ok(response) => {
-                span.record("http.response.status_code", response.status.as_u16());
-                "ok"
+        match &result {
+            Ok(response) => finish.record("ok", Some(response.status)),
+            Err(error) => {
+                let status = match error {
+                    UpstreamError::Status { status } => Some(*status),
+                    _ => None,
+                };
+                finish.record(error.metric_outcome(), status);
             }
-            Err(error) => error.metric_outcome(),
-        };
-        span.record("outcome", outcome);
-        metrics::counter!(metric::REQUESTS, "source" => source, "outcome" => outcome).increment(1);
-        metrics::histogram!(metric::DURATION, "source" => source, "outcome" => outcome)
-            .record(started.elapsed().as_secs_f64());
+        }
         result
     }
 
@@ -355,6 +360,39 @@ impl UpstreamClient {
             permit.success();
         }
         response.check_upstream_status()
+    }
+}
+
+/// Records how a call ended, once: on the way out, or as `cancelled` if the
+/// caller dropped the future first (the cache abandoning a flight, a request
+/// timeout), so such calls are not missing from the metrics.
+struct Finish {
+    source: &'static str,
+    span: tracing::Span,
+    started: Instant,
+    done: bool,
+}
+
+impl Finish {
+    fn record(&mut self, outcome: &'static str, status: Option<StatusCode>) {
+        self.done = true;
+        if let Some(status) = status {
+            self.span
+                .record("http.response.status_code", status.as_u16());
+        }
+        self.span.record("outcome", outcome);
+        metrics::counter!(metric::REQUESTS, "source" => self.source, "outcome" => outcome)
+            .increment(1);
+        metrics::histogram!(metric::DURATION, "source" => self.source, "outcome" => outcome)
+            .record(self.started.elapsed().as_secs_f64());
+    }
+}
+
+impl Drop for Finish {
+    fn drop(&mut self) {
+        if !self.done {
+            self.record("cancelled", None);
+        }
     }
 }
 
