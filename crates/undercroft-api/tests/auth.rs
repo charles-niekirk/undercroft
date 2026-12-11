@@ -322,3 +322,39 @@ fn openapi_documents_the_bearer_key_on_v1_only() {
     }
     assert!(paths.contains_key("/healthz") && paths.contains_key("/v1/report"));
 }
+
+#[tokio::test]
+async fn browsers_may_send_the_authorization_header_cross_origin() {
+    let response = app(None)
+        .oneshot(
+            Request::options("/v1/sources")
+                .header(header::ORIGIN, "https://app.example")
+                .header(header::ACCESS_CONTROL_REQUEST_METHOD, "GET")
+                .header(header::ACCESS_CONTROL_REQUEST_HEADERS, "authorization")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(
+        response.headers()[header::ACCESS_CONTROL_ALLOW_HEADERS],
+        "authorization"
+    );
+
+    // And may read why a request was refused, and when to retry.
+    let refused = app(None)
+        .oneshot(
+            Request::get("/v1/sources")
+                .header(header::ORIGIN, "https://app.example")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let exposed = refused.headers()[header::ACCESS_CONTROL_EXPOSE_HEADERS]
+        .to_str()
+        .unwrap();
+    assert!(exposed.contains("retry-after"), "{exposed}");
+    assert!(exposed.contains("www-authenticate"), "{exposed}");
+}
