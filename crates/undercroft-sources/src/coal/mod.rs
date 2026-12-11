@@ -23,7 +23,7 @@ use undercroft_engine::{
 };
 use undercroft_upstream::{BuildError, ErrorChain, UpstreamConfig, Url};
 
-pub use classify::{AREA_CAVEAT, COAL_MINING, Findings};
+pub use classify::{AREA_CAVEAT, COAL_MINING, Findings, POSTCODE_SEARCH_METRES};
 pub use client::DEFAULT_BASE_URL;
 use client::{CoalClient, HIGH_RISK, LOW_RISK};
 pub use model::Hit;
@@ -82,12 +82,19 @@ impl CoalMining {
         client: &CoalClient,
         longitude: f64,
         latitude: f64,
+        within_metres: Option<u32>,
     ) -> Result<Vec<Hit>, SourceError> {
         let client = client.clone();
         // 6 decimal places is about 0.1 m, finer than any input point.
-        let key = format!("{}/{longitude:.6},{latitude:.6}", client.layer().service);
+        let key = format!(
+            "{}/{longitude:.6},{latitude:.6}/{}",
+            client.layer().service,
+            within_metres.unwrap_or(0)
+        );
         fx.cached(&key, move |deadline| async move {
-            let hits = client.containing(longitude, latitude, deadline).await?;
+            let hits = client
+                .containing(longitude, latitude, within_metres, deadline)
+                .await?;
             Ok(Fetched::new(hits))
         })
         .await
@@ -139,9 +146,12 @@ impl Source for CoalMining {
 
     async fn fetch(&self, ctx: &ReportContext, fx: &Fetcher) -> Result<Findings, SourceError> {
         let wgs84 = ctx.coordinates.wgs84;
+        // A postcode's centre is only near the property, and the high risk
+        // polygons are small: look around it, not just at it.
+        let within = classify::search_metres(ctx.precision);
         let (high_risk, low_risk) = join(
-            self.read(fx, &self.high_risk, wgs84.longitude, wgs84.latitude),
-            self.read(fx, &self.low_risk, wgs84.longitude, wgs84.latitude),
+            self.read(fx, &self.high_risk, wgs84.longitude, wgs84.latitude, within),
+            self.read(fx, &self.low_risk, wgs84.longitude, wgs84.latitude, within),
         )
         .await;
         // The engine logs only a source that fails outright, so say which
@@ -166,15 +176,16 @@ impl Source for CoalMining {
         Ok(Findings {
             high_risk,
             low_risk,
+            within_metres: within,
         })
     }
 
     fn classify(
         &self,
-        ctx: &ReportContext,
+        _ctx: &ReportContext,
         findings: Findings,
         retrieval: &Retrieval,
     ) -> Vec<CatchCard> {
-        vec![classify::card(ctx, &findings, retrieval)]
+        vec![classify::card(&findings, retrieval)]
     }
 }

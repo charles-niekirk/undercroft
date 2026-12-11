@@ -521,7 +521,8 @@ expression: stable(report)
       "details": {
         "coal_mining_area": "outside_reporting_area",
         "high_risk_area": "outside",
-        "low_risk_area": "outside"
+        "low_risk_area": "outside",
+        "search_distance_metres": null
       },
       "id": "ground.coal-mining",
       "provenance": {
@@ -535,7 +536,7 @@ expression: stable(report)
         "stale": false
       },
       "severity": "CLEAR",
-      "summary": "This property's location is outside the coal mining reporting area, the coalfields where the Coal Authority holds records of coal mining.",
+      "summary": "This property's location is outside the coal mining reporting area (the coalfields where the Coal Authority holds records of coal mining).",
       "title": "Coal mining: outside the reporting area"
     },
     {

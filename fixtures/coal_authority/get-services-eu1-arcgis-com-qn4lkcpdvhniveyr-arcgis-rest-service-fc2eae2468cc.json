@@ -1,6 +1,6 @@
 {
   "key": "GET https://services-eu1.arcgis.com/Qn4lKcPDVHNivEyr/ArcGIS/rest/services/DevelopmentLowRiskArea/FeatureServer/0/query?f=json&geometry=-2.645364%2C53.545803&geometryType=esriGeometryPoint&inSR=4326&outFields=FEATURE_TY&returnGeometry=false&spatialRel=esriSpatialRelIntersects",
-  "recorded_at": "2026-12-11T17:49:29.713309Z",
+  "recorded_at": "2026-12-11T18:31:04.711905Z",
   "request": {
     "method": "GET",
     "url": "https://services-eu1.arcgis.com/Qn4lKcPDVHNivEyr/ArcGIS/rest/services/DevelopmentLowRiskArea/FeatureServer/0/query?f=json&geometry=-2.645364%2C53.545803&geometryType=esriGeometryPoint&inSR=4326&outFields=FEATURE_TY&returnGeometry=false&spatialRel=esriSpatialRelIntersects"

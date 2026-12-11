@@ -125,9 +125,10 @@ pub fn register(
     let builder = builder.source(crate::broadband::Broadband::new(config)?);
 
     // 4.2 coal mining
-    let builder = builder.source(match &urls.coal_url {
-        Some(url) => crate::coal::CoalMining::with_base_url(&mocked.upstream, url)?,
-        None => crate::coal::CoalMining::new(&config.upstream)?,
+    let builder = builder.source(match (&urls.coal_url, &config.coal_url) {
+        (Some(url), _) => crate::coal::CoalMining::with_base_url(&mocked.upstream, url)?,
+        (None, Some(url)) => crate::coal::CoalMining::with_base_url(&config.upstream, url)?,
+        (None, None) => crate::coal::CoalMining::new(&config.upstream)?,
     });
 
     // 4.2 radon (UNAVAILABLE / NOT_CONFIGURED without a database)

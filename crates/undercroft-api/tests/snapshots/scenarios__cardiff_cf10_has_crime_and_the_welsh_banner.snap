@@ -192,18 +192,21 @@ expression: stable(report)
       "category": "GROUND",
       "caveats": [
         "None recorded in national open data; verify with the local council.",
-        "These areas are mapped for planning, not for individual properties. A Coal Authority mining report gives the record for a specific property."
+        "These areas are mapped for planning, not for individual properties. A Coal Authority mining report gives the record for a specific property.",
+        "Matched around this postcode's centre, not at the property itself. The property may be inside or outside the area; use the property's UPRN for a check at the building."
       ],
       "details": {
         "coal_mining_area": "outside_reporting_area",
         "high_risk_area": "outside",
-        "low_risk_area": "outside"
+        "low_risk_area": "outside",
+        "search_distance_metres": 250
       },
       "id": "ground.coal-mining",
       "provenance": {
         "cached": false,
+        "distance_metres": 250.0,
         "licence": "OGL-UK-3.0",
-        "match_type": "CONTAINED_IN_POLYGON",
+        "match_type": "PROXIMITY_METRES",
         "retrieved_at": "[timestamp]",
         "source_dataset": "Coal Authority Development High Risk Area and Development Low Risk Area (coal mining reporting area)",
         "source_id": "COAL_AUTHORITY",
@@ -211,7 +214,7 @@ expression: stable(report)
         "stale": false
       },
       "severity": "CLEAR",
-      "summary": "This postcode's centre is outside the coal mining reporting area, the coalfields where the Coal Authority holds records of coal mining.",
+      "summary": "No part of the coal mining reporting area (the coalfields where the Coal Authority holds records of coal mining) lies within 250 m of this postcode's centre.",
       "title": "Coal mining: outside the reporting area"
     },
     {

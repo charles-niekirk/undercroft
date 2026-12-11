@@ -1,0 +1,54 @@
+{
+  "key": "GET https://services-eu1.arcgis.com/Qn4lKcPDVHNivEyr/ArcGIS/rest/services/DevelopmentLowRiskArea/FeatureServer/0/query?distance=250&f=json&geometry=-1.500932%2C53.679490&geometryType=esriGeometryPoint&inSR=4326&outFields=FEATURE_TY&returnGeometry=false&spatialRel=esriSpatialRelIntersects&units=esriSRUnit_Meter",
+  "recorded_at": "2026-12-11T18:30:53.939057Z",
+  "request": {
+    "method": "GET",
+    "url": "https://services-eu1.arcgis.com/Qn4lKcPDVHNivEyr/ArcGIS/rest/services/DevelopmentLowRiskArea/FeatureServer/0/query?distance=250&f=json&geometry=-1.500932%2C53.679490&geometryType=esriGeometryPoint&inSR=4326&outFields=FEATURE_TY&returnGeometry=false&spatialRel=esriSpatialRelIntersects&units=esriSRUnit_Meter"
+  },
+  "response": {
+    "status": 200,
+    "headers": {
+      "content-type": "application/json; charset=utf-8",
+      "etag": "sd373_-2113268266",
+      "last-modified": "Mon, 27 Apr 2026 10:20:01 GMT"
+    },
+    "body": {
+      "json": {
+        "features": [
+          {
+            "attributes": {
+              "FEATURE_TY": "Development Low Risk Area - Subject to Change"
+            }
+          },
+          {
+            "attributes": {
+              "FEATURE_TY": "Development Low Risk Area - Subject to Change"
+            }
+          }
+        ],
+        "fields": [
+          {
+            "alias": "FEATURE_TY",
+            "defaultValue": null,
+            "domain": null,
+            "length": 254,
+            "name": "FEATURE_TY",
+            "sqlType": "sqlTypeNVarchar",
+            "type": "esriFieldTypeString"
+          }
+        ],
+        "geometryType": "esriGeometryPolygon",
+        "globalIdFieldName": "",
+        "objectIdFieldName": "FID",
+        "spatialReference": {
+          "latestWkid": 3857,
+          "wkid": 102100
+        },
+        "uniqueIdField": {
+          "isSystemMaintained": true,
+          "name": "FID"
+        }
+      }
+    }
+  }
+}

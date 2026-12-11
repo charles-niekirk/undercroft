@@ -17,7 +17,7 @@ use undercroft_core::{
     CardId, CatchCard, Category, MatchType, OGL_V3, Precision, Rating, SourceId, SourceRef,
     UnavailableReason,
 };
-use undercroft_engine::{ReportContext, Retrieval, SourceError};
+use undercroft_engine::{Retrieval, SourceError};
 
 use super::model::Hit;
 
@@ -27,11 +27,29 @@ pub const COAL_MINING: CardId = CardId::from_static("ground.coal-mining");
 pub const AREA_CAVEAT: &str = "These areas are mapped for planning, not for individual \
     properties. A Coal Authority mining report gives the record for a specific property.";
 
+/// How far from a postcode's centre a reporting area still counts, in
+/// metres: the same reach as the radon source's postcode margin. The
+/// property may be this far from the centre, and the high risk polygons are
+/// small, so a bare point there could miss one the property is in.
+pub const POSTCODE_SEARCH_METRES: u32 = 250;
+
+/// How far from the point the layers were asked about: `None` for the point
+/// itself, at building precision.
+pub fn search_metres(precision: Precision) -> Option<u32> {
+    match precision {
+        Precision::BuildingUprn => None,
+        Precision::PostcodeCentroidOnly => Some(POSTCODE_SEARCH_METRES),
+    }
+}
+
 /// What the two point queries found.
 #[derive(Debug, Clone)]
 pub struct Findings {
     pub high_risk: Result<Vec<Hit>, SourceError>,
     pub low_risk: Result<Vec<Hit>, SourceError>,
+    /// The distance from the point the layers were asked about, in metres, if
+    /// they were not asked about the point alone.
+    pub within_metres: Option<u32>,
 }
 
 pub fn source() -> SourceRef {
@@ -43,76 +61,106 @@ pub fn source() -> SourceRef {
     )
 }
 
-/// Where the check was made, in words that stay true at the report's
-/// precision.
-fn place(ctx: &ReportContext) -> &'static str {
-    match ctx.precision {
-        Precision::BuildingUprn => "This property's location",
-        Precision::PostcodeCentroidOnly => "This postcode's centre",
+/// Where an area was found, in words that stay true at the report's
+/// precision: `area` is what is found ("Coal Authority Development High Risk
+/// Area"). At a postcode the property may be anywhere within the search
+/// distance of the centre, so the area is only said to be that near.
+fn found(findings: &Findings, area: &str) -> String {
+    match findings.within_metres {
+        None => format!("This property's location is inside a {area}"),
+        Some(metres) => format!("A {area} lies within {metres} m of this postcode's centre"),
     }
 }
 
-pub fn card(ctx: &ReportContext, findings: &Findings, retrieval: &Retrieval) -> CatchCard {
-    let place = place(ctx);
-    let provenance = || retrieval.provenance(source(), MatchType::ContainedInPolygon);
+/// The same for a property outside every area.
+fn not_found(findings: &Findings) -> String {
+    const AREA: &str = "the coal mining reporting area (the coalfields where the Coal Authority \
+                        holds records of coal mining)";
+    match findings.within_metres {
+        None => format!("This property's location is outside {AREA}."),
+        Some(metres) => {
+            format!("No part of {AREA} lies within {metres} m of this postcode's centre.")
+        }
+    }
+}
+
+/// The caveat for a result matched around a postcode's centre.
+const POSTCODE_CAVEAT: &str = "Matched around this postcode's centre, not at the property \
+    itself. The property may be inside or outside the area; use the property's UPRN for a \
+    check at the building.";
+
+pub fn card(findings: &Findings, retrieval: &Retrieval) -> CatchCard {
+    let provenance = || match findings.within_metres {
+        None => retrieval.provenance(source(), MatchType::ContainedInPolygon),
+        // Found within the search distance, not at the point: "within".
+        Some(metres) => retrieval
+            .provenance(source(), MatchType::ProximityMetres)
+            .with_distance_metres(f64::from(metres)),
+    };
     let mut details = Map::new();
     details.insert("high_risk_area".into(), json!(state(&findings.high_risk)));
     details.insert("low_risk_area".into(), json!(state(&findings.low_risk)));
+    details.insert(
+        "search_distance_metres".into(),
+        json!(findings.within_metres),
+    );
+    // A match around a postcode's centre does not say the property is in it.
+    let rated = |card: CatchCard| {
+        let card = card.with_caveat(AREA_CAVEAT);
+        match findings.within_metres {
+            None => card,
+            Some(_) => card.with_caveat(POSTCODE_CAVEAT),
+        }
+    };
 
     match (&findings.high_risk, &findings.low_risk) {
         (Ok(high), _) if !high.is_empty() => {
             details.insert("coal_mining_area".into(), json!("development_high_risk"));
-            CatchCard::rated(
+            rated(CatchCard::rated(
                 COAL_MINING,
                 Category::Ground,
                 Rating::Amber,
                 provenance(),
                 "Coal mining: Development High Risk Area",
                 format!(
-                    "{place} is inside a Coal Authority Development High Risk Area: land in the \
-                     coal mining reporting area with recorded coal mining features at or near the \
-                     surface (such as mine entries, shallow workings or mining-related hazards) \
-                     that could affect ground stability. New development here should be supported \
-                     by a Coal Mining Risk Assessment. This does not mean this property itself \
-                     is affected."
+                    "{}: land in the coal mining reporting area with recorded coal mining \
+                     features at or near the surface (such as mine entries, shallow workings \
+                     or mining-related hazards) that could affect ground stability. New \
+                     development here should be supported by a Coal Mining Risk Assessment. \
+                     This does not mean this property itself is affected.",
+                    found(findings, "Coal Authority Development High Risk Area"),
                 ),
-            )
-            .with_caveat(AREA_CAVEAT)
+            ))
             .with_details(details)
         }
         (Ok(_), Ok(low)) if !low.is_empty() => {
             details.insert("coal_mining_area".into(), json!("development_low_risk"));
-            CatchCard::rated(
+            rated(CatchCard::rated(
                 COAL_MINING,
                 Category::Ground,
                 Rating::Info,
                 provenance(),
                 "Coal mining: reporting area, low risk",
                 format!(
-                    "{place} is inside the coal mining reporting area, in the part where the \
-                     Coal Authority's records show no coal mining features at or near the \
-                     surface (a Development Low Risk Area). Unrecorded features may still be \
-                     present, so the Coal Authority's standing advice applies to planning \
-                     applications here."
+                    "{}, the part of the coal mining reporting area where the Coal \
+                     Authority's records show no coal mining features at or near the surface. \
+                     Unrecorded features may still be present, so the Coal Authority's \
+                     standing advice applies to planning applications here.",
+                    found(findings, "Coal Authority Development Low Risk Area"),
                 ),
-            )
-            .with_caveat(AREA_CAVEAT)
+            ))
             .with_details(details)
         }
         (Ok(_), Ok(_)) => {
             details.insert("coal_mining_area".into(), json!("outside_reporting_area"));
-            CatchCard::rated(
+            rated(CatchCard::rated(
                 COAL_MINING,
                 Category::Ground,
                 Rating::Clear,
                 provenance(),
                 "Coal mining: outside the reporting area",
-                format!(
-                    "{place} is outside the coal mining reporting area, the coalfields where the \
-                     Coal Authority holds records of coal mining."
-                ),
-            )
-            .with_caveat(AREA_CAVEAT)
+                not_found(findings),
+            ))
             .with_details(details)
         }
         // A layer failed, and the other did not find the property in the
@@ -162,30 +210,10 @@ fn unavailable(err: &SourceError) -> CatchCard {
 
 #[cfg(test)]
 mod tests {
-    use undercroft_core::{
-        Coordinates, Country, Finding, OPEN_DATA_CAVEAT, ReportQuery, Severity, Wgs84,
-    };
+    use undercroft_core::{Finding, OPEN_DATA_CAVEAT, Severity};
     use undercroft_upstream::UpstreamError;
 
     use super::*;
-
-    fn ctx(precision: Precision) -> ReportContext {
-        ReportContext::new(
-            ReportQuery {
-                postcode: "S70 1AA".parse().unwrap(),
-                uprn: None,
-            },
-            precision,
-            Coordinates {
-                wgs84: Wgs84 {
-                    latitude: 53.55,
-                    longitude: -1.48,
-                },
-                bng: None,
-            },
-            Country::England,
-        )
-    }
 
     fn hit() -> Vec<Hit> {
         vec![Hit {
@@ -197,18 +225,26 @@ mod tests {
         SourceError::from(UpstreamError::decode("boom"))
     }
 
-    fn card_for(
+    fn card_at(
+        precision: Precision,
         high: Result<Vec<Hit>, SourceError>,
         low: Result<Vec<Hit>, SourceError>,
     ) -> CatchCard {
         card(
-            &ctx(Precision::PostcodeCentroidOnly),
             &Findings {
                 high_risk: high,
                 low_risk: low,
+                within_metres: search_metres(precision),
             },
             &Retrieval::live_now(),
         )
+    }
+
+    fn card_for(
+        high: Result<Vec<Hit>, SourceError>,
+        low: Result<Vec<Hit>, SourceError>,
+    ) -> CatchCard {
+        card_at(Precision::BuildingUprn, high, low)
     }
 
     fn rating(card: &CatchCard) -> Option<Rating> {
@@ -226,7 +262,7 @@ mod tests {
         assert_eq!(card.severity(), Severity::Amber);
         assert!(
             card.summary()
-                .starts_with("This postcode's centre is inside")
+                .starts_with("This property's location is inside")
         );
         assert_eq!(
             card.details().unwrap()["coal_mining_area"],
@@ -283,19 +319,58 @@ mod tests {
     }
 
     #[test]
-    fn the_wording_follows_the_precision() {
-        let card = card(
-            &ctx(Precision::BuildingUprn),
-            &Findings {
-                high_risk: Ok(hit()),
-                low_risk: Ok(vec![]),
-            },
-            &Retrieval::live_now(),
-        );
+    fn at_a_postcode_a_high_risk_area_nearby_is_amber_and_says_how_near() {
+        let card = card_at(Precision::PostcodeCentroidOnly, Ok(hit()), Ok(vec![]));
 
+        assert_eq!(rating(&card), Some(Rating::Amber));
         assert!(
+            card.summary().starts_with(
+                "A Coal Authority Development High Risk Area lies within 250 m of this \
+                 postcode's centre"
+            ) || card
+                .summary()
+                .contains("lies within 250 m of this postcode's centre"),
+            "{}",
             card.summary()
-                .starts_with("This property's location is inside")
+        );
+        assert!(!card.summary().contains("is inside"));
+        assert!(card.caveats().iter().any(|c| c == POSTCODE_CAVEAT));
+        let provenance = card.provenance().unwrap();
+        assert_eq!(provenance.match_type, MatchType::ProximityMetres);
+        assert_eq!(provenance.distance_metres, Some(250.0));
+        assert_eq!(card.details().unwrap()["search_distance_metres"], 250);
+    }
+
+    #[test]
+    fn at_a_postcode_clear_says_only_that_nothing_is_within_the_distance() {
+        let card = card_at(Precision::PostcodeCentroidOnly, Ok(vec![]), Ok(vec![]));
+
+        assert_eq!(rating(&card), Some(Rating::Clear));
+        let summary = card.summary();
+        assert!(
+            summary.starts_with("No part of the coal mining reporting area"),
+            "{summary}"
+        );
+        assert!(
+            summary.ends_with("lies within 250 m of this postcode's centre."),
+            "{summary}"
+        );
+        assert!(card.caveats().iter().any(|c| c == OPEN_DATA_CAVEAT));
+        assert!(card.caveats().iter().any(|c| c == POSTCODE_CAVEAT));
+    }
+
+    #[test]
+    fn at_a_building_the_point_alone_is_asked_about() {
+        let card = card_for(Ok(vec![]), Ok(vec![]));
+
+        assert!(card.caveats().iter().all(|c| c != POSTCODE_CAVEAT));
+        assert_eq!(
+            card.provenance().unwrap().match_type,
+            MatchType::ContainedInPolygon
+        );
+        assert_eq!(
+            card.details().unwrap()["search_distance_metres"],
+            serde_json::Value::Null
         );
     }
 }

@@ -26,7 +26,7 @@ under "Upstream notes" in the PR body.
 | HMLR Price Paid (SPARQL) | Sales history, tenure | None | E & W | "Polite" | 7 d | 3.6 |
 | PlanIt | Nearby planning applications | None | UK councils | 429 + Retry-After | 24 h | 4.1 |
 | London Planning Datahub | Nearby applications (London) | None | London | Unknown | 24 h | 4.1 |
-| Coal Authority (ArcGIS Online) | Coal mining reporting area | None | GB coalfields | None published (we use 5 req/s) | 30 d | 4.2 |
+| Coal Authority (ArcGIS Online) | Coal mining reporting area | None | GB coalfields | None published (we use 5 req/s per layer, 10 req/s in all) | 30 d | 4.2 |
 | BGS/UKHSA radon atlas (bulk) | Radon potential (1 km) | None | GB | n/a | Yearly | 4.2 |
 | IMD 2025 / WIMD 2025 (bulk) | Deprivation | None | E / W | n/a | Yearly | 4.3 |
 | data.police.uk archives (bulk) | LSOA crime baselines | None | E, W, NI | n/a | Monthly | 4.3 |
@@ -851,7 +851,8 @@ Verified in PR 4.2.
     Risk Area"; both are "subject to change".
 - **Query:** `f=json`, `geometry=<lon>,<lat>`, `geometryType=esriGeometryPoint`,
   `inSR=4326`, `spatialRel=esriSpatialRelIntersects`, `outFields=FEATURE_TY`,
-  `returnGeometry=false`. `maxRecordCount` is 2,000. The layers' own
+  `returnGeometry=false`. At postcode precision `distance=250` and
+  `units=esriSRUnit_Meter` are added (see Result). `maxRecordCount` is 2,000. The layers' own
   `dataLastEditDate` moves when the Authority republishes (last seen April 2026).
 - **ArcGIS pitfalls, all handled as failures and never as "not in the area":**
   - HTTP 200 with an `{"error": {...}}` body.
@@ -861,6 +862,20 @@ Verified in PR 4.2.
 - **Result:** High Risk Area → AMBER; Low Risk Area only → INFO; neither layer
   → CLEAR with the open-data caveat. If one layer fails, a High Risk hit still
   stands, otherwise the card is UNAVAILABLE.
+  - **At a UPRN** the point is the building, and the layers are asked which polygons
+    contain it.
+  - **At postcode precision** the point is only the postcode's centre and the High
+    Risk polygons are small, so the layers are asked which polygons come **within
+    250 m** of it (the same reach as radon's postcode margin). A hit is still AMBER /
+    INFO, but the card says "lies within 250 m of this postcode's centre", has
+    `match_type` `PROXIMITY_METRES` with `distance_metres` 250, and carries a caveat
+    that the property may be inside or outside. CLEAR then says only that nothing lies
+    within 250 m. Checked against the live service: `distance` with `units` is honoured
+    with `inSR=4326`.
+- **Setting:** `UNDERCROFT_COAL_URL` replaces the service base URL (everything up to
+  `/rest/services`), for if the hosted service moves or the default is down.
+- **Rate limit:** each layer has its own client at 5 req/s (burst 10), so a report
+  can make 10 req/s in all. Answers are cached for 30 days.
 - **Licence:** the Authority's gov.uk metadata for both datasets says they are
   "provided free of charge under the terms of the OGL", and data.gov.uk lists the
   High Risk Area as `uk-ogl`. ⚠ The data.gov.uk record for the **Low Risk Area**
@@ -902,8 +917,15 @@ Verified in PR 4.2.
   every square within the margin of the point is present and class 1. The margin is
   100 m at a building and 250 m at postcode precision, so a point near a square's
   edge takes the highest class of the squares it touches. A missing own square is
-  UNAVAILABLE (`NO_PROPERTY_MATCH`); a missing neighbour keeps the card at INFO.
-  Without a loaded dataset (or a database) it is UNAVAILABLE / `NOT_CONFIGURED`.
+  UNAVAILABLE (`NO_PROPERTY_MATCH`) unless a class 5–6 neighbour is within the
+  margin, which rates AMBER with a note that the atlas has no square for the point;
+  a missing neighbour keeps the card at INFO. A property with no British National Grid
+  coordinates is `NO_PROPERTY_MATCH` too. Without a loaded dataset (or a database) it
+  is UNAVAILABLE / `NOT_CONFIGURED`.
+- **Freshness:** the card's `retrieved_at` is the time of the read, `cached` is true
+  (it is our copy) and `data_as_of` is the release date (1 Dec 2022 for GB v3), so
+  an old load does not stop a report being cached. The attribution is built from the
+  ingest's list of known releases, the one place its year is kept.
 - **Caveat:** the atlas is indicative at 1 km; a measurement is the only way to know
   a property's level.
 - **Scope:** Great Britain. Northern Ireland has its own atlas, which is not

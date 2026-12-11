@@ -72,18 +72,26 @@ impl CoalClient {
     }
 
     /// The layer's polygons that contain the point, from a point query in
-    /// WGS84. Any answer that is not a complete one is an error (see
-    /// [`QueryResponse::hits`]).
+    /// WGS84, or that come within `within_metres` of it. Any answer that is
+    /// not a complete one is an error (see [`QueryResponse::hits`]).
     pub async fn containing(
         &self,
         longitude: f64,
         latitude: f64,
+        within_metres: Option<u32>,
         deadline: Instant,
     ) -> Result<Vec<Hit>, UpstreamError> {
         let geometry = format!("{longitude:.6},{latitude:.6}");
-        let response = self
-            .http
-            .get(&self.url)
+        let mut request = self.http.get(&self.url);
+        if let Some(metres) = within_metres {
+            // Matches a polygon anywhere within the distance of the point,
+            // not only one that contains it.
+            request = request.query(&[
+                ("distance", metres.to_string().as_str()),
+                ("units", "esriSRUnit_Meter"),
+            ]);
+        }
+        let response = request
             .query(&[
                 ("f", "json"),
                 ("geometry", geometry.as_str()),
