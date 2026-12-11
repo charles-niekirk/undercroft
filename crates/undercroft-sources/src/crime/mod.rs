@@ -99,7 +99,8 @@ use undercroft_geo::grid::{GridKey, grid_key};
 use undercroft_upstream::{BuildError, RateLimit, UpstreamConfig, UpstreamError, Url};
 
 pub use classify::{
-    AREA_CAVEAT, BASELINE_CAVEAT, MIN_TREND_BASE, NO_BASELINE_CAVEAT, UNRATED_CAVEAT,
+    AREA_CAVEAT, BASELINE_CAVEAT, MIN_TREND_BASE, NO_BASELINE_CAVEAT, UNCOVERED_CAVEAT,
+    UNRATED_CAVEAT,
 };
 use client::PoliceClient;
 pub use client::{DEFAULT_BASE_URL, DEFAULT_RATE_LIMIT};
@@ -341,10 +342,21 @@ impl PoliceUk {
         } else {
             Vec::new()
         };
-        let baseline = match ctx.lsoa21.as_deref() {
+        // Coverage is judged from the property's own LSOA, not only from the
+        // crimes inside the circle: where a force publishes nothing, the
+        // circle can hold no crimes and so no sign of the gap.
+        let lsoa21 = ctx
+            .lsoa21
+            .as_deref()
+            .filter(|code| archive::in_england_or_wales(code));
+        let baseline = match lsoa21 {
             Some(lsoa21) => crate::db::within(fx, archive::baseline(pool, lsoa21)).await?,
             None => None,
         };
+        let uncovered = lsoa21.is_some()
+            && baseline
+                .as_ref()
+                .is_none_or(|baseline| baseline.recent_gaps.len() >= MONTHS);
         fx.record(crate::db::retrieval(fx, through.first_day()));
         Ok(Crimes {
             latest,
@@ -357,6 +369,7 @@ impl PoliceUk {
                 newer_unknown,
                 gaps,
                 baseline,
+                uncovered,
             }),
         })
     }

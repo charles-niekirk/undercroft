@@ -32,9 +32,14 @@ pub const UNRATED_CAVEAT: &str = "Shown for context, not rated: the police archi
      high or low.";
 
 /// Why the card has no severity: no neighbourhood to compare.
-pub const NO_BASELINE_CAVEAT: &str = "Shown for context, not rated: the property is not in a \
-     neighbourhood (LSOA) of England or Wales with crimes in the police archive, so Undercroft \
-     has nothing to compare this count with and cannot say whether it is high or low.";
+pub const NO_BASELINE_CAVEAT: &str = "Shown for context, not rated: Undercroft has no police \
+     figures for the property's neighbourhood (LSOA) to compare with others, so it cannot say \
+     whether crime here is high or low. That is a gap in the data, not a sign of little crime.";
+
+/// What it means when the property's neighbourhood has no usable police data.
+pub const UNCOVERED_CAVEAT: &str = "Some police forces publish no street-level crime, or leave \
+     whole months out: Greater Manchester Police publishes none at all. Where that is so, the \
+     counts here are missing, not zero, and the area cannot be compared with others.";
 
 /// How the card is rated, when it is.
 pub const BASELINE_CAVEAT: &str = "Rated against other neighbourhoods: AMBER when the \
@@ -93,8 +98,15 @@ pub fn classify(
         Rating::Info
     };
 
-    let mut text = summary(ctx, crimes, &stats);
-    if let (Some(baseline), Some(judgement)) = (baseline, judgement) {
+    let uncovered = view.is_some_and(|view| view.uncovered);
+    let mut text = match view.filter(|view| view.uncovered) {
+        // Never a count as the headline where the data is missing.
+        Some(view) => uncovered_summary(ctx, view, &stats),
+        None => summary(ctx, crimes, &stats),
+    };
+    if let (Some(baseline), Some(judgement)) = (baseline, judgement)
+        && !uncovered
+    {
         text.push(' ');
         text.push_str(&neighbourhood(baseline, judgement));
     }
@@ -118,29 +130,14 @@ pub fn classify(
     )
     .with_details(details)
     .with_caveat(AREA_CAVEAT);
-    card = match (view, baseline) {
-        (None, _) => card.with_caveat(UNRATED_CAVEAT),
-        (Some(_), None) => card.with_caveat(NO_BASELINE_CAVEAT),
-        (Some(_), Some(baseline)) => {
-            let card = card.with_caveat(BASELINE_CAVEAT);
-            if baseline.recent_gaps.is_empty() && !baseline.previous_gaps.is_empty() {
-                card.with_caveat(format!(
-                    "The change on the year before is not judged: the police data for the \
-                     neighbourhood's area has gaps in {}.",
-                    list(&months_of(&baseline.previous_gaps)),
-                ))
-            } else {
-                card
-            }
-        }
-    };
+    card = rating_caveats(card, view, baseline);
 
     if stats.total == 0 {
         // Nothing recorded is not nothing happening.
         card = card.with_caveat(OPEN_DATA_CAVEAT);
     }
     if let Some(view) = view {
-        card = archive_caveats(card, view);
+        card = archive_caveats(card, crimes, view);
     }
     let mut quiet = Stats::empty_months(crimes);
     // A month already named as a gap is not named twice.
@@ -185,8 +182,90 @@ pub fn classify(
     vec![card]
 }
 
+/// How the card is rated, or why it is not.
+fn rating_caveats(
+    card: CatchCard,
+    view: Option<&ArchiveView>,
+    baseline: Option<&LsoaBaseline>,
+) -> CatchCard {
+    match (view, baseline) {
+        (None, _) => card.with_caveat(UNRATED_CAVEAT),
+        (Some(_), None) => card.with_caveat(NO_BASELINE_CAVEAT),
+        (Some(_), Some(baseline)) => {
+            let card = card.with_caveat(BASELINE_CAVEAT);
+            if baseline.recent_gaps.is_empty() && !baseline.previous_gaps.is_empty() {
+                card.with_caveat(format!(
+                    "The change on the year before is not judged: the police data for the \
+                     neighbourhood's area has gaps in {}.",
+                    list(&months_of(&baseline.previous_gaps)),
+                ))
+            } else {
+                card
+            }
+        }
+    }
+}
+
+/// The headline for a neighbourhood with no usable police data: what is
+/// missing first, and any count only as what it is.
+fn uncovered_summary(ctx: &ReportContext, view: &ArchiveView, stats: &Stats) -> String {
+    let code = ctx.lsoa21.as_deref().unwrap_or("unknown");
+    let mut text = format!(
+        "There is no usable police data for this property's neighbourhood (LSOA {code}) in the \
+         {MONTHS} months to {}: its police force published no street-level crime for it, or \
+         far fewer than usual. Crime here is missing from the data, not zero.",
+        view.through.label(),
+    );
+    if stats.total == 0 {
+        text.push_str(
+            " Nothing is recorded within about a mile (1.6 km) because nothing was published, \
+             not because nothing happened.",
+        );
+    } else {
+        let _ = write!(
+            text,
+            " The {} {} recorded within about a mile (1.6 km) come only from areas whose data \
+             was published, so {} not the area's full count.",
+            stats.total,
+            if stats.total == 1 { "crime" } else { "crimes" },
+            if stats.total == 1 {
+                "it is"
+            } else {
+                "they are"
+            },
+        );
+    }
+    text
+}
+
 /// What the archive's caveats say about the window.
-fn archive_caveats(mut card: CatchCard, view: &ArchiveView) -> CatchCard {
+fn archive_caveats(mut card: CatchCard, crimes: &Crimes, view: &ArchiveView) -> CatchCard {
+    if view.uncovered {
+        card = card.with_caveat(UNCOVERED_CAVEAT);
+    }
+    // Months newer than the archive came from the API, one cell at a time:
+    // nothing says whether a force was late with them.
+    let newer: Vec<YearMonth> = crimes
+        .months
+        .iter()
+        .map(|month| month.month)
+        .filter(|month| *month > view.through)
+        .collect();
+    if !newer.is_empty() {
+        card = card.with_caveat(format!(
+            "{} {} from data.police.uk's API, newer than its bulk archive: {} not checked for \
+             police forces that published late or not at all, so the total may be too low. The \
+             neighbourhood is compared over the archive's {MONTHS} months to {}.",
+            list(&newer),
+            if newer.len() == 1 { "comes" } else { "come" },
+            if newer.len() == 1 {
+                "it is"
+            } else {
+                "they are"
+            },
+            view.through.label(),
+        ));
+    }
     if !view.gaps.is_empty() {
         card = card.with_caveat(format!(
             "In {} the police published well under their usual number of crimes for part of \
@@ -226,21 +305,23 @@ struct Judgement {
     /// Up by more than a quarter, both years complete, on a base of at least
     /// [`MIN_TREND_BASE`].
     rising: bool,
-    /// The change on the year before, in whole per cent, when both years are
-    /// complete.
+    /// The change on the year before, in whole per cent, when it is judged:
+    /// both years complete, on a base of at least [`MIN_TREND_BASE`].
     change_percent: Option<i64>,
 }
 
 impl Judgement {
     fn of(baseline: &LsoaBaseline) -> Self {
-        let complete = baseline.recent_gaps.is_empty() && baseline.previous_gaps.is_empty();
+        let judged = baseline.recent_gaps.is_empty()
+            && baseline.previous_gaps.is_empty()
+            && baseline.previous >= MIN_TREND_BASE;
         let (recent, previous) = (i64::from(baseline.recent), i64::from(baseline.previous));
         Self {
             high: baseline
                 .top_decile_from
                 .is_some_and(|from| baseline.recent >= from),
-            rising: complete && baseline.previous >= MIN_TREND_BASE && recent * 4 > previous * 5,
-            change_percent: (complete && previous > 0)
+            rising: judged && recent * 4 > previous * 5,
+            change_percent: judged
                 .then(|| ((recent - previous) * 200 + previous).div_euclid(2 * previous)),
         }
     }
@@ -323,6 +404,7 @@ fn archive_details(view: &ArchiveView) -> Value {
         "months_not_counted": view.not_counted,
         "newer_unknown": view.newer_unknown,
         "months_with_gaps": view.gaps,
+        "neighbourhood_uncovered": view.uncovered,
     })
 }
 
@@ -873,6 +955,7 @@ mod tests {
             newer_unknown: false,
             gaps: Vec::new(),
             baseline,
+            uncovered: false,
         });
         crimes
     }
@@ -925,10 +1008,16 @@ mod tests {
         );
         // A quarter exactly is not more than a quarter.
         assert_eq!(rated(lsoa(125, 100, 50)).severity(), Severity::Info);
-        // A small base is not judged: 40 to 60 is noise, not a trend.
+        // A small base is not judged, or even quoted: 40 to 60 is noise, not
+        // a trend.
         let small = rated(lsoa(60, 40, 20));
         assert_eq!(small.severity(), Severity::Info);
-        assert!(small.summary().contains("up 50%"));
+        assert!(
+            !small.summary().contains("year before"),
+            "{}",
+            small.summary()
+        );
+        assert!(small.details().unwrap()["neighbourhood"]["change_percent"].is_null());
         // A fall reads as one.
         assert!(rated(lsoa(80, 100, 40)).summary().contains("down 20%"));
     }
@@ -978,6 +1067,94 @@ mod tests {
         assert_eq!(card.severity(), Severity::Info);
         assert!(card.caveats().contains(&NO_BASELINE_CAVEAT.to_owned()));
         assert!(card.details().unwrap()["neighbourhood"].is_null());
+    }
+
+    /// Greater Manchester: the force publishes nothing, so the property's
+    /// LSOA has no archive row and the circle may hold no crimes at all.
+    fn uncovered(per_month: u32) -> Crimes {
+        let mut crimes = year(per_month);
+        crimes.archive = Some(ArchiveView {
+            through: "2026-09".parse().unwrap(),
+            not_counted: Vec::new(),
+            newer_unknown: false,
+            gaps: Vec::new(),
+            baseline: None,
+            uncovered: true,
+        });
+        crimes
+    }
+
+    fn in_bolton() -> ReportContext {
+        let mut ctx = ctx(Precision::BuildingUprn);
+        ctx.lsoa21 = Some("E01004909".into());
+        ctx
+    }
+
+    #[test]
+    fn a_neighbourhood_with_no_police_data_never_reads_as_zero_crime() {
+        let card = card(&in_bolton(), &uncovered(0));
+        assert_eq!(card.severity(), Severity::Info);
+        assert!(!card.summary().contains("0 crimes"), "{}", card.summary());
+        assert_eq!(
+            card.summary(),
+            "There is no usable police data for this property's neighbourhood (LSOA E01004909) \
+             in the 12 months to Sep 2026: its police force published no street-level crime for \
+             it, or far fewer than usual. Crime here is missing from the data, not zero. Nothing \
+             is recorded within about a mile (1.6 km) because nothing was published, not \
+             because nothing happened."
+        );
+        assert!(card.caveats().contains(&UNCOVERED_CAVEAT.to_owned()));
+        assert!(card.caveats().contains(&NO_BASELINE_CAVEAT.to_owned()));
+        assert!(!NO_BASELINE_CAVEAT.contains("with crimes"));
+        assert_eq!(
+            card.details().unwrap()["archive"]["neighbourhood_uncovered"],
+            true
+        );
+    }
+
+    #[test]
+    fn stray_crimes_around_an_uncovered_neighbourhood_are_not_a_total() {
+        let card = card(&in_bolton(), &uncovered(4));
+        assert!(
+            card.summary().ends_with(
+                "The 48 crimes recorded within about a mile (1.6 km) come only from areas whose \
+                 data was published, so they are not the area's full count."
+            ),
+            "{}",
+            card.summary()
+        );
+        assert!(!card.summary().starts_with("48 crimes"));
+    }
+
+    #[test]
+    fn months_from_the_api_are_named_as_unchecked() {
+        let mut crimes = with(Some(lsoa(100, 100, 50)));
+        crimes.archive.as_mut().unwrap().through = "2026-08".parse().unwrap();
+        let card = card(&ctx(Precision::BuildingUprn), &crimes);
+        assert!(
+            card.caveats().iter().any(|c| c
+                == "Sep 2026 comes from data.police.uk's API, newer than its bulk archive: it is \
+                    not checked for police forces that published late or not at all, so the \
+                    total may be too low. The neighbourhood is compared over the archive's 12 \
+                    months to Aug 2026."),
+            "{:#?}",
+            card.caveats()
+        );
+        // Without newer months there is no such caveat.
+        let card = card_for_archive_only();
+        assert!(
+            !card
+                .caveats()
+                .iter()
+                .any(|c| c.contains("newer than its bulk archive"))
+        );
+    }
+
+    fn card_for_archive_only() -> CatchCard {
+        card(
+            &ctx(Precision::BuildingUprn),
+            &with(Some(lsoa(100, 100, 50))),
+        )
     }
 
     #[test]

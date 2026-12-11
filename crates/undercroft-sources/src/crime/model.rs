@@ -234,6 +234,11 @@ pub struct ArchiveView {
     pub gaps: Vec<YearMonth>,
     /// The property's LSOA as the archive ranks it, if it has one there.
     pub baseline: Option<LsoaBaseline>,
+    /// The property's LSOA is in England or Wales, but the archive has no
+    /// usable crime for it in its latest 12 months: no crime at all (Greater
+    /// Manchester Police publishes none), or a gap in every month. Its crime
+    /// is missing from the data, so no count is shown as if it were whole.
+    pub uncovered: bool,
 }
 
 #[cfg(test)]

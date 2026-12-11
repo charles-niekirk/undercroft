@@ -19,7 +19,7 @@ use undercroft_core::{
 use undercroft_engine::{Engine, ReportContext};
 use undercroft_ingest::{dataset, load_archive};
 use undercroft_sources::crime::{
-    AREA_CAVEAT, BASELINE_CAVEAT, NO_BASELINE_CAVEAT, PoliceUk, UNRATED_CAVEAT,
+    AREA_CAVEAT, BASELINE_CAVEAT, NO_BASELINE_CAVEAT, PoliceUk, UNCOVERED_CAVEAT, UNRATED_CAVEAT,
 };
 use undercroft_upstream::{Instant as UpstreamInstant, RateLimit, UpstreamConfig, Url};
 use wiremock::matchers::{method, path, query_param};
@@ -362,4 +362,62 @@ async fn an_archive_loaded_long_ago_still_lets_the_report_be_cached(pool: PgPool
     let age = OffsetDateTime::now_utc() - provenance.retrieved_at;
     assert!(age < time::Duration::minutes(1), "{age}");
     assert_eq!(provenance.data_as_of.unwrap().to_string(), "2026-10-01");
+}
+
+/// Greater Manchester Police publishes no street-level crime, so an LSOA it
+/// polices has no archive row, and the circle around it may hold no crimes
+/// and so no gap. Its card must say the data is missing, never "0 crimes".
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_neighbourhood_whose_force_publishes_nothing_is_missing_not_zero(pool: PgPool) {
+    load(&pool).await;
+    let server = MockServer::start().await;
+    serve_dates(&server, "2026-10").await;
+
+    // BL4 8JL (Bolton 014B): nothing in the sample is within a mile.
+    let mut bolton = ReportContext::new(
+        ReportQuery {
+            postcode: "BL4 8JL".parse().unwrap(),
+            uprn: None,
+        },
+        Precision::PostcodeCentroidOnly,
+        Coordinates {
+            wgs84: Wgs84 {
+                latitude: 53.547,
+                longitude: -2.398,
+            },
+            bng: None,
+        },
+        Country::England,
+    );
+    bolton.lsoa21 = Some("E01004909".into());
+    let report = engine(&server, &pool).report(bolton).await;
+
+    let card = crime_card(&report);
+    assert_eq!(card.severity(), Severity::Info, "{card:#?}");
+    assert_eq!(total(card), 0);
+    assert!(
+        card.summary().starts_with(
+            "There is no usable police data for this property's neighbourhood (LSOA E01004909)"
+        ),
+        "{}",
+        card.summary()
+    );
+    assert!(card.summary().contains("missing from the data, not zero"));
+    assert!(card.caveats().contains(&UNCOVERED_CAVEAT.to_owned()));
+    assert!(card.caveats().contains(&NO_BASELINE_CAVEAT.to_owned()));
+    assert_eq!(
+        card.details().unwrap()["archive"]["neighbourhood_uncovered"],
+        true
+    );
+
+    // A neighbourhood whose force published every month is covered.
+    let report = engine(&server, &pool)
+        .report(tewkesbury(Some("E01022459")))
+        .await;
+    let card = crime_card(&report);
+    assert_eq!(
+        card.details().unwrap()["archive"]["neighbourhood_uncovered"],
+        false
+    );
+    assert!(!card.caveats().contains(&UNCOVERED_CAVEAT.to_owned()));
 }

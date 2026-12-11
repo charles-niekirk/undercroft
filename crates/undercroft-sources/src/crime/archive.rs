@@ -163,6 +163,14 @@ pub async fn gaps(
         .collect())
 }
 
+/// Whether `lsoa21` is an LSOA of England or Wales: one the archive ranks,
+/// and one with no crime in it only when its force published none.
+pub fn in_england_or_wales(lsoa21: &str) -> bool {
+    lsoa21.len() == 9
+        && (lsoa21.starts_with("E01") || lsoa21.starts_with("W01"))
+        && lsoa21[3..].bytes().all(|b| b.is_ascii_digit())
+}
+
 /// The baseline for `lsoa21`, if the archive has crimes in it.
 pub async fn baseline(pool: &PgPool, lsoa21: &str) -> Result<Option<LsoaBaseline>, sqlx::Error> {
     sqlx::query_as(
