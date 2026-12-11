@@ -233,6 +233,23 @@ expression: stable(report)
       "unavailable_reason": "OUT_OF_JURISDICTION"
     },
     {
+      "category": "ENVIRONMENT",
+      "caveats": [],
+      "id": "environment.noise",
+      "provenance": {
+        "cached": false,
+        "licence": "OGL-UK-3.0",
+        "source_dataset": "Defra strategic noise mapping, England round 4: road and rail Lden",
+        "source_id": "DEFRA_NOISE",
+        "source_url": "https://www.gov.uk/government/publications/strategic-noise-mapping-2022",
+        "stale": false
+      },
+      "severity": "UNAVAILABLE",
+      "summary": "This source does not cover Northern Ireland, so this check was not made.",
+      "title": "Road and rail noise",
+      "unavailable_reason": "OUT_OF_JURISDICTION"
+    },
+    {
       "category": "RUNNING_COSTS",
       "caveats": [],
       "id": "epc.certificate",
@@ -371,7 +388,8 @@ expression: stable(report)
       "COAL_AUTHORITY",
       "RADON",
       "DEPRIVATION",
-      "EA_ENVIRONMENT"
+      "EA_ENVIRONMENT",
+      "DEFRA_NOISE"
     ]
   },
   "precision": "POSTCODE_CENTROID_ONLY",
@@ -383,6 +401,6 @@ expression: stable(report)
     "clear": 0,
     "info": 1,
     "red": 0,
-    "unavailable": 10
+    "unavailable": 11
   }
 }

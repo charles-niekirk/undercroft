@@ -51,6 +51,10 @@ expression: stable(report)
     {
       "text": "© Environment Agency copyright and/or database right 2024. All rights reserved. Contains information © Local Authorities",
       "url": "https://www.gov.uk/government/publications/environment-agency-conditional-licence/environment-agency-conditional-licence"
+    },
+    {
+      "text": "© Department for Environment, Food & Rural Affairs copyright and/or database right 2023. All rights reserved.",
+      "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/"
     }
   ],
   "cards": [
@@ -4742,6 +4746,51 @@ expression: stable(report)
       "title": "No historic landfill records nearby"
     },
     {
+      "category": "ENVIRONMENT",
+      "caveats": [
+        "None recorded in national open data; verify with the local council.",
+        "These are Defra's round 4 strategic noise maps (the 2022 mapping round), modelled from traffic and railway data, not measured. They show road and rail noise only: not aircraft, industry, building sites, neighbours or local events. Levels are annual averages (Lden: the whole day, weighted for evenings and nights) on a 10 m grid at 4 m above ground, and nothing is mapped below 40 dB. What a home hears depends on its distance from the source, screening and glazing, so only a visit can say how noisy it is.",
+        "This is a postcode-level check: it reports the loudest modelled spot within 50 m of the postcode's centre, and a property in the postcode may be further from it or nearer to a louder one. Choose the property's address for the level at the building."
+      ],
+      "details": {
+        "amber_from_db": 65.0,
+        "cell_metres": 10,
+        "cutoff_db": 40.0,
+        "metric": "Lden",
+        "rail": {
+          "at_point_db": 41.2,
+          "distance_metres": 27.3,
+          "max_db": 44.0,
+          "result": "LEVEL"
+        },
+        "red_from_db": 75.0,
+        "road": {
+          "at_point_db": 52.4,
+          "distance_metres": 45.0,
+          "max_db": 64.8,
+          "result": "LEVEL"
+        },
+        "sample_reach_metres": 50.0,
+        "unit": "dB"
+      },
+      "id": "environment.noise",
+      "provenance": {
+        "cached": false,
+        "data_as_of": "2023-12-08",
+        "distance_metres": 45.0,
+        "licence": "OGL-UK-3.0",
+        "match_type": "PROXIMITY_METRES",
+        "retrieved_at": "[timestamp]",
+        "source_dataset": "Defra strategic noise mapping, England round 4: road and rail Lden",
+        "source_id": "DEFRA_NOISE",
+        "source_url": "https://www.gov.uk/government/publications/strategic-noise-mapping-2022",
+        "stale": false
+      },
+      "severity": "CLEAR",
+      "summary": "Within 50 m of this postcode's centre, road noise is modelled at up to 64.8 dB Lden, in a spot 45 m away, and rail noise is modelled at up to 44.0 dB Lden, in a spot 27 m away. Levels of 65 dB or more would be rated amber, and 75 dB or more red.",
+      "title": "No high modelled road or rail noise"
+    },
+    {
       "category": "FLOOD_RISK",
       "caveats": [
         "None recorded in national open data; verify with the local council.",
@@ -4942,7 +4991,7 @@ expression: stable(report)
   },
   "summary": {
     "amber": 4,
-    "clear": 6,
+    "clear": 7,
     "info": 2,
     "red": 3,
     "unavailable": 4

@@ -713,6 +713,25 @@ expression: stable(report)
       "unavailable_reason": "NOT_CONFIGURED"
     },
     {
+      "category": "ENVIRONMENT",
+      "caveats": [
+        "These are Defra's round 4 strategic noise maps (the 2022 mapping round), modelled from traffic and railway data, not measured. They show road and rail noise only: not aircraft, industry, building sites, neighbours or local events. Levels are annual averages (Lden: the whole day, weighted for evenings and nights) on a 10 m grid at 4 m above ground, and nothing is mapped below 40 dB. What a home hears depends on its distance from the source, screening and glazing, so only a visit can say how noisy it is."
+      ],
+      "id": "environment.noise",
+      "provenance": {
+        "cached": false,
+        "licence": "OGL-UK-3.0",
+        "source_dataset": "Defra strategic noise mapping, England round 4: road and rail Lden",
+        "source_id": "DEFRA_NOISE",
+        "source_url": "https://www.gov.uk/government/publications/strategic-noise-mapping-2022",
+        "stale": false
+      },
+      "severity": "UNAVAILABLE",
+      "summary": "Defra's noise maps hold no data for this location, so its road and rail noise are not known from this data.",
+      "title": "Road and rail noise",
+      "unavailable_reason": "NO_PROPERTY_MATCH"
+    },
+    {
       "category": "GROUND",
       "caveats": [],
       "id": "ground.radon",
@@ -755,6 +774,6 @@ expression: stable(report)
     "clear": 10,
     "info": 3,
     "red": 2,
-    "unavailable": 2
+    "unavailable": 3
   }
 }

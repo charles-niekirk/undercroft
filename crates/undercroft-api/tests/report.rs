@@ -756,6 +756,7 @@ async fn sources_lists_postcodes_io_then_every_source_with_its_circuit() {
             "COAL_AUTHORITY",
             "RADON",
             "EA_ENVIRONMENT",
+            "DEFRA_NOISE",
             "DEPRIVATION",
         ]
     );

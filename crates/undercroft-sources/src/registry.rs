@@ -59,6 +59,7 @@ pub fn register(
         &urls.ofcom_url,
         &urls.coal_url,
         &urls.ea_environment_url,
+        &urls.noise_url,
     ]
     .into_iter()
     .flatten()
@@ -143,6 +144,12 @@ pub fn register(
     let builder = builder.source(match &urls.ea_environment_url {
         Some(url) => crate::ea_environment::EaEnvironment::with_base_url(&mocked.upstream, url)?,
         None => crate::ea_environment::EaEnvironment::new(&config.upstream)?,
+    });
+
+    // 4.5 road and rail noise
+    let builder = builder.source(match &urls.noise_url {
+        Some(url) => crate::noise::DefraNoise::with_base_url(&mocked.upstream, url)?,
+        None => crate::noise::DefraNoise::new(&config.upstream)?,
     });
 
     // 4.3 deprivation (UNAVAILABLE / NOT_CONFIGURED without the database)
