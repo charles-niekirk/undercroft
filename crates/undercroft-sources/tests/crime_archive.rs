@@ -10,6 +10,7 @@ use std::path::Path;
 
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use time::OffsetDateTime;
 use undercroft_cache::Cache;
 use undercroft_core::{
     CatchCard, Coordinates, Country, Freshness, Precision, PropertyReport, ReportQuery, Severity,
@@ -20,7 +21,7 @@ use undercroft_ingest::{dataset, load_archive};
 use undercroft_sources::crime::{
     AREA_CAVEAT, BASELINE_CAVEAT, NO_BASELINE_CAVEAT, PoliceUk, UNRATED_CAVEAT,
 };
-use undercroft_upstream::{RateLimit, UpstreamConfig, Url};
+use undercroft_upstream::{Instant as UpstreamInstant, RateLimit, UpstreamConfig, Url};
 use wiremock::matchers::{method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 use zip::ZipWriter;
@@ -334,4 +335,31 @@ async fn a_database_without_the_archive_asks_the_api_for_every_month(pool: PgPoo
     assert!(card.details().unwrap().get("archive").is_none());
     assert!(card.caveats().contains(&UNRATED_CAVEAT.to_owned()));
     assert_eq!(requests(&server, CRIME_PATH).await, 12);
+}
+
+/// The report's TTL runs from when the archive was read, not loaded: an
+/// archive loaded long ago (nothing reloads it on a schedule) must not leave
+/// every report uncached.
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_archive_loaded_long_ago_still_lets_the_report_be_cached(pool: PgPool) {
+    load(&pool).await;
+    sqlx::query("UPDATE datasets SET loaded_at = now() - interval '400 days'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let server = MockServer::start().await;
+    serve_dates(&server, "2026-10").await;
+
+    let engine = engine(&server, &pool);
+    let run = engine
+        .run_until(
+            tewkesbury(Some("E01022459")),
+            UpstreamInstant::now() + engine.deadline(),
+        )
+        .await;
+    assert!(run.cache_for.is_some(), "{:#?}", run.report.cards);
+    let provenance = crime_card(&run.report).provenance().unwrap().clone();
+    let age = OffsetDateTime::now_utc() - provenance.retrieved_at;
+    assert!(age < time::Duration::minutes(1), "{age}");
+    assert_eq!(provenance.data_as_of.unwrap().to_string(), "2026-10-01");
 }

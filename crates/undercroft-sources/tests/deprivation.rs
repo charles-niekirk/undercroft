@@ -243,3 +243,30 @@ async fn without_a_database_it_is_not_configured_and_scotland_is_out_of_jurisdic
 async fn report_for_scotland() -> PropertyReport {
     report(None, ctx("EH1 1YZ", Country::Scotland, Some("S01008677"))).await
 }
+
+/// The report's TTL runs from when the index was read, not loaded: IMD is
+/// loaded once, so a TTL from its load would stop every report being cached
+/// a month later.
+#[sqlx::test(migrations = "../../migrations")]
+async fn an_index_loaded_long_ago_still_lets_the_report_be_cached(pool: PgPool) {
+    load_wimd(&pool).await;
+    sqlx::query("UPDATE datasets SET loaded_at = now() - interval '400 days'")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let engine = Engine::builder(Cache::builder().build())
+        .source(Deprivations::new(Some(pool.clone())))
+        .build()
+        .unwrap();
+    let run = engine
+        .run_until(
+            ctx("CF10 3NP", Country::Wales, Some("W01002019")),
+            undercroft_upstream::Instant::now() + engine.deadline(),
+        )
+        .await;
+    assert!(run.cache_for.is_some(), "{:#?}", run.report.cards);
+    let provenance = card(&run.report).provenance().unwrap().clone();
+    let age = time::OffsetDateTime::now_utc() - provenance.retrieved_at;
+    assert!(age < time::Duration::minutes(1), "{age}");
+    assert_eq!(provenance.data_as_of.unwrap().to_string(), "2025-11-01");
+}

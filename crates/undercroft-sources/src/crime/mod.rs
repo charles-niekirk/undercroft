@@ -345,7 +345,7 @@ impl PoliceUk {
             Some(lsoa21) => crate::db::within(fx, archive::baseline(pool, lsoa21)).await?,
             None => None,
         };
-        fx.record(crate::db::retrieval(release.loaded_at, through.first_day()));
+        fx.record(crate::db::retrieval(fx, through.first_day()));
         Ok(Crimes {
             latest,
             months,

@@ -510,6 +510,11 @@ impl Fetcher {
         self.deadline
     }
 
+    /// The engine clock's now (the cache's clock, which tests can fix).
+    pub fn now(&self) -> OffsetDateTime {
+        self.cache.clock().now()
+    }
+
     /// The payload cached under `key`, or fetched with `fetch` and cached for
     /// the source's [`ttl`](Source::ttl).
     ///

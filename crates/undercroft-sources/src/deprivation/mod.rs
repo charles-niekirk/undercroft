@@ -121,13 +121,14 @@ impl Source for Deprivations {
         let pool = self.db.as_ref().ok_or(SourceError::NotConfigured)?;
         let lsoa21 = ctx.lsoa21.as_deref().ok_or(SourceError::NoPropertyMatch)?;
         let index = Index::of(lsoa21).ok_or(SourceError::NoPropertyMatch)?;
-        let (version, loaded_at) = crate::db::within(fx, crate::db::release(pool, index.dataset()))
-            .await?
-            .ok_or(SourceError::NotConfigured)?;
+        let (version, _loaded_at) =
+            crate::db::within(fx, crate::db::release(pool, index.dataset()))
+                .await?
+                .ok_or(SourceError::NotConfigured)?;
         let found = crate::db::within(fx, model::read(pool, index, lsoa21))
             .await?
             .ok_or(SourceError::NoPropertyMatch)?;
-        fx.record(crate::db::retrieval(loaded_at, release_date(&version)?));
+        fx.record(crate::db::retrieval(fx, release_date(&version)?));
         Ok(found)
     }
 

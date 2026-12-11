@@ -25,17 +25,21 @@ pub(crate) async fn release(
     pool: &PgPool,
     name: &str,
 ) -> Result<Option<(String, OffsetDateTime)>, sqlx::Error> {
-    sqlx::query_as("SELECT version, loaded_at FROM datasets WHERE name = $1")
-        .bind(name)
-        .fetch_optional(pool)
-        .await
+    Ok(undercroft_ingest::loaded_dataset(pool, name)
+        .await?
+        .map(|loaded| (loaded.version, loaded.loaded_at)))
 }
 
-/// How data read from a loaded dataset was retrieved: when it was loaded,
-/// dated `data_as_of`.
-pub(crate) fn retrieval(loaded_at: OffsetDateTime, data_as_of: Date) -> Retrieval {
+/// How data read from a loaded dataset was retrieved: read now, from a
+/// stored copy, of the release dated `data_as_of`.
+///
+/// Not stamped with the load time: the report's TTL runs from
+/// `retrieved_at`, so a release loaded more than a TTL ago (IMD is loaded
+/// once) would leave every report uncached for good. The release's own date
+/// is `data_as_of`, and the load time is in the `datasets` table.
+pub(crate) fn retrieval(fx: &Fetcher, data_as_of: Date) -> Retrieval {
     Retrieval {
-        retrieved_at: loaded_at,
+        retrieved_at: fx.now(),
         freshness: Freshness::Cached,
         data_as_of: Some(data_as_of),
     }
