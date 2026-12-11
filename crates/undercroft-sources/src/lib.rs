@@ -47,3 +47,6 @@ pub mod price_paid;
 
 // 3.5 broadband
 pub mod broadband;
+
+// 4.4 EA extras: historic landfill, reservoir flood extents, coastal erosion
+pub mod ea_environment;

@@ -208,7 +208,7 @@ async fn cardiff_cf10_has_crime_and_the_welsh_banner() {
         report["jurisdiction"],
         json!({
             "country": "WALES",
-            "unsupported_sources": ["PLANNING_DATA", "EA_FLOOD_WARNINGS", "EA_FLOOD_RISK"],
+            "unsupported_sources": ["PLANNING_DATA", "EA_FLOOD_WARNINGS", "EA_FLOOD_RISK", "EA_ENVIRONMENT"],
             "banner_message": "Coverage in Wales is partial. Several national datasets used \
                 here cover England only, so their checks are marked out of jurisdiction. \
                 Check planning constraints with the local council and flood risk with \
@@ -217,7 +217,12 @@ async fn cardiff_cf10_has_crime_and_the_welsh_banner() {
     );
     assert_out_of_jurisdiction(
         &report,
-        &["planning.constraints", "flood.live", "flood.zone"],
+        &[
+            "planning.constraints",
+            "flood.live",
+            "flood.zone",
+            "environment.landfill",
+        ],
     );
     assert_eq!(severity(&report, "crime.street"), "INFO");
     // EPC covers Wales; without a UPRN it has no property to match.
@@ -242,7 +247,7 @@ async fn edinburgh_eh1_has_no_crime_and_the_scottish_banner() {
             "country": "SCOTLAND",
             "unsupported_sources":
                 ["PLANNING_DATA", "EA_FLOOD_WARNINGS", "EA_FLOOD_RISK", "POLICE_UK", "EPC",
-                 "HMLR_PRICE_PAID"],
+                 "HMLR_PRICE_PAID", "EA_ENVIRONMENT"],
             "banner_message": "Coverage in Scotland is limited. Many national datasets used \
                 here cover England, or England and Wales, only, so their checks are marked \
                 out of jurisdiction. Check planning constraints with the local council, \
@@ -257,6 +262,7 @@ async fn edinburgh_eh1_has_no_crime_and_the_scottish_banner() {
             "planning.constraints",
             "flood.live",
             "flood.zone",
+            "environment.landfill",
             "crime.street",
             "epc.certificate",
             "price-paid.sales",
@@ -278,7 +284,8 @@ async fn belfast_bt1_has_crime_and_the_northern_irish_banner() {
         json!({
             "country": "NORTHERN_IRELAND",
             "unsupported_sources":
-                ["PLANNING_DATA", "EA_FLOOD_WARNINGS", "EA_FLOOD_RISK", "EPC", "HMLR_PRICE_PAID"],
+                ["PLANNING_DATA", "EA_FLOOD_WARNINGS", "EA_FLOOD_RISK", "EPC", "HMLR_PRICE_PAID",
+                 "EA_ENVIRONMENT"],
             "banner_message": "Coverage in Northern Ireland is limited. Most national \
                 datasets used here cover Great Britain only, so their checks are marked out \
                 of jurisdiction. Check planning constraints with the local council and flood \
@@ -291,6 +298,7 @@ async fn belfast_bt1_has_crime_and_the_northern_irish_banner() {
             "planning.constraints",
             "flood.live",
             "flood.zone",
+            "environment.landfill",
             "epc.certificate",
             "price-paid.sales",
         ],

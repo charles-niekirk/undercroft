@@ -32,15 +32,20 @@ pub(super) struct Page {
 }
 
 impl Page {
-    /// Whether the upstream says there are features after this page, given
-    /// the `distinct` features read so far.
-    pub fn has_next(&self, distinct: u64) -> bool {
+    /// Whether there may be features after this page, given the `distinct`
+    /// features read so far and the page size `limit` that was asked for.
+    ///
+    /// A `next` link or a count says so. With neither, a full page may be
+    /// followed by more, so only a short one is taken to be the last.
+    pub fn has_next(&self, distinct: u64, limit: u64) -> bool {
         self.links
             .iter()
             .any(|link| link.rel.as_deref() == Some("next"))
             || self
                 .number_matched
-                .is_some_and(|matched| distinct < matched)
+                .map_or(self.features.len() as u64 >= limit, |matched| {
+                    distinct < matched
+                })
     }
 }
 
@@ -478,7 +483,7 @@ mod tests {
                 confidence: None
             }]
         );
-        assert!(!page.has_next(1));
+        assert!(!page.has_next(1, 25));
     }
 
     #[test]
@@ -730,11 +735,20 @@ mod tests {
             "features": [], "links": [{"rel": "next", "href": "x"}]
         }))
         .unwrap();
-        assert!(next.has_next(0));
+        assert!(next.has_next(0, 25));
 
         let counted: Page =
             serde_json::from_value(json!({"features": [], "numberMatched": 30})).unwrap();
-        assert!(counted.has_next(25));
-        assert!(!counted.has_next(30));
+        assert!(counted.has_next(25, 25));
+        assert!(!counted.has_next(30, 25));
+    }
+
+    #[test]
+    fn without_a_count_or_a_link_only_a_short_page_is_the_last() {
+        let features = |n: usize| json!({"features": vec![json!({}); n]});
+        let full: Page = serde_json::from_value(features(25)).unwrap();
+        let short: Page = serde_json::from_value(features(24)).unwrap();
+        assert!(full.has_next(25, 25));
+        assert!(!short.has_next(24, 25));
     }
 }

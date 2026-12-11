@@ -61,6 +61,9 @@ pub struct Overrides {
     /// Ofcom's broadband API (the base URL; `/broadband/coverage/{postcode}`
     /// is appended).
     pub ofcom_url: Option<Url>,
+    /// The EA data services platform for landfill, reservoir flood extents
+    /// and coastal erosion (the base URL; the dataset paths are appended).
+    pub ea_environment_url: Option<Url>,
 }
 
 /// A setting could not be read.

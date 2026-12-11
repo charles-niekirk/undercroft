@@ -30,7 +30,7 @@ under "Upstream notes" in the PR body.
 | BGS/UKHSA radon atlas (bulk) | Radon potential | None | GB | n/a | Yearly | 4.2 |
 | IMD 2025 / WIMD 2025 (bulk) | Deprivation | None | E / W | n/a | Yearly | 4.3 |
 | data.police.uk archives (bulk) | LSOA crime baselines | None | E, W, NI | n/a | Monthly | 4.3 |
-| EA landfill / reservoirs / NCERM (OGC API) | Environmental extras | None | England | None published | 30 d | 4.4 |
+| EA historic landfill (OGC API), reservoir flood extents (WFS), NCERM (OGC API) | Environmental extras | None | England | None published | 30 d | 4.4 |
 | Defra strategic noise maps | Road and rail noise | None | England | Unknown | 90 d | 4.5 |
 | NRW / SEPA flood maps | Devolved flood | None | Wales / Scotland | Unknown | 30 d | 4.6 |
 
@@ -303,9 +303,8 @@ Data Services Platform, under
   - depth-band variants of both NaFRA2 layers (`rofrs_4band_0_2m_depth` …
     `_1_2m_depth`, `rofsw_0_2m_depth` …)
   - Flood Zones plus climate change
-  - reservoir flood extents
-  - National Coastal Erosion Risk Mapping (NCERM)
-  - historic landfill
+  - reservoir flood extents, National Coastal Erosion Risk Mapping (NCERM) and
+    historic landfill: see [the next section](#environment-agency--historic-landfill-reservoir-flood-extents-and-ncerm)
 - **Caveats:**
   - The datasets' descriptions say they are "not suitable for identifying whether an
     individual property will flood" (RoFSW: "not to be used at property level"; Flood
@@ -317,6 +316,104 @@ Data Services Platform, under
   copyright and/or database right 2025. All rights reserved." Address-linked layers
   carry OS terms; we only use the polygon layers.
 - **Guidance:** https://www.gov.uk/guidance/updates-to-national-flood-and-coastal-erosion-risk-information
+
+## Environment Agency — historic landfill, reservoir flood extents and NCERM
+
+Three more datasets on the same Defra Data Services Platform, read by PR 4.4. They
+share the Flood Map for Planning's quirks (the OGC API `bbox` matches feature
+**envelopes**, so containment and distance are tested locally; paging must add up;
+when a page has neither `numberMatched` nor a `next` link, a full page of 25 is
+followed by another request and only a short page ends the read),
+with the differences below. Checked live in December 2026.
+
+- **Historic landfill sites** (dataset `7a955570-d465-11e4-a37c-f0def148f590`,
+  collection `Historic_Landfill_Sites`, OGC API Features):
+  - 19,853 polygons (mostly digitised from 1:10,000 maps, some a buffer drawn round a
+    point: `buff_point` is `Yes` for 962 of them), storage CRS EPSG:27700, served as CRS84. Fields include
+    `hld_ref`, `site_name`, `site_add`, `firstinput`, `lastinput` (dates like
+    `1937-01-01Z`), waste flags `inert`, `industrial`, `commercial`, `household`,
+    `special`, `liqsludge`, `wasteunk` (`Yes` or null), and the licence fields
+    `lic_hold`, `licholdadd`, `siteopname`, `siteopadd`.
+  - We query a 250 m box around the point (read as `bbox`, CRS84), then keep the sites
+    whose boundary is within 250 m by geodesic distance (zero when the point is on the
+    site). Cold answers took up to 2 s, bodies a few KB.
+  - **Licence: not OGL.** The dataset is under the
+    [Environment Agency Conditional Licence](https://www.gov.uk/government/publications/environment-agency-conditional-licence/environment-agency-conditional-licence),
+    which is OGL-like (commercial use allowed, attribution required) but the dataset's
+    abstract adds two conditions:
+    1. "this Licence has a limited duration of one year at the end of which it will
+       terminate automatically without notice" (the standard wording says perpetual);
+    2. the data holds personal data (individuals, or sites run by an individual or
+       partnership), and the user is responsible for compliance with data protection law.
+    So: **we never return the licence holder or operator fields** (`lic_hold`,
+    `licholdadd`, `siteopname`, `siteopadd`), only the site's name, address, dates and
+    waste types; and **the licence's term needs renewing or confirming with the EA
+    before launch** (an open question for the project owner, not something the code can
+    settle). Note that `site_name` and `site_add` can themselves identify a site run
+    by an individual (a farm, a named yard), so the name and address we do return are
+    still potentially personal data; the data protection duty above applies to them.
+  - Attribution: "© Environment Agency copyright and/or database right 2024. All rights
+    reserved. Contains information © Local Authorities" (not the 2025 sentence the other
+    datasets use).
+  - The EA's own caveats: the EA is not the regulator for historic landfills; much of the
+    data comes from a national survey in the early 1990s and may be incomplete; updated
+    about every six months. A `CLEAR` card therefore says only historic landfill records
+    were checked.
+- **Reservoir flood extents** (Wet Day: dataset `d81646cf-37e5-4e71-bbcf-b7d5b9ca3a1c`,
+  type `Reservoir_Flood_Extents_Wet_Day`; Dry Day: `c66ee97f-49d2-454e-9a19-d48a47bd22ad`,
+  `Reservoir_Flood_Extents_Dry_Day`):
+  - One polygon per large raised reservoir (those operating in October 2016), with
+    `reservoir`, `ngr`, `llfa_name`, `undertaker`, `risk_designation` and `comments`.
+    "Wet day" is failure while rivers are already in flood, which the EA calls the
+    "credible worst case"; "dry day" is failure when rivers are at normal levels.
+    **We read both and union them by reservoir name.** At the one place checked
+    (Audenshaw) wet day held 12 reservoirs against dry day's 2, the dry ones among the
+    wet, but nothing published says wet day always contains dry day, and a Defra Data
+    Services Platform FAQ (seen once, not re-verified) says a wet-day scenario "has
+    not been run for all reservoirs". Reading wet day alone could therefore read as
+    CLEAR inside a dry-day extent. Either extent is an AMBER. If one read fails, a hit
+    from the other stands as AMBER with a caveat naming the extent not checked; with no
+    hit, the card is `UNAVAILABLE`, never CLEAR.
+    **The undertaker is deliberately not requested, returned or cached:** small
+    reservoirs can be owned by individuals, and nothing in the dataset's metadata says
+    otherwise. The data gives no indication of likelihood. Quarterly updates. OGL, attribution
+    "© Environment Agency copyright and/or database right 2025. All rights reserved."
+  - **The OGC API cannot be used for a point query.** Each polygon is up to 12 MB of
+    GeoJSON and the envelope match returns every reservoir whose extent *might* reach
+    the point: a 2 m box in Manchester returned 158 MB in 43 s (others 3–170 MB,
+    0.9–12 s); `resultType=hits`, `properties=`, `propertyName=` and `skipGeometry`
+    are all ignored, and even an exact `filter=S_INTERSECTS(shape,POINT(lon lat))&filter-lang=cql2-text`
+    (the geometry property is `shape`; plain `INTERSECTS` is a 400) returns the 12 whole
+    polygons, 98 MB.
+  - **So we use the same server's WFS 2.0** at
+    `/geoservices/datasets/<id>/wfs` (the `/spatialdata/reservoir-flood-extents-wet-day/wfs`
+    alias answers too), `outputFormat=application/json`, `propertyName=reservoir,llfa_name,risk_designation`
+    and `cql_filter=INTERSECTS(shape,SRID=4326;POINT(<lon> <lat>))`. The server does the
+    containment and sends no geometry: 3 KB in 0.2–2.3 s. **Longitude first:** latitude
+    first matches nothing, which would read as "no reservoir". A bad filter is an XML
+    `ows:ExceptionReport` (HTTP 400 seen; a 200 is possible), so the answer must be JSON
+    with `features` and `numberMatched`, and the two must agree. The server transforms
+    the point from WGS84 to the storage CRS (EPSG:27700) itself, good to a few metres.
+- **National Coastal Erosion Risk Mapping, 2024** (dataset
+  `9fede91f-5acd-4fd2-9bd8-98153fa3c2ff`, OGC API Features; the 2018–2021 NCERM
+  `87badb85-…` is retired):
+  - 14 collections: `NCERM_{SMP,NFI}_{2055,2105}_{0,70,95}CC` (zones by scenario, epoch
+    and climate allowance) and `NCERM_Ground_Instability_{Zone,Recession}`. `SMP` is
+    "shoreline management plans delivered", `NFI` "no further intervention" (defences
+    not maintained); 2055 is the medium term, 2105 the long term; `0CC` is present-day
+    sea level, `70CC` and `95CC` the UKCP18 RCP8.5 70th- and 95th-percentile
+    allowances. All distances are cumulative metres (e.g. `smp2055_0`, `nfi2105_0`).
+  - Other fields: `frontageid`, `smp_no`, `smp_name`, `smp_pu`, `def_type` (defence
+    type), `maxoverlap`, `published`, and for `SMP` the policies `mt_smp`, `mt_smp_int`,
+    `lt_smp`, `lt_smp_int`. MultiPolygons with a z of 0 on every position. Answers
+    0.1–0.4 s, 3–9 KB.
+  - We read the four `0CC` collections (`SMP`/`NFI` × 2055/2105). RED is inside the 2055
+    `SMP` zone; AMBER is inside the 2105 `SMP` zone, or either `NFI` zone. The 70 and 95
+    percentile collections and ground instability are not read (follow-up), and the cards
+    say so. OGL, attribution "© Environment Agency copyright and/or database right 2025.
+    All rights reserved."
+  - The EA's warnings: for guidance only, cannot give details for an individual property,
+    does not show the precise future shoreline, and erosion may be faster or slower.
 
 ## data.police.uk
 
@@ -846,8 +943,9 @@ Loaded by `undercroft ingest os-open-uprn` and `undercroft ingest onsud` (PR 3.1
   OGL, though one BGS page mentions a premium tier, so confirm.
 - **Defra Round 4 strategic noise maps:** road and rail Lden/Lnight, as WMS/WCS,
   under OGL.
-- **EA:** historic landfill, reservoir flood extents and NCERM, all via the EA data
-  services platform, under OGL.
+- **EA:** historic landfill, reservoir flood extents and NCERM: done in 4.4, see
+  [its section](#environment-agency--historic-landfill-reservoir-flood-extents-and-ncerm).
+  (Landfill is not OGL.)
 - **Wales (NRW / DataMapWales):** Flood Map for Planning and Flood Risk Assessment
   Wales, as WMS/WFS, under OGL. Note that bringing the new TAN 15 Flood Map for
   Planning into force has been suspended pending consultation.
