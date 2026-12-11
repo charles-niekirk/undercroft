@@ -88,6 +88,10 @@ async fn probes_and_docs_stay_open() {
     ] {
         assert_eq!(get(&app, uri, None).await.status(), status, "{uri}");
     }
+    // 5.2's `/metrics` sits outside `/v1`: whatever it answers (404 here, as
+    // no recorder is installed), it is never refused for want of a key.
+    let metrics = get(&app, "/metrics", None).await;
+    assert_ne!(metrics.status(), StatusCode::UNAUTHORIZED);
 }
 
 #[tokio::test]
@@ -393,4 +397,37 @@ async fn keys_are_limited_at_their_own_rates(pool: PgPool) {
             "{key:?}"
         );
     }
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_http_span_names_the_route_for_admitted_and_refused_keys(pool: PgPool) {
+    let (key, _) = keys::create(&pool, "test client", None).await.unwrap();
+    let app = app(Some(pool));
+
+    let logs = Captured::default();
+    let writer = logs.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::INFO)
+        .with_ansi(false)
+        .with_writer(move || writer.clone())
+        .finish();
+    let _guard = tracing::subscriber::set_default(subscriber);
+
+    // Not a postcode, so the handler answers 422 without any upstream call;
+    // the route still matches, so the span still has its template.
+    let uri = "/v1/postcodes/NOTAPOSTCODE/addresses";
+    let good = format!("Bearer {}", key.expose().as_str());
+    let admitted = get(&app, uri, Some(&good)).await;
+    assert_eq!(admitted.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    let refused = get(&app, uri, None).await;
+    assert_eq!(refused.status(), StatusCode::UNAUTHORIZED);
+
+    let logs = String::from_utf8(logs.0.lock().unwrap().clone()).unwrap();
+    assert_eq!(
+        logs.matches(r#"path="/v1/postcodes/{postcode}/addresses""#)
+            .count(),
+        2,
+        "{logs}"
+    );
+    assert!(!logs.contains("NOTAPOSTCODE"), "{logs}");
 }
