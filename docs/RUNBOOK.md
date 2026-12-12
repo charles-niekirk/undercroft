@@ -217,10 +217,12 @@ unexpired saved reports (`UNDERCROFT_SAVED_REPORTS_PER_KEY`).
 
 A release is a `v*` tag. The [release workflow](../.github/workflows/release.yml)
 publishes `ghcr.io/charles-niekirk/undercroft:<tag>` and `:sha-<commit>` for amd64, and
-prints the line to pin in its summary. There is no `latest`. Releasing:
+prints the line to pin in its summary. There is no `latest`, and a tag on a commit that
+is not on `main` publishes nothing. Releasing:
 
 ```bash
-# on a workstation; the tag must equal [workspace.package] version in Cargo.toml
+# on a workstation, on main; the tag must equal [workspace.package] version in Cargo.toml
+git switch main && git pull --ff-only
 git tag v0.1.0 && git push origin v0.1.0
 ```
 
