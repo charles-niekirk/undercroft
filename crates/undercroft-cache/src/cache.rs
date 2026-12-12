@@ -4,7 +4,7 @@ use std::{
     any::Any,
     collections::HashMap,
     error::Error,
-    fmt,
+    fmt, io,
     panic::AssertUnwindSafe,
     sync::{
         Arc, Mutex, PoisonError,
@@ -25,8 +25,38 @@ use crate::{
     policy::{Age, Policy, Timing},
 };
 
-/// The default number of entries the in-process L1 holds.
-pub const DEFAULT_L1_CAPACITY: u64 = 10_000;
+/// The default byte budget of the in-process L1, weighed as each entry's
+/// payload length as JSON (see [`json_weight`]). A decoded
+/// `serde_json::Value` takes roughly three to four times its JSON length, so
+/// this keeps the L1 to a few hundred megabytes however large single
+/// payloads (planning geometries, police archive months) get.
+pub const DEFAULT_L1_BYTES: u64 = 96 * 1024 * 1024;
+
+/// How many bytes `value` takes as compact JSON, saturating at `u32::MAX`
+/// (which no byte budget admits). The weight byte-budgeted caches give an
+/// entry: it counts without allocating, and it tracks what a payload costs
+/// in memory far better than counting entries does.
+pub fn json_weight<T: Serialize + ?Sized>(value: &T) -> u32 {
+    /// Counts what is written and keeps none of it.
+    struct Count(usize);
+
+    impl io::Write for Count {
+        fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+            self.0 = self.0.saturating_add(buf.len());
+            Ok(buf.len())
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+
+    let mut count = Count(0);
+    match serde_json::to_writer(&mut count, value) {
+        Ok(()) => u32::try_from(count.0).unwrap_or(u32::MAX),
+        Err(_) => u32::MAX,
+    }
+}
 
 /// How long an L2 read or write may take before it is abandoned (a read
 /// becomes a miss). Well inside a report's deadline, so a hung database or an
@@ -446,7 +476,7 @@ impl fmt::Debug for Cache {
 /// Configures a [`Cache`].
 #[derive(Debug, Default)]
 pub struct CacheBuilder {
-    l1_capacity: Option<u64>,
+    l1_max_bytes: Option<u64>,
     policy: Policy,
     l2: Option<PgPool>,
     l2_timeout: Option<Duration>,
@@ -455,11 +485,12 @@ pub struct CacheBuilder {
 }
 
 impl CacheBuilder {
-    /// The most entries the in-process L1 holds. Default
-    /// [`DEFAULT_L1_CAPACITY`].
+    /// The in-process L1's byte budget, each entry weighed as its key plus
+    /// its payload's [`json_weight`]. An entry larger than the whole budget
+    /// is not kept in L1 (L2 still has it). Default [`DEFAULT_L1_BYTES`].
     #[must_use]
-    pub fn l1_capacity(mut self, entries: u64) -> Self {
-        self.l1_capacity = Some(entries);
+    pub fn l1_max_bytes(mut self, bytes: u64) -> Self {
+        self.l1_max_bytes = Some(bytes);
         self
     }
 
@@ -513,7 +544,11 @@ impl CacheBuilder {
 
     pub fn build(self) -> Cache {
         let l1 = moka::future::Cache::builder()
-            .max_capacity(self.l1_capacity.unwrap_or(DEFAULT_L1_CAPACITY))
+            .max_capacity(self.l1_max_bytes.unwrap_or(DEFAULT_L1_BYTES))
+            .weigher(|key: &Key, entry: &Arc<Entry>| {
+                let key = u32::try_from(key.key.len()).unwrap_or(u32::MAX);
+                json_weight(&entry.payload).saturating_add(key)
+            })
             .expire_after(UntilStale(self.clock.clone()))
             .build();
         Cache {
@@ -954,4 +989,67 @@ fn panic_message(panic: &(dyn Any + Send)) -> Arc<str> {
     };
     tracing::error!(panic = %message, "cache flight panicked");
     message
+}
+
+#[cfg(test)]
+mod tests {
+    use std::convert::Infallible;
+
+    use serde_json::{Value, json};
+
+    use super::*;
+
+    const SOURCE: SourceId = SourceId::PlanningData;
+    const DAY: Duration = Duration::from_hours(24);
+
+    fn text(bytes: usize) -> Value {
+        json!({ "text": "x".repeat(bytes) })
+    }
+
+    async fn put(cache: &Cache, key: &str, payload: Value) {
+        cache
+            .get_or_fetch(SOURCE, key, DAY, move || async move {
+                Ok::<_, Infallible>(Fetched::new(payload))
+            })
+            .await
+            .unwrap();
+        cache.inner.l1.run_pending_tasks().await;
+    }
+
+    #[test]
+    fn json_weight_is_the_compact_json_length() {
+        let payload = json!({ "a": [1, 2, 3], "b": "café" });
+        assert_eq!(
+            json_weight(&payload) as usize,
+            serde_json::to_vec(&payload).unwrap().len()
+        );
+        assert_eq!(json_weight(&()), 4); // null
+    }
+
+    #[tokio::test]
+    async fn the_l1_holds_payloads_by_their_size_not_their_number() {
+        let cache = Cache::builder().l1_max_bytes(10_000).build();
+
+        for key in ["a", "b", "c"] {
+            put(&cache, key, text(1_000)).await;
+        }
+        assert_eq!(cache.inner.l1.entry_count(), 3);
+        let weight = json_weight(&text(1_000)) + 1;
+        assert_eq!(cache.inner.l1.weighted_size(), 3 * u64::from(weight));
+
+        // A payload larger than the whole budget is never kept, and the small
+        // ones are not pushed out to make room for it.
+        put(&cache, "huge", text(20_000)).await;
+        assert!(!cache.inner.l1.contains_key(&Key {
+            source: SOURCE,
+            key: "huge".into(),
+        }));
+        assert_eq!(cache.inner.l1.entry_count(), 3);
+
+        // Filling past the budget evicts until it fits again.
+        for key in ["d", "e", "f", "g", "h", "i", "j", "k"] {
+            put(&cache, key, text(1_000)).await;
+        }
+        assert!(cache.inner.l1.weighted_size() <= 10_000);
+    }
 }

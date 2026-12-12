@@ -30,7 +30,7 @@ pub use metrics::{Metrics, MetricsMode, metrics_router};
 pub use openapi::openapi;
 pub use otel::{OtelConfig, Telemetry, layer as otel_layer};
 pub use problem::{ApiError, PROBLEM_JSON, Problem};
-pub use reports::{DEFAULT_REPORT_CAPACITY, DEFAULT_STREAM_KEEP_ALIVE, Reports, SourceList};
+pub use reports::{DEFAULT_REPORT_BYTES, DEFAULT_STREAM_KEEP_ALIVE, Reports, SourceList};
 pub use router::router;
 pub use saved::SavedReport;
 pub use serve::{serve, serve_until};

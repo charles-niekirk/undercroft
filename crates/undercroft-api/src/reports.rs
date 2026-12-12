@@ -17,6 +17,7 @@ use moka::{Expiry, future::Cache};
 use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use time::OffsetDateTime;
+use undercroft_cache::json_weight;
 use undercroft_core::{Postcode, PropertyReport, ReportQuery, SourceInfo};
 use undercroft_engine::{Engine, ReportContext, Run};
 use undercroft_sources::{epc::Epc, postcodes::Geocoder};
@@ -29,8 +30,10 @@ use crate::{
     uprn,
 };
 
-/// How many assembled reports are kept in memory by default.
-pub const DEFAULT_REPORT_CAPACITY: u64 = 2_000;
+/// How many bytes of assembled reports are kept in memory by default, each
+/// weighed as its JSON length. A full report is 20–40 KB, so this holds a
+/// few thousand of them.
+pub const DEFAULT_REPORT_BYTES: u64 = 64 * 1024 * 1024;
 
 /// How often a report stream that has nothing to send sends a comment, by
 /// default. A report takes at most the engine's deadline (6 s by default), so
@@ -100,19 +103,21 @@ impl Expiry<ReportQuery, Cached> for ReportTtl {
 
 impl Reports {
     /// Reports geocoded by `geocoder` and assembled by `engine`, keeping up to
-    /// [`DEFAULT_REPORT_CAPACITY`] of them.
+    /// [`DEFAULT_REPORT_BYTES`] of them.
     pub fn new(engine: Engine, geocoder: Geocoder) -> Self {
-        Self::with_capacity(engine, geocoder, DEFAULT_REPORT_CAPACITY)
+        Self::with_max_bytes(engine, geocoder, DEFAULT_REPORT_BYTES)
     }
 
-    /// [`new`](Self::new), keeping up to `capacity` assembled reports.
-    pub fn with_capacity(engine: Engine, geocoder: Geocoder, capacity: u64) -> Self {
+    /// [`new`](Self::new), keeping up to `max_bytes` of assembled reports,
+    /// each weighed as its JSON length.
+    pub fn with_max_bytes(engine: Engine, geocoder: Geocoder, max_bytes: u64) -> Self {
         Self {
             engine,
             geocoder,
             cache: Cache::builder()
                 .name("reports")
-                .max_capacity(capacity)
+                .max_capacity(max_bytes)
+                .weigher(|_query: &ReportQuery, cached: &Cached| json_weight(&*cached.report))
                 .expire_after(ReportTtl)
                 .build(),
             uprns: None,

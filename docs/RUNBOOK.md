@@ -387,7 +387,7 @@ the API or the database:
 | | Cap | Notes |
 | --- | --- | --- |
 | PostGIS | 3 GB | `shared_buffers=1GB`, `effective_cache_size=3GB`, `work_mem=16MB`, `maintenance_work_mem=256MB` (the ingest sets the same per load), `autovacuum_work_mem=64MB`, `max_connections=40`. |
-| API | 1.5 GB | |
+| API | 1.5 GB | The two in-process caches are bounded by bytes, not entries: the L1 holds up to 96 MiB of upstream payloads as JSON (a decoded `serde_json::Value` is about 3–4× that, so ~400 MB) and the report cache 64 MiB of reports as JSON (a full report is 20–40 KB). Key checks hash with Argon2id at 19 MiB each, at most one per two vCPUs at once. That leaves the rest for requests in flight. |
 | One-off `cli` (ingest) | 1 GB | |
 | nginx | 256 MB | |
 | `backup` | 512 MB | |

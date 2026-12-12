@@ -62,7 +62,9 @@ See the crate map in [CLAUDE.md](../CLAUDE.md#crate-map). The key design choices
   `Downloader`, which streams them to disk with the same User-Agent.
 - **`undercroft-cache`** keeps decoded upstream payloads, not cards, so classifier
   changes take effect without refetching.
-  - **L1:** `moka`, in-process.
+  - **L1:** `moka`, in-process, bounded by bytes (each payload weighed as its JSON
+    length), so a few large payloads cannot crowd out memory the way an entry count
+    would let them.
   - **L2:** Postgres `cache_entries`, shared across instances, which survives
     restarts.
   - **Stale-if-error:** an expired entry is still served, flagged
