@@ -625,3 +625,16 @@ async fn drain_waits_for_flights_to_land_but_no_longer_than_asked() {
         "returns at once"
     );
 }
+
+#[test]
+fn a_ceiling_is_what_a_sources_terms_allow_and_only_tightens() {
+    let cache = Cache::builder()
+        .max_ttl(SourceId::Epc, 365 * DAY)
+        .max_ttl(SOURCE, DAY)
+        .build();
+
+    assert_eq!(cache.ceiling(SourceId::OfcomBroadband), Some(30 * DAY));
+    assert_eq!(cache.ceiling(SourceId::Epc), Some(30 * DAY), "never raised");
+    assert_eq!(cache.ceiling(SOURCE), Some(DAY));
+    assert_eq!(cache.ceiling(SourceId::PoliceUk), None);
+}

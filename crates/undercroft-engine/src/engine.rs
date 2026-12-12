@@ -319,6 +319,14 @@ impl Engine {
         self.inner.cache.clock()
     }
 
+    /// The longest `source`'s data may be held anywhere, from when it was
+    /// fetched: the cache's [ceiling](Cache::ceiling) for it, which comes from
+    /// its terms. `None` if its terms set no limit. A copy kept outside the
+    /// cache, such as a saved report, must not outlive it.
+    pub fn retention_limit(&self, source: SourceId) -> Option<Duration> {
+        self.inner.cache.ceiling(source)
+    }
+
     /// Which registered source covers which country.
     pub fn capabilities(&self) -> &CapabilityMap {
         &self.inner.capabilities
