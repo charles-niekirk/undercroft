@@ -41,6 +41,20 @@ export class IncompleteStreamError extends Error {
   }
 }
 
+/**
+ * A 2xx answer to the stream request was not `text/event-stream`: a proxy's page, or
+ * something else standing in front of the API.
+ */
+export class UnexpectedResponseError extends Error {
+  readonly contentType: string | null;
+
+  constructor(contentType: string | null) {
+    super(`expected a text/event-stream response, got ${contentType ?? "no content type"}`);
+    this.name = "UnexpectedResponseError";
+    this.contentType = contentType;
+  }
+}
+
 /** Seconds from a `Retry-After` header, if it holds a number of seconds. */
 export function retryAfterSeconds(response: Response): number | undefined {
   const value = response.headers.get("retry-after");

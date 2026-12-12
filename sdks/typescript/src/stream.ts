@@ -1,4 +1,10 @@
-import { IncompleteStreamError, type Problem, UndercroftError, retryAfterSeconds } from "./errors.js";
+import {
+  IncompleteStreamError,
+  type Problem,
+  UndercroftError,
+  UnexpectedResponseError,
+  retryAfterSeconds,
+} from "./errors.js";
 import type { components } from "./generated/schema.js";
 import { parseSse } from "./sse.js";
 
@@ -37,8 +43,10 @@ async function problemFrom(response: Response): Promise<UndercroftError> {
  * Cards replace by `id`: keep the last one yielded for each. The generator throws
  * `UndercroftError` for a refusal before the stream starts, or for an `error` event
  * in it, and `IncompleteStreamError` when the stream ends without a `summary`.
- * A dropped connection rejects with the underlying network error. Treat all of
- * these as a failed report: discard the cards and ask again.
+ * `UnexpectedResponseError` means a 2xx that was not an event stream (a proxy's page), and
+ * `SseLimitError` a line or event over 1 MiB. A dropped connection rejects with the
+ * underlying network error. Treat all of these as a failed report: discard the cards and
+ * ask again. Stopping early (`break`) closes the connection.
  */
 export async function* streamReport(
   request: StreamRequest,
@@ -54,6 +62,11 @@ export async function* streamReport(
   const response = await request.fetch(url, init);
 
   if (!response.ok) throw await problemFrom(response);
+  const contentType = response.headers.get("content-type");
+  if (!contentType?.toLowerCase().startsWith("text/event-stream")) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new UnexpectedResponseError(contentType);
+  }
   if (!response.body) throw new IncompleteStreamError();
 
   for await (const event of parseSse(response.body)) {

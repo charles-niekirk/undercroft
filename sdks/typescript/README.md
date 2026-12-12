@@ -85,13 +85,16 @@ try {
 }
 ```
 
-The event payloads are the generated `CatchCard` and `ReportSummary` types. Pass
-`{ signal }` as the second argument to cancel; the server then stops the report's work.
+The event payloads are the generated `CatchCard` and `ReportSummary` types. Leaving the
+loop early (`break`, or an exception in your loop body) closes the connection, and you can
+also pass `{ signal }` as the second argument to cancel. Either way the server stops the
+report's work.
 
 **A stream that ends without a `summary` is a failed report.** `streamReport` throws
 `IncompleteStreamError` then, and `UndercroftError` for an `error` event or a refusal before
-the stream starts (a bad postcode, 401, 429). A dropped connection rejects with the network
-error. In every case discard the cards you have and ask again; a partial set of cards is not
+the stream starts (a bad postcode, 401, 429). `UnexpectedResponseError` means a 2xx that was
+not `text/event-stream` (a proxy's page, say), and `SseLimitError` a line or event over 1 MiB.
+A dropped connection rejects with the network error. In every case discard the cards you have and ask again; a partial set of cards is not
 a report, and a missing card is not a clear one.
 
 ### Errors
@@ -101,6 +104,9 @@ Problem responses are RFC 9457 `application/problem+json`, typed as `Problem`.
 `rate-limited`) and `retryAfterSeconds`. For REST calls, `retryAfterSeconds(response)` reads
 the header. Honour it on 429 `rate-limited` and 503 `overloaded`. On 503 `report-expiring`
 from `POST /v1/reports`, retry after the header's time and the report is built with fresh data.
+
+A saved report (`GET /v1/reports/{id}`) that is past its `expires_at` answers 404
+`saved-report-not-found`, the same as an id that never existed. Save a new one to keep it longer.
 
 ### Types worth knowing
 

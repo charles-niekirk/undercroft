@@ -4,8 +4,14 @@ import type { components, paths } from "./generated/schema.js";
 import { type ReportStreamEvent, streamReport } from "./stream.js";
 
 export type { components, paths };
-export { IncompleteStreamError, type Problem, UndercroftError, retryAfterSeconds } from "./errors.js";
-export { parseSse, type SseEvent } from "./sse.js";
+export {
+  IncompleteStreamError,
+  type Problem,
+  UndercroftError,
+  UnexpectedResponseError,
+  retryAfterSeconds,
+} from "./errors.js";
+export { MAX_SSE_BYTES, SseLimitError, parseSse, type SseEvent } from "./sse.js";
 export type { CatchCard, ReportStreamEvent, ReportSummary } from "./stream.js";
 
 export type PropertyReport = components["schemas"]["PropertyReport"];

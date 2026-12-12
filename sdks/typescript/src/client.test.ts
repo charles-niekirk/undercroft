@@ -3,10 +3,13 @@ import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   type CatchCard,
   IncompleteStreamError,
+  MAX_SSE_BYTES,
   type PropertyReport,
   type ReportStreamEvent,
   type Severity,
+  SseLimitError,
   UndercroftError,
+  UnexpectedResponseError,
   createClient,
   parseSse,
   type components,
@@ -92,6 +95,27 @@ describe("parseSse", () => {
     }
   });
 
+  it("cancels the body when the caller stops early", async () => {
+    let cancelled = false;
+    const body = new ReadableStream<Uint8Array>({
+      start(c) {
+        c.enqueue(enc.encode("event: card\ndata: a\n\n"));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    for await (const _ of parseSse(body)) break;
+    expect(cancelled).toBe(true);
+  });
+
+  it("refuses a line or an event past the limit", async () => {
+    const huge = "x".repeat(MAX_SSE_BYTES + 1);
+    await expect(events(["data: " + huge])).rejects.toBeInstanceOf(SseLimitError);
+    const lines = Array.from({ length: 5 }, () => `data: ${"x".repeat(MAX_SSE_BYTES / 4)}\n`);
+    await expect(events(lines)).rejects.toBeInstanceOf(SseLimitError);
+  });
+
   it("decodes multi-byte characters split across chunks", async () => {
     const bytes = enc.encode("event: card\ndata: £\n\n");
     const body = new ReadableStream<Uint8Array>({
@@ -157,6 +181,35 @@ describe("streamReport", () => {
     const error = await collect(c.streamReport({ postcode: "ZZ1 1ZZ" })).catch((e) => e);
     expect(error).toBeInstanceOf(UndercroftError);
     expect(error).toMatchObject({ status: 429, slug: "rate-limited", retryAfterSeconds: 7 });
+  });
+
+  it("closes the connection when the caller breaks out of the stream", async () => {
+    let cancelled = false;
+    const body = new ReadableStream<Uint8Array>({
+      start(c) {
+        c.enqueue(enc.encode(ev("card", card("environment.noise"))));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const c = client(
+      async () => new Response(body, { headers: { "content-type": "text/event-stream" } }),
+    );
+    for await (const e of c.streamReport({ postcode: "ZZ1 1ZZ" })) {
+      expect(e.type).toBe("card");
+      break;
+    }
+    expect(cancelled).toBe(true);
+  });
+
+  it("rejects a 2xx that is not an event stream", async () => {
+    const c = client(
+      async () => new Response("<html>login</html>", { headers: { "content-type": "text/html" } }),
+    );
+    const error = await collect(c.streamReport({ postcode: "ZZ1 1ZZ" })).catch((e) => e);
+    expect(error).toBeInstanceOf(UnexpectedResponseError);
+    expect(error.contentType).toBe("text/html");
   });
 
   it("skips events it does not know", async () => {
