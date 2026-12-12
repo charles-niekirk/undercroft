@@ -48,7 +48,10 @@ pub(crate) fn api_router(
             "UK property intelligence from open government data, as auditable Catch Cards.",
         ))
         .license(Some(
-            LicenseBuilder::new().name("MIT OR Apache-2.0").build(),
+            LicenseBuilder::new()
+                .name("MIT OR Apache-2.0")
+                .identifier(Some("MIT OR Apache-2.0"))
+                .build(),
         ))
         .contact(Some(
             ContactBuilder::new()
