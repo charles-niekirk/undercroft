@@ -504,7 +504,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
     - `sdks/typescript` (openapi-typescript and openapi-fetch)
     - `sdks/kotlin` (openapi-generator, Kotlin Multiplatform with Ktor client)
   - Each has a README and a CI build.
-- [ ] **5.5 Deploy** 🔑 — `ops/5.5-deploy`
+- [x] **5.5 Deploy** 🔑 — `ops/5.5-deploy`
   - Depends on: 5.1, 5.2
   - Model: **Opus 5.5** (infrastructure decisions and a runbook)
   - Container image published to GHCR on version tags.
