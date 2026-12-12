@@ -486,7 +486,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
   - OpenTelemetry OTLP traces, with one span per upstream call.
   - Prometheus `/metrics` with, per source: latency histograms, outcome counters,
     cache hit ratio, circuit breaker state, and rate-limiter waits.
-- [ ] **5.3 Streaming and saved reports** ∥ — `feat/5.3-stream-snapshots`
+- [x] **5.3 Streaming and saved reports** ∥ — `feat/5.3-stream-snapshots`
   - Depends on: 2.6
   - Model: **Opus 5.5** (SSE streaming over the engine, plus retention)
   - `GET /v1/report/stream` sends Server-Sent Events: a `card` event as each source
