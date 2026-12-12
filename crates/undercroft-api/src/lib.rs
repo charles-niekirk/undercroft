@@ -17,6 +17,7 @@ mod reports;
 mod router;
 mod serve;
 mod state;
+mod stream;
 mod telemetry;
 mod uprn;
 
@@ -28,8 +29,9 @@ pub use metrics::{Metrics, MetricsMode, metrics_router};
 pub use openapi::openapi;
 pub use otel::{OtelConfig, Telemetry, layer as otel_layer};
 pub use problem::{ApiError, PROBLEM_JSON, Problem};
-pub use reports::{DEFAULT_REPORT_CAPACITY, Reports, SourceList};
+pub use reports::{DEFAULT_REPORT_CAPACITY, DEFAULT_STREAM_KEEP_ALIVE, Reports, SourceList};
 pub use router::router;
 pub use serve::{serve, serve_until};
 pub use state::AppState;
+pub use stream::ReportSummary;
 pub use telemetry::{init_telemetry, init_tracing};

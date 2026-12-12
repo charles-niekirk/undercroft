@@ -11,7 +11,7 @@ use utoipa::{
 };
 use utoipa_axum::{router::OpenApiRouter, routes};
 
-use crate::{AppState, addresses, health, problem::Problem, reports};
+use crate::{AppState, addresses, health, problem::Problem, reports, stream};
 
 /// Static parts of the document: info, tags and schemas.
 ///
@@ -28,6 +28,7 @@ use crate::{AppState, addresses, health, problem::Problem, reports};
         health::Health,
         undercroft_core::PropertyReport,
         undercroft_core::ReportQuery,
+        stream::ReportSummary,
     )),
 )]
 struct ApiDoc;
@@ -66,6 +67,7 @@ pub(crate) fn api_router(
             protect(
                 OpenApiRouter::new()
                     .routes(routes!(reports::report))
+                    .routes(routes!(stream::report_stream))
                     .routes(routes!(reports::sources))
                     .routes(routes!(addresses::addresses)),
             ),

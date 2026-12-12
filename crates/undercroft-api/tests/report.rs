@@ -8,13 +8,16 @@ use std::time::Duration;
 
 use axum::{
     body::Body,
-    http::{Response, StatusCode, header},
+    http::{Request, Response, StatusCode, header},
 };
-use common::{Setup, UprnRow, body, card, get, load_radon, load_uprns, reports_from, stable};
+use common::{
+    Events, Setup, UprnRow, body, card, get, load_radon, load_uprns, reports_from, stable,
+};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use time::OffsetDateTime;
-use undercroft_api::{PROBLEM_JSON, Reports};
+use tower::ServiceExt as _;
+use undercroft_api::{AppState, Config, PROBLEM_JSON, Reports, keys, router};
 use undercroft_cache::{Cache, Clock};
 use undercroft_sources::{Overrides, SourcesConfig, broadband::OfcomKey, epc::EpcToken};
 use undercroft_upstream::{RateLimit, Url};
@@ -689,6 +692,240 @@ async fn a_slow_source_still_answers_within_the_deadline_and_is_not_cached() {
     // Crime was incomplete, so the next request assembles the report again.
     let second = body(get(&reports, "/v1/report?postcode=BA1%201LN").await).await;
     assert_ne!(second["generated_at"], first["generated_at"]);
+}
+
+// --- streaming ------------------------------------------------------------------
+
+const STREAM: &str = "/v1/report/stream?postcode=BA1%201LN";
+
+async fn stream(reports: &Reports, uri: &str) -> Events {
+    let response = get(reports, uri).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.headers()[header::CONTENT_TYPE],
+        "text/event-stream"
+    );
+    Events::read(response).await
+}
+
+#[tokio::test]
+async fn a_stream_adds_up_to_the_report_v1_report_gives() {
+    let server = MockServer::start().await;
+    serve_postcode(&server).await;
+    serve_sources(&server).await;
+    // Two deployments, each with its own caches, so both build it live.
+    let plain = body(get(&reports(&server), "/v1/report?postcode=BA1%201LN").await).await;
+    let events = stream(&reports(&server), STREAM).await;
+
+    // Every card once (no source here sends an id twice), then the summary.
+    let streamed = events.report();
+    assert_eq!(
+        events.cards().len(),
+        plain["cards"].as_array().unwrap().len()
+    );
+    // Alike but for the times each was fetched and assembled.
+    assert_eq!(stable(streamed), stable(plain.clone()));
+    assert_eq!(events.summary()["summary"], plain["summary"]);
+    assert_eq!(events.summary()["attributions"], plain["attributions"]);
+    for card in events.cards() {
+        if card["severity"] != "UNAVAILABLE" {
+            assert_eq!(card["provenance"]["cached"], false, "{card:#}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_streamed_report_is_cached_for_v1_report_and_streams_again_at_once() {
+    let server = MockServer::start().await;
+    serve_postcode(&server).await;
+    serve_sources(&server).await;
+    let reports = reports(&server);
+
+    let live = stream(&reports, STREAM).await.report();
+    let asked = server.received_requests().await.unwrap().len();
+    let cached = body(get(&reports, "/v1/report?postcode=BA11LN").await).await;
+    let again = stream(&reports, "/v1/report/stream?postcode=ba1+1ln").await;
+
+    assert_eq!(server.received_requests().await.unwrap().len(), asked);
+    assert_eq!(cached["generated_at"], live["generated_at"]);
+    assert_eq!(again.report(), cached);
+    // From the cache: in the report's order.
+    let order: Vec<_> = again
+        .cards()
+        .iter()
+        .map(|card| card["id"].clone())
+        .collect();
+    assert_eq!(
+        Value::Array(order),
+        again.summary()["card_ids"],
+        "a cached report is sent in order"
+    );
+    for card in again.cards() {
+        if card["severity"] != "UNAVAILABLE" {
+            assert_eq!(card["provenance"]["cached"], true, "{card:#}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_report_cached_by_v1_report_streams_at_once() {
+    let server = MockServer::start().await;
+    serve_postcode(&server).await;
+    serve_sources(&server).await;
+    let reports = reports(&server);
+
+    body(get(&reports, "/v1/report?postcode=BA1%201LN").await).await;
+    let asked = server.received_requests().await.unwrap().len();
+    let cached = body(get(&reports, "/v1/report?postcode=BA1%201LN").await).await;
+    let events = stream(&reports, STREAM).await;
+
+    assert_eq!(server.received_requests().await.unwrap().len(), asked);
+    assert_eq!(events.report(), cached);
+}
+
+#[tokio::test]
+async fn a_stream_with_a_failed_source_is_not_cached() {
+    let server = MockServer::start().await;
+    serve_postcode(&server).await;
+    serve_month(&server, "2026-09", ResponseTemplate::new(503)).await;
+    serve_sources(&server).await;
+    let reports = reports(&server);
+
+    let first = stream(&reports, STREAM).await.report();
+    let crime = card(&first, "crime.street");
+    assert_eq!(crime["unavailable_reason"], "UPSTREAM_ERROR", "{crime:#}");
+    let failed_month = asked_for(&server, "2026-09").await;
+    let second = body(get(&reports, "/v1/report?postcode=BA1%201LN").await).await;
+
+    assert_ne!(second["generated_at"], first["generated_at"]);
+    assert!(asked_for(&server, "2026-09").await > failed_month);
+}
+
+#[tokio::test]
+async fn a_source_past_the_deadline_gets_its_card_before_the_summary() {
+    let server = MockServer::start().await;
+    serve_postcode(&server).await;
+    // One month of crime hangs; everything else answers at once.
+    serve_month(
+        &server,
+        "2026-09",
+        json_body(&burglaries("2026-09", 3)).set_delay(Duration::from_secs(30)),
+    )
+    .await;
+    serve_sources(&server).await;
+    let reports = reports_with(
+        &server,
+        Setup {
+            deadline: Some(Duration::from_secs(1)),
+            ..Setup::default()
+        },
+    )
+    .with_stream_keep_alive(Duration::from_millis(100));
+
+    let started = std::time::Instant::now();
+    let events = stream(&reports, STREAM).await;
+    let took = started.elapsed();
+
+    assert!(took < Duration::from_millis(1_500), "{took:?}");
+    assert!(events.comments > 0, "keep-alives while crime ran");
+    let report = events.report();
+    let crime = card(&report, "crime.street");
+    assert!(
+        crime["severity"] == "UNAVAILABLE" || crime["details"]["period"]["months_covered"] == 11,
+        "{crime:#}"
+    );
+    // The first cards came long before the slow one.
+    let first = events.cards()[0]["id"].clone();
+    assert_ne!(first, "crime.street");
+
+    // Crime was incomplete, so nothing was cached.
+    let again = stream(&reports, STREAM).await;
+    assert_ne!(
+        again.summary()["generated_at"],
+        events.summary()["generated_at"]
+    );
+}
+
+#[tokio::test]
+async fn a_client_leaving_cancels_nothing_another_report_waits_on() {
+    let server = MockServer::start().await;
+    serve_postcode(&server).await;
+    serve_month(
+        &server,
+        "2026-09",
+        json_body(&burglaries("2026-09", 3)).set_delay(Duration::from_millis(800)),
+    )
+    .await;
+    serve_sources(&server).await;
+    let reports = reports(&server);
+
+    // The stream starts the slow fetch, then its client goes away.
+    let response = get(&reports, STREAM).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let waiting = tokio::spawn({
+        let reports = reports.clone();
+        async move { body(get(&reports, "/v1/report?postcode=BA1%201LN").await).await }
+    });
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    drop(response);
+
+    let report = waiting.await.unwrap();
+    let crime = card(&report, "crime.street");
+    assert_eq!(
+        crime["details"]["period"]["months_covered"], 12,
+        "{crime:#}"
+    );
+    assert_eq!(asked_for(&server, "2026-09").await, 1, "one shared fetch");
+}
+
+#[tokio::test]
+async fn a_stream_that_cannot_geocode_is_a_problem_not_a_stream() {
+    let server = MockServer::start().await;
+    serve(&server, "/postcodes/BA11LN", ResponseTemplate::new(500)).await;
+    let reports = reports(&server);
+
+    let response = get(&reports, STREAM).await;
+    assert_eq!(
+        problem(response, StatusCode::SERVICE_UNAVAILABLE).await,
+        "geocoder-unavailable"
+    );
+    let response = get(&reports, "/v1/report/stream?postcode=NOPE").await;
+    assert_eq!(
+        problem(response, StatusCode::UNPROCESSABLE_ENTITY).await,
+        "invalid-postcode"
+    );
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_stream_needs_a_key_and_is_one_request_against_its_rate(pool: PgPool) {
+    let server = MockServer::start().await;
+    serve_postcode(&server).await;
+    serve_sources(&server).await;
+    let rate = std::num::NonZeroU32::new(1);
+    let (key, _) = keys::create(&pool, "one a minute", rate).await.unwrap();
+    // As production runs: `UNDERCROFT_REQUIRE_API_KEY` unset.
+    let app = router(
+        AppState::new(Some(pool)).with_reports(reports(&server)),
+        &Config::from_lookup(|_| None).unwrap(),
+    );
+    let call = |authorization: Option<String>| {
+        let mut request = Request::get(STREAM);
+        if let Some(value) = authorization {
+            request = request.header(header::AUTHORIZATION, value);
+        }
+        app.clone().oneshot(request.body(Body::empty()).unwrap())
+    };
+    let authorization = format!("Bearer {}", key.expose().as_str());
+
+    let refused = call(None).await.unwrap();
+    assert_eq!(refused.status(), StatusCode::UNAUTHORIZED);
+    let streamed = call(Some(authorization.clone())).await.unwrap();
+    assert_eq!(streamed.status(), StatusCode::OK);
+    Events::read(streamed).await.summary();
+    // One stream was one request: the key's one a minute is spent.
+    let limited = call(Some(authorization)).await.unwrap();
+    assert_eq!(limited.status(), StatusCode::TOO_MANY_REQUESTS);
 }
 
 // --- geocoding failures ---------------------------------------------------------

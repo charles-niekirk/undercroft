@@ -217,3 +217,84 @@ pub fn stable(mut report: Value) -> Value {
     }
     report
 }
+
+/// A Server-Sent Events body, read to its end.
+#[derive(Debug, Default)]
+pub struct Events {
+    /// Each event's name and its data as JSON, in order.
+    pub events: Vec<(String, Value)>,
+    /// How many comment lines (keep-alives) came with them.
+    pub comments: usize,
+}
+
+impl Events {
+    pub async fn read(response: Response<Body>) -> Self {
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let text = String::from_utf8(bytes.to_vec()).unwrap();
+        let mut events = Self::default();
+        for block in text.split("\n\n").filter(|block| !block.is_empty()) {
+            let (mut name, mut data) = (None, None);
+            for line in block.lines() {
+                if line.starts_with(':') {
+                    events.comments += 1;
+                } else if let Some(value) = line.strip_prefix("event: ") {
+                    name = Some(value.to_owned());
+                } else if let Some(value) = line.strip_prefix("data: ") {
+                    data = Some(serde_json::from_str(value).unwrap());
+                } else {
+                    panic!("unexpected line in an event stream: {line}");
+                }
+            }
+            if let (Some(name), Some(data)) = (name, data) {
+                events.events.push((name, data));
+            }
+        }
+        events
+    }
+
+    /// The `card` events' data, in the order sent.
+    pub fn cards(&self) -> Vec<&Value> {
+        self.named("card")
+    }
+
+    /// The one `summary` event's data, which must come last.
+    pub fn summary(&self) -> &Value {
+        let (name, data) = self.events.last().expect("no events");
+        assert_eq!(name, "summary", "the last event is the summary");
+        assert_eq!(self.named("summary").len(), 1, "one summary");
+        data
+    }
+
+    fn named(&self, wanted: &str) -> Vec<&Value> {
+        self.events
+            .iter()
+            .filter(|(name, _)| name == wanted)
+            .map(|(_, data)| data)
+            .collect()
+    }
+
+    /// The report the events add up to, as `GET /v1/report` would give it:
+    /// the summary's fields with, for each of its `card_ids`, the last card
+    /// sent with that id.
+    pub fn report(&self) -> Value {
+        let mut report = self.summary().clone();
+        let fields = report.as_object_mut().unwrap();
+        let ids = fields.remove("card_ids").unwrap();
+        let cards: Vec<Value> = ids
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|id| {
+                (*self
+                    .cards()
+                    .iter()
+                    .rev()
+                    .find(|card| card["id"] == *id)
+                    .unwrap_or_else(|| panic!("no card event for {id}")))
+                .clone()
+            })
+            .collect();
+        fields.insert("cards".to_owned(), Value::Array(cards));
+        report
+    }
+}

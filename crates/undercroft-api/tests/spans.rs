@@ -51,6 +51,7 @@ async fn the_http_span_names_the_route_not_the_postcode() {
     for uri in [
         "/v1/postcodes/SW1A1AA/addresses",
         "/v1/report?postcode=SW1A+1AA&uprn=100023336956",
+        "/v1/report/stream?postcode=SW1A+1AA&uprn=100023336956",
         "/no/such/SW1A1AA",
     ] {
         let response = app
@@ -78,6 +79,7 @@ async fn the_http_span_names_the_route_not_the_postcode() {
         [
             "/v1/postcodes/{postcode}/addresses",
             "/v1/report",
+            "/v1/report/stream",
             "unmatched"
         ]
     );
