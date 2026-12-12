@@ -1,0 +1,41 @@
+{
+  "name": "@undercroft/client",
+  "version": "0.1.0",
+  "description": "TypeScript client for the Undercroft API, generated from openapi.json.",
+  "license": "MIT OR Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/charles-niekirk/undercroft.git",
+    "directory": "sdks/typescript"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "generate": "openapi-typescript ../../openapi.json -o src/generated/schema.d.ts",
+    "typecheck": "npm run generate && tsc --noEmit",
+    "build": "npm run generate && tsc -p tsconfig.build.json && node scripts/copy-schema.mjs",
+    "test": "npm run generate && vitest run"
+  },
+  "dependencies": {
+    "openapi-fetch": "0.17.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.1",
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  }
+}
