@@ -293,7 +293,7 @@ impl TryFrom<RawReportQuery> for ReportQuery {
 
         let Some(postcode) = present(raw.postcode) else {
             return Err(ApiError::InvalidPostcode(
-                "the `postcode` query parameter is required, e.g. `postcode=BA1 1LN`".to_owned(),
+                "a `postcode` is required, e.g. `BA1 1LN`".to_owned(),
             ));
         };
         let postcode = postcode.parse().map_err(|_| {

@@ -307,7 +307,7 @@ expression: "undercroft_api::openapi()"
           "reports"
         ],
         "summary": "The Catch Cards for a property, as Server-Sent Events.",
-        "description": "The same report as `GET /v1/report`: the same sources, the same deadline,\nand the same cache. Each card is sent as an event named `card`, whose data\nis a `CatchCard`, as soon as its source has finished. A source that does\nnot cover the property, or is still running at the deadline, has its\n`UNAVAILABLE` card sent after the others. Last comes one event named\n`summary`, whose data is a `ReportSummary`, and the stream ends.\n\nCards with the same `id` replace one another: the last one sent is the\nreport's. Comment lines keep the connection open while sources run. A\ncached report is sent at once.\n\nErrors before the stream starts (a bad query, a postcode that cannot be\ngeocoded) are problem+json responses with the status `GET /v1/report`\ngives. A client that disconnects cancels its report.",
+        "description": "The same report as `GET /v1/report`: the same sources, the same deadline,\nand the same cache. Each card is sent as an event named `card`, whose data\nis a `CatchCard`, as soon as its source has finished. A source that does\nnot cover the property, or is still running at the deadline, has its\n`UNAVAILABLE` card sent after the others. Last comes one event named\n`summary`, whose data is a `ReportSummary`, and the stream ends.\n\nCards with the same `id` replace one another: the last one sent is the\nreport's. Comment lines keep the connection open while sources run. A\ncached report is sent at once.\n\nErrors before the stream starts (a bad query, a postcode that cannot be\ngeocoded) are problem+json responses with the status `GET /v1/report`\ngives. If the report fails after the stream has started, which should\nnot happen, an `error` event (data: `Problem`) ends it in place of the\nsummary: a stream that ends without a `summary` is a failed report. A\nclient that disconnects cancels its report.",
         "operationId": "report_stream",
         "parameters": [
           {
@@ -331,7 +331,7 @@ expression: "undercroft_api::openapi()"
         ],
         "responses": {
           "200": {
-            "description": "The report as an event stream: one `card` event (data: `CatchCard`) per card, then one `summary` event (data: `ReportSummary`)",
+            "description": "The report as an event stream: one `card` event (data: `CatchCard`) per card, then one `summary` event (data: `ReportSummary`), or an `error` event (data: `Problem`) if the report failed",
             "content": {
               "text/event-stream": {
                 "schema": {

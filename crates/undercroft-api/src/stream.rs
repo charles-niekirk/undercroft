@@ -19,16 +19,17 @@
 //!   every report waiting on them, so other reports sharing a fetch still get
 //!   it.
 
-use std::{convert::Infallible, pin::Pin};
+use std::{convert::Infallible, panic::AssertUnwindSafe, pin::Pin};
 
 use axum::{
     extract::{Query, State, rejection::QueryRejection},
+    http::{HeaderName, HeaderValue},
     response::{
         IntoResponse as _, Response,
         sse::{Event, KeepAlive, Sse},
     },
 };
-use futures_util::{Stream, stream};
+use futures_util::{FutureExt as _, Stream, stream};
 use serde::Serialize;
 use time::OffsetDateTime;
 use tokio::{sync::mpsc, task::JoinHandle};
@@ -96,6 +97,11 @@ fn summary_event(report: PropertyReport) -> Option<Event> {
     event("summary", &ReportSummary::from(report))
 }
 
+/// The `error` event that ends a stream whose report could not be finished.
+fn error_event() -> Event {
+    event("error", &ApiError::Internal.problem()).unwrap_or_else(|| Event::default().event("error"))
+}
+
 fn event(name: &str, data: &impl Serialize) -> Option<Event> {
     Event::default()
         .event(name)
@@ -138,20 +144,29 @@ fn live(reports: Reports, prepared: Prepared) -> Events {
     let task = tokio::spawn(
         async move {
             let cards = tx.clone();
-            let run = reports
-                .engine()
-                .run_streaming(ctx, deadline, &mut |card| {
-                    if let Some(event) = card_event(card) {
-                        // A closed stream means the client went away; this
-                        // task is about to be aborted.
-                        let _ = cards.send(event);
-                    }
-                })
-                .await;
-            let report = reports.keep(query, lookup_failed, run).await;
-            if let Some(event) = summary_event(report) {
-                let _ = tx.send(event);
-            }
+            let built = AssertUnwindSafe(async {
+                let run = reports
+                    .engine()
+                    .run_streaming(ctx, deadline, &mut |card| {
+                        if let Some(event) = card_event(card) {
+                            // A closed stream means the client went away;
+                            // this task is about to be aborted.
+                            let _ = cards.send(event);
+                        }
+                    })
+                    .await;
+                reports.keep(query, lookup_failed, run).await
+            })
+            .catch_unwind()
+            .await;
+            let event = if let Ok(report) = built {
+                summary_event(report)
+            } else {
+                tracing::error!("a streamed report panicked");
+                None
+            };
+            // Without a summary, say so: the report failed.
+            let _ = tx.send(event.unwrap_or_else(error_event));
         }
         .in_current_span(),
     );
@@ -179,7 +194,10 @@ fn live(reports: Reports, prepared: Prepared) -> Events {
 ///
 /// Errors before the stream starts (a bad query, a postcode that cannot be
 /// geocoded) are problem+json responses with the status `GET /v1/report`
-/// gives. A client that disconnects cancels its report.
+/// gives. If the report fails after the stream has started, which should
+/// not happen, an `error` event (data: `Problem`) ends it in place of the
+/// summary: a stream that ends without a `summary` is a failed report. A
+/// client that disconnects cancels its report.
 #[utoipa::path(
     get,
     path = "/report/stream",
@@ -189,7 +207,8 @@ fn live(reports: Reports, prepared: Prepared) -> Events {
         (
             status = 200,
             description = "The report as an event stream: one `card` event (data: `CatchCard`) \
-                per card, then one `summary` event (data: `ReportSummary`)",
+                per card, then one `summary` event (data: `ReportSummary`), or an `error` event \
+                (data: `Problem`) if the report failed",
             body = String,
             content_type = "text/event-stream",
         ),
@@ -241,7 +260,13 @@ pub(crate) async fn report_stream(
         let prepared = reports.prepare(query).await?;
         live(reports.clone(), prepared)
     };
-    Ok(Sse::new(events)
+    let mut response = Sse::new(events)
         .keep_alive(KeepAlive::new().interval(reports.stream_keep_alive()))
-        .into_response())
+        .into_response();
+    // Tells nginx-style proxies to pass events on as they come.
+    response.headers_mut().insert(
+        HeaderName::from_static("x-accel-buffering"),
+        HeaderValue::from_static("no"),
+    );
+    Ok(response)
 }

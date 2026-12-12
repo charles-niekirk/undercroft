@@ -705,6 +705,8 @@ async fn stream(reports: &Reports, uri: &str) -> Events {
         response.headers()[header::CONTENT_TYPE],
         "text/event-stream"
     );
+    // So a proxy such as nginx passes each event on as it comes.
+    assert_eq!(response.headers()["x-accel-buffering"], "no");
     Events::read(response).await
 }
 
