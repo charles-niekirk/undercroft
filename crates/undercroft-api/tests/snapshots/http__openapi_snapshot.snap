@@ -156,7 +156,7 @@ expression: "undercroft_api::openapi()"
                 "schema": {
                   "type": "integer"
                 },
-                "description": "Seconds to wait before retrying. Sent with `overloaded` and `report-expiring`."
+                "description": "Seconds to wait before retrying. Sent with `overloaded`, and with `report-expiring` where that applies (`POST /v1/reports`)."
               }
             },
             "content": {
@@ -289,7 +289,7 @@ expression: "undercroft_api::openapi()"
                 "schema": {
                   "type": "integer"
                 },
-                "description": "Seconds to wait before retrying. Sent with `overloaded` and `report-expiring`."
+                "description": "Seconds to wait before retrying. Sent with `overloaded`, and with `report-expiring` where that applies (`POST /v1/reports`)."
               }
             },
             "content": {
@@ -422,7 +422,7 @@ expression: "undercroft_api::openapi()"
                 "schema": {
                   "type": "integer"
                 },
-                "description": "Seconds to wait before retrying. Sent with `overloaded` and `report-expiring`."
+                "description": "Seconds to wait before retrying. Sent with `overloaded`, and with `report-expiring` where that applies (`POST /v1/reports`)."
               }
             },
             "content": {
@@ -564,7 +564,7 @@ expression: "undercroft_api::openapi()"
                 "schema": {
                   "type": "integer"
                 },
-                "description": "Seconds to wait before retrying. Sent with `overloaded` and `report-expiring`."
+                "description": "Seconds to wait before retrying. Sent with `overloaded`, and with `report-expiring` where that applies (`POST /v1/reports`)."
               }
             },
             "content": {
@@ -678,7 +678,7 @@ expression: "undercroft_api::openapi()"
                 "schema": {
                   "type": "integer"
                 },
-                "description": "Seconds to wait before retrying. Sent with `overloaded` and `report-expiring`."
+                "description": "Seconds to wait before retrying. Sent with `overloaded`, and with `report-expiring` where that applies (`POST /v1/reports`)."
               }
             },
             "content": {
@@ -760,7 +760,7 @@ expression: "undercroft_api::openapi()"
                 "schema": {
                   "type": "integer"
                 },
-                "description": "Seconds to wait before retrying. Sent with `overloaded` and `report-expiring`."
+                "description": "Seconds to wait before retrying. Sent with `overloaded`, and with `report-expiring` where that applies (`POST /v1/reports`)."
               }
             },
             "content": {

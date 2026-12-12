@@ -135,7 +135,8 @@ fn document_api_keys(doc: &mut utoipa::openapi::OpenApi) {
         )
         .build();
     let unavailable_retry_after = RefOr::T(retry_after(
-        "Seconds to wait before retrying. Sent with `overloaded` and `report-expiring`.",
+        "Seconds to wait before retrying. Sent with `overloaded`, and with `report-expiring` \
+         where that applies (`POST /v1/reports`).",
     ));
 
     for (_, item) in doc
