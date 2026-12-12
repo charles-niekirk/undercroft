@@ -72,6 +72,11 @@ curl -H "Authorization: Bearer uc_live_<public id>_<secret>" \
   60 (`UNDERCROFT_API_KEY_RATE_PER_MINUTE`). `keys create --rate-per-minute <n>`
   gives one key its own rate. Over it, you get a 429 `rate-limited` with
   `Retry-After` in seconds. Wait that long before retrying.
+- **Per address, too.** The public server also limits each client IP address, before
+  any key is checked: by default 10 requests a second, in bursts of 20, and 20 open
+  connections. Over it, you get the same 429 `rate-limited` problem, with
+  `Retry-After: 1`. A client that calls from one server for many users may need the
+  operator to raise it.
 - **Busy server.** If too many keys are being checked at once, you may get a 503
   `overloaded` with `Retry-After: 1`. Retry after a second. A key that was
   accepted in the last few minutes is not affected.

@@ -143,6 +143,7 @@ the database volumes as well.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): design, crates, request pipeline, domain model
 - [docs/SOURCES.md](docs/SOURCES.md): every upstream data source, with its endpoint, auth, limits, licence and caveats
 - [docs/ROADMAP.md](docs/ROADMAP.md): phased PR plan
+- [docs/RUNBOOK.md](docs/RUNBOOK.md): running it in production: provisioning, deploys, datasets, disk, backups
 - [CLAUDE.md](CLAUDE.md): contributor and agent conventions
 
 ## Data licensing

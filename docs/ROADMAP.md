@@ -510,6 +510,11 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
   - Container image published to GHCR on version tags.
   - Hosting is decided in this PR (default: Fly.io for the API, with managed Postgres
     + PostGIS sized for the UPRN tables).
+    - **Decided by the maintainer:** one self-managed VPS running Docker Compose, not
+      Fly.io. amd64, 8 GB RAM, 50 GB disk, Debian 13 with Docker Engine and Compose from
+      Docker's apt repository, SSH keys only, firewall open on 22, 80 and 443. The domain
+      is a setting (`UNDERCROFT_DOMAIN`), not chosen yet. nginx at the edge (TLS from its
+      ACME module, `limit_req` per IP). See `docs/RUNBOOK.md`.
   - Secrets management, scheduled ingest refreshes (OS Open UPRN and ONSUD every 6
     weeks, police monthly, IMD yearly), and `docs/RUNBOOK.md`.
   - Per-IP rate limiting at the edge (the host's proxy or load balancer). 5.1

@@ -298,7 +298,8 @@ Clients send `Authorization: Bearer <key>` on every `/v1` request (PR 5.1,
   an Argon2id check. The cap on concurrent checks keeps half the cores free,
   and the 250 ms wait turns a flood into fast 503s rather than a queue. But
   while a flood lasts, keys that are not recently verified are refused too.
-  Per-IP limits belong at the edge, in front of the server (5.5).
+  Per-IP limits belong at the edge, in front of the server: in production,
+  nginx's `limit_req` and `limit_conn` (5.5, docs/RUNBOOK.md).
 - **Not logged.** Keys appear only in the `Authorization` header, which is
   marked sensitive, and the request log records the method, path and request ID
   only.
