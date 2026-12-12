@@ -32,6 +32,10 @@ pub const PROBLEM_JSON: &str = "application/problem+json";
 ///   same body.
 /// - `rate-limited` (429): this API key has used its requests for now;
 ///   `Retry-After` says how many seconds to wait.
+/// - `invalid-body` (400): a request body that is not the JSON the endpoint
+///   takes.
+/// - `saved-report-not-found` (404): no saved report has this id, or it has
+///   expired. The two are not told apart.
 /// - `route-not-found` (404) and `method-not-allowed` (405).
 /// - `geocoder-unavailable` (503): the postcode lookup service is down.
 /// - `not-ready` (503): a dependency the endpoint needs is not available.
@@ -76,6 +80,9 @@ pub enum ApiError {
         /// Whole seconds until a request will be accepted, rounded up.
         retry_after_secs: u64,
     },
+    /// The request body is not the JSON the endpoint takes.
+    #[error("{0}")]
+    InvalidBody(String),
     /// The postcode in the request is not a syntactically valid UK postcode.
     #[error("{0}")]
     InvalidPostcode(String),
@@ -85,6 +92,10 @@ pub enum ApiError {
     /// The postcode is well formed but unknown, terminated, or has no location.
     #[error("{0}")]
     PostcodeNotFound(String),
+    /// No saved report has this id, or it has expired. Deliberately one
+    /// message for both, so a response never says whether an id existed.
+    #[error("no saved report has this id; saved reports expire, after 30 days at most")]
+    SavedReportNotFound,
     /// The postcode is valid but outside the UK nations Undercroft covers
     /// (the Channel Islands and the Isle of Man).
     #[error("{0}")]
@@ -114,7 +125,10 @@ impl ApiError {
         match self {
             Self::Unauthorized => StatusCode::UNAUTHORIZED,
             Self::RateLimited { .. } => StatusCode::TOO_MANY_REQUESTS,
-            Self::RouteNotFound | Self::PostcodeNotFound(_) => StatusCode::NOT_FOUND,
+            Self::InvalidBody(_) => StatusCode::BAD_REQUEST,
+            Self::RouteNotFound | Self::PostcodeNotFound(_) | Self::SavedReportNotFound => {
+                StatusCode::NOT_FOUND
+            }
             Self::MethodNotAllowed => StatusCode::METHOD_NOT_ALLOWED,
             Self::InvalidPostcode(_) | Self::InvalidUprn(_) | Self::UnsupportedTerritory(_) => {
                 StatusCode::UNPROCESSABLE_ENTITY
@@ -134,9 +148,11 @@ impl ApiError {
             Self::MethodNotAllowed => "method-not-allowed",
             Self::Unauthorized => "unauthorized",
             Self::RateLimited { .. } => "rate-limited",
+            Self::InvalidBody(_) => "invalid-body",
             Self::InvalidPostcode(_) => "invalid-postcode",
             Self::InvalidUprn(_) => "invalid-uprn",
             Self::PostcodeNotFound(_) => "postcode-not-found",
+            Self::SavedReportNotFound => "saved-report-not-found",
             Self::UnsupportedTerritory(_) => "unsupported-territory",
             Self::GeocoderUnavailable => "geocoder-unavailable",
             Self::Timeout => "timeout",
@@ -152,9 +168,11 @@ impl ApiError {
             Self::MethodNotAllowed => "Method not allowed",
             Self::Unauthorized => "Unauthorized",
             Self::RateLimited { .. } => "Too many requests",
+            Self::InvalidBody(_) => "Invalid request body",
             Self::InvalidPostcode(_) => "Invalid postcode",
             Self::InvalidUprn(_) => "Invalid UPRN",
             Self::PostcodeNotFound(_) => "Postcode not found",
+            Self::SavedReportNotFound => "Saved report not found",
             Self::UnsupportedTerritory(_) => "Unsupported territory",
             Self::GeocoderUnavailable => "Postcode lookup unavailable",
             Self::Timeout => "Request timed out",

@@ -18,6 +18,8 @@ metrics.workspace = true
 metrics-exporter-prometheus.workspace = true
 moka.workspace = true
 serde.workspace = true
+# Saved reports are returned exactly as their stored text (5.3).
+serde_json = { workspace = true, features = ["raw_value"] }
 sha2.workspace = true
 sqlx.workspace = true
 subtle.workspace = true

@@ -1493,3 +1493,285 @@ async fn a_failed_uprn_lookup_is_not_cached(pool: PgPool) {
     assert_eq!(first["precision_note"]["reason"], "UPRN_LOOKUP_UNAVAILABLE");
     assert_ne!(first["generated_at"], second["generated_at"]);
 }
+
+// --- saved reports --------------------------------------------------------------
+
+const DAY: Duration = Duration::from_hours(24);
+
+/// The app with a database for saved reports, in open mode.
+fn app_with_db(reports: &Reports, pool: &PgPool) -> axum::Router {
+    router(
+        AppState::new(Some(pool.clone())).with_reports(reports.clone()),
+        &Config {
+            require_api_key: false,
+            ..Config::default()
+        },
+    )
+}
+
+async fn call(
+    app: &axum::Router,
+    request: axum::http::request::Builder,
+    body: Option<&Value>,
+) -> Response<Body> {
+    let request = match body {
+        Some(body) => request
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string())),
+        None => request.body(Body::empty()),
+    };
+    app.clone().oneshot(request.unwrap()).await.unwrap()
+}
+
+async fn save(app: &axum::Router, query: &Value) -> Value {
+    let response = call(app, Request::post("/v1/reports"), Some(query)).await;
+    assert_eq!(response.status(), StatusCode::CREATED);
+    assert_eq!(
+        response.headers()[header::CACHE_CONTROL],
+        "private, no-store"
+    );
+    let location = response.headers()[header::LOCATION]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    let saved = body(response).await;
+    assert_eq!(
+        location,
+        format!("/v1/reports/{}", saved["id"].as_str().unwrap())
+    );
+    saved
+}
+
+async fn fetch(app: &axum::Router, id: &str) -> Response<Body> {
+    call(app, Request::get(format!("/v1/reports/{id}")), None).await
+}
+
+fn rfc3339(at: OffsetDateTime) -> Value {
+    json!(
+        at.format(&time::format_description::well_known::Rfc3339)
+            .unwrap()
+    )
+}
+
+async fn saved_rows(pool: &PgPool) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM saved_reports")
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_saved_report_comes_back_exactly_as_saved(pool: PgPool) {
+    load_bath(&pool).await;
+    let server = MockServer::start().await;
+    serve_postcode(&server).await;
+    serve_sources(&server).await;
+    serve_certificate(&server).await;
+    let start = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap();
+    let clock = Clock::manual(start);
+    let reports = reports_with(
+        &server,
+        Setup {
+            cache: Some(Cache::builder().clock(clock.clone()).build()),
+            uprns: Some(pool.clone()),
+            ..Setup::default()
+        },
+    );
+    let app = app_with_db(&reports, &pool);
+    let query = json!({ "postcode": "ba1 1ln", "uprn": BUILDING.to_string() });
+
+    let saved = save(&app, &query).await;
+
+    let id = saved["id"].as_str().unwrap();
+    assert!(id.starts_with("rpt_") && id.len() == 52, "{id}");
+    assert!(!id.contains("BA1") && !id.contains(&BUILDING.to_string()));
+    assert_eq!(saved["saved_at"], rfc3339(start));
+    // Every card was fetched now, so the 30 days run from now.
+    assert_eq!(saved["expires_at"], rfc3339(start + 30 * DAY));
+    // The report as /v1/report gave it: live, at the building, with EPC.
+    let report = &saved["report"];
+    assert_eq!(report["precision"], "BUILDING_UPRN");
+    assert_eq!(
+        card(report, "epc.certificate")["provenance"]["cached"],
+        false
+    );
+    let served = body(get(&reports, "/v1/report?postcode=BA1%201LN&uprn=900000000001").await).await;
+    assert_eq!(served["generated_at"], report["generated_at"]);
+
+    // Ten days on, it is still the very same report.
+    clock.advance(10 * DAY);
+    let response = fetch(&app, id).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.headers()[header::CACHE_CONTROL],
+        "private, no-store"
+    );
+    assert_eq!(body(response).await, saved);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_saved_report_expires_with_its_oldest_restricted_data_then_is_purged(pool: PgPool) {
+    load_bath(&pool).await;
+    let server = MockServer::start().await;
+    serve_postcode(&server).await;
+    serve_sources(&server).await;
+    serve_certificate(&server).await;
+    let start = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap();
+    let clock = Clock::manual(start);
+    let reports = reports_with(
+        &server,
+        Setup {
+            cache: Some(Cache::builder().clock(clock.clone()).build()),
+            uprns: Some(pool.clone()),
+            ..Setup::default()
+        },
+    );
+    let app = app_with_db(&reports, &pool);
+    let query = json!({ "postcode": "BA1 1LN", "uprn": BUILDING.to_string() });
+
+    // The EPC register is read now and cached for 30 days; ten days later
+    // a report is saved with that cached certificate in it.
+    body(get(&reports, "/v1/report?postcode=BA1%201LN&uprn=900000000001").await).await;
+    clock.advance(10 * DAY);
+    let saved = save(&app, &query).await;
+    let id = saved["id"].as_str().unwrap();
+    let epc = card(&saved["report"], "epc.certificate");
+    assert_eq!(epc["provenance"]["retrieved_at"], rfc3339(start), "{epc:#}");
+    assert_eq!(epc["provenance"]["cached"], true);
+    // Ofcom's 7-day TTL had run out, so its data is fresh: EPC's is the
+    // oldest restricted data, and the snapshot goes 30 days after it.
+    let ofcom = card(&saved["report"], "broadband.coverage");
+    assert_eq!(ofcom["provenance"]["cached"], false, "{ofcom:#}");
+    assert_eq!(saved["expires_at"], rfc3339(start + 30 * DAY));
+
+    // A report saved now, with nothing restricted cached, lasts longer.
+    let other = save(&app, &json!({ "postcode": "BA1 1LN" })).await;
+    let other_id = other["id"].as_str().unwrap();
+    assert_ne!(other_id, id);
+
+    clock.advance(19 * DAY + Duration::from_secs(86_399));
+    assert_eq!(fetch(&app, id).await.status(), StatusCode::OK);
+    clock.advance(Duration::from_secs(1));
+    let expired = fetch(&app, id).await;
+    let never = fetch(&app, &format!("rpt_{}", "0".repeat(48))).await;
+    let malformed = fetch(&app, "1").await;
+    // All alike: nothing says which ever existed.
+    let expired = body(expired).await;
+    assert_eq!(
+        expired["type"],
+        "urn:undercroft:problem:saved-report-not-found"
+    );
+    assert_eq!(body(never).await, expired);
+    assert_eq!(body(malformed).await, expired);
+    assert_eq!(fetch(&app, other_id).await.status(), StatusCode::OK);
+
+    // Hidden, not yet deleted; the purge deletes it and only it.
+    assert_eq!(saved_rows(&pool).await, 2);
+    let deleted = undercroft_api::saved::purge_expired(&pool, clock.now())
+        .await
+        .unwrap();
+    assert_eq!(deleted, 1);
+    assert_eq!(saved_rows(&pool).await, 1);
+    assert_eq!(fetch(&app, other_id).await.status(), StatusCode::OK);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_purge_deletes_every_expired_row(pool: PgPool) {
+    let now = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap();
+    for (tag, expires) in [(1_u8, now - DAY), (2, now), (3, now + DAY)] {
+        sqlx::query(
+            "INSERT INTO saved_reports (id_hash, report, saved_at, expires_at) \
+             VALUES ($1, '{}', $2, $3)",
+        )
+        .bind(vec![tag; 32])
+        .bind(now - 30 * DAY)
+        .bind(expires)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    let deleted = undercroft_api::saved::purge_expired(&pool, now)
+        .await
+        .unwrap();
+
+    assert_eq!(deleted, 2);
+    let left: Vec<Vec<u8>> = sqlx::query_scalar("SELECT id_hash FROM saved_reports")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(left, [vec![3_u8; 32]]);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn saving_needs_a_key_and_any_key_can_fetch(pool: PgPool) {
+    let server = MockServer::start().await;
+    serve_postcode(&server).await;
+    serve_sources(&server).await;
+    let (saver, _) = keys::create(&pool, "saver", None).await.unwrap();
+    let (reader, _) = keys::create(&pool, "reader", None).await.unwrap();
+    // As production runs: `UNDERCROFT_REQUIRE_API_KEY` unset.
+    let app = router(
+        AppState::new(Some(pool.clone())).with_reports(reports(&server)),
+        &Config::from_lookup(|_| None).unwrap(),
+    );
+    let bearer = |key: &keys::ApiKey| format!("Bearer {}", key.expose().as_str());
+    let query = json!({ "postcode": "BA1 1LN" });
+
+    let refused = call(&app, Request::post("/v1/reports"), Some(&query)).await;
+    assert_eq!(refused.status(), StatusCode::UNAUTHORIZED);
+    let saved = call(
+        &app,
+        Request::post("/v1/reports").header(header::AUTHORIZATION, bearer(&saver)),
+        Some(&query),
+    )
+    .await;
+    assert_eq!(saved.status(), StatusCode::CREATED);
+    let uri = format!("/v1/reports/{}", body(saved).await["id"].as_str().unwrap());
+
+    let refused = call(&app, Request::get(&uri), None).await;
+    assert_eq!(refused.status(), StatusCode::UNAUTHORIZED);
+    let fetched = call(
+        &app,
+        Request::get(&uri).header(header::AUTHORIZATION, bearer(&reader)),
+        None,
+    )
+    .await;
+    assert_eq!(fetched.status(), StatusCode::OK);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_bad_save_is_refused_before_any_report_is_built(pool: PgPool) {
+    let server = MockServer::start().await;
+    let reports = reports(&server);
+    let app = app_with_db(&reports, &pool);
+
+    let not_json = call(
+        &app,
+        Request::post("/v1/reports").header(header::CONTENT_TYPE, "application/json"),
+        None,
+    )
+    .await;
+    assert_eq!(
+        problem(not_json, StatusCode::BAD_REQUEST).await,
+        "invalid-body"
+    );
+    let no_postcode = call(&app, Request::post("/v1/reports"), Some(&json!({}))).await;
+    assert_eq!(
+        problem(no_postcode, StatusCode::UNPROCESSABLE_ENTITY).await,
+        "invalid-postcode"
+    );
+    // No database: nowhere to save to.
+    let response = call(
+        &common::app(&reports),
+        Request::post("/v1/reports"),
+        Some(&json!({ "postcode": "BA1 1LN" })),
+    )
+    .await;
+    assert_eq!(
+        problem(response, StatusCode::SERVICE_UNAVAILABLE).await,
+        "not-ready"
+    );
+    assert!(server.received_requests().await.unwrap().is_empty());
+    assert_eq!(saved_rows(&pool).await, 0);
+}

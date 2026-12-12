@@ -13,7 +13,8 @@ use undercroft_sources::{Database, SourcesConfig, epc::Epc, postcodes::Geocoder}
 
 use crate::db;
 
-/// How often expired rows are deleted from the L2 cache.
+/// How often expired rows are deleted from the L2 cache and from saved
+/// reports.
 const PURGE_EVERY: Duration = Duration::from_hours(1);
 
 /// How long shutdown waits for upstream fetches still in flight to land in
@@ -81,12 +82,19 @@ pub(crate) async fn serve(listen: SocketAddr, config: Config) -> anyhow::Result<
     let listener = TcpListener::bind(listen)
         .await
         .with_context(|| format!("binding {listen}"))?;
-    // Only an L2 has anything to purge.
-    let purge = pool.is_some().then(|| cache.spawn_purge_job(PURGE_EVERY));
+    // Only a database has anything to purge: the L2 cache's expired entries,
+    // and saved reports past their expiry, which must be deleted, not just
+    // hidden (docs/DATA-LICENCES.md).
+    let purge = pool.as_ref().map(|pool| {
+        [
+            cache.spawn_purge_job(PURGE_EVERY),
+            undercroft_api::saved::spawn_purge_job(pool.clone(), PURGE_EVERY),
+        ]
+    });
     tracing::info!(addr = %listener.local_addr()?, "listening");
     let served = undercroft_api::serve(listener, app).await;
-    if let Some(purge) = purge {
-        purge.abort();
+    for job in purge.into_iter().flatten() {
+        job.abort();
     }
     if let Some(metrics_server) = metrics_server {
         metrics_server.abort();
