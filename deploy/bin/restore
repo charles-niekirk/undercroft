@@ -6,26 +6,23 @@
 #
 # then copy the .dump to /var/backups/undercroft/ on the server, and:
 #
-#   sudo /opt/undercroft/deploy/bin/restore undercroft-<stamp>.dump [--with-datasets]
+#   sudo /opt/undercroft/deploy/bin/restore undercroft-<stamp>.dump
 #
 # It restores api_keys and saved_reports into a migrated database whose two
 # tables are empty (a new server, or after a loss), then moves the key id
 # sequence past the restored ids. Saved reports already expired are deleted.
 #
-# --with-datasets also restores the `datasets` rows. Only use it when the bulk
-# tables they describe survived: on a new server, leave it out, or `ingest`
-# would think each release is already loaded and skip it.
+# The dump's `datasets` rows are not restored: they describe bulk tables in the
+# same database, so they are lost only with those tables, and restoring them
+# would make `ingest` skip releases that are not loaded. Reload the datasets
+# instead (docs/RUNBOOK.md, "Restore").
 set -euo pipefail
 # shellcheck source=common.sh
 . "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
 
 dump=${1:-}
-[[ -n $dump && -f $backup_dir/$dump ]] ||
-    die "usage: restore <file in /var/backups/undercroft> [--with-datasets]"
-tables=(--table=api_keys --table=saved_reports)
-if [[ ${2:-} == --with-datasets ]]; then
-    tables+=(--table=datasets)
-fi
+[[ $# == 1 && -n $dump && -f $backup_dir/$dump ]] ||
+    die "usage: restore <file in /var/backups/undercroft>"
 
 # The dump's migrations must all have run here, or the columns may not match.
 "$uc" run --rm --no-TTY cli migrate
@@ -44,7 +41,7 @@ for table in api_keys saved_reports; do
 done
 
 "$uc" run --rm --no-TTY backup pg_restore --data-only --single-transaction \
-    --exit-on-error "${tables[@]}" --dbname=undercroft "/backups/$dump"
+    --exit-on-error --table=api_keys --table=saved_reports --dbname=undercroft "/backups/$dump"
 psql_value "SELECT setval(pg_get_serial_sequence('api_keys', 'id'),
     greatest((SELECT max(id) FROM api_keys), 1))" >/dev/null
 expired=$(psql_value "WITH gone AS (DELETE FROM saved_reports WHERE expires_at <= now() RETURNING 1)

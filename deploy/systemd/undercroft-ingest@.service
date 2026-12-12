@@ -10,6 +10,7 @@ Type=oneshot
 ExecStart=/opt/undercroft/deploy/bin/ingest %i
 # The largest load takes minutes; a slow download can take much longer.
 TimeoutStartSec=6h
-Nice=10
-IOSchedulingClass=best-effort
-IOSchedulingPriority=7
+# No Nice= or IOScheduling*=: they would apply only to the script, not to the
+# containers doing the load (dockerd's children, not this unit's). Most of a
+# load's work is PostGIS's own, which the API shares; the containers' memory
+# caps are what keep a load from starving it.

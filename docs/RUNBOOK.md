@@ -102,11 +102,11 @@ From a fresh Debian 13 server with Docker, SSH and the firewall already set up.
 1. **DNS.** Point an A record for the API's domain at the server. Leave out AAAA:
    the containers listen on IPv4 only.
 
-2. **Packages.** `git` for the checkout, `age` and `rsync` for backups. `flock` and
-   `df` are already there.
+2. **Packages.** `git` for the checkout, `age` and `rsync` for backups, `openssl` for
+   the certificate check. `flock` and `df` are already there.
 
    ```bash
-   sudo apt-get update && sudo apt-get install -y git age rsync
+   sudo apt-get update && sudo apt-get install -y git age rsync openssl
    ```
 
 3. **Docker log rotation and journal size.** Containers rotate their logs through
@@ -182,7 +182,8 @@ From a fresh Debian 13 server with Docker, SSH and the firewall already set up.
    sudo cp /opt/undercroft/deploy/systemd/* /etc/systemd/system/
    sudo systemctl daemon-reload
    sudo systemctl enable --now undercroft.service undercroft-refresh.timer \
-       undercroft-backup.timer undercroft-prune.timer undercroft-disk-check.timer
+       undercroft-backup.timer undercroft-prune.timer undercroft-disk-check.timer \
+       undercroft-cert-check.timer
    systemctl list-timers 'undercroft*'
    ```
 
@@ -470,7 +471,8 @@ rsync over SSH. Any SSH host you control will do: another server, a NAS, a stora
 
    On the backup host, add it to the receiving user's `authorized_keys`, restricted to
    one directory, for example:
-   `restrict,command="rrsync /srv/undercroft" ssh-ed25519 AAAA... undercroft-backup`.
+   `restrict,command="rrsync -wo -no-del -no-overwrite /srv/undercroft" ssh-ed25519 AAAA... undercroft-backup`.
+   (Write only: a compromised server can neither read, delete nor replace the copies.)
    Then accept the backup host's key once: `sudo ssh -i /etc/undercroft/backup_ed25519 <user>@<host>`.
 
 3. In the env file: `UNDERCROFT_BACKUP_AGE_RECIPIENT=age1...` and
@@ -485,11 +487,16 @@ rsync over SSH. Any SSH host you control will do: another server, a NAS, a stora
    ```
 
 The run fails (and shows in `systemctl --failed`) if no recipient is set, or if the
-copy did not leave the box.
+copy did not leave the box. The unencrypted dump is deleted however the run ends.
 
-**Retention off the box is up to the backup host.** Saved reports hold EPC data, which is
-personal data, and expire within 30 days, so keep the copies no longer than about 30 days
-(DATA-LICENCES.md, "Privacy").
+**Retention off the box is the backup host's job.** The server only ever adds files
+there (`rrsync -wo -no-del -no-overwrite` above). Saved reports hold EPC data, which is
+personal data, and expire within 30 days, so keep the copies no longer than about 30
+days (DATA-LICENCES.md, "Privacy"). On the backup host, for example, a daily cron job:
+
+```bash
+find /srv/undercroft -name 'undercroft-*.dump.age' -mtime +30 -delete
+```
 
 ## Restore
 
@@ -518,9 +525,33 @@ On a new server after a loss, or into empty tables:
 4. Load the bulk datasets: `sudo /opt/undercroft/deploy/bin/refresh`.
 5. Delete the plain dump: `sudo rm /var/backups/undercroft/undercroft-<stamp>.dump`.
 
-`--with-datasets` also restores the `datasets` rows. Use it only when the bulk tables
-survived (it says which release each holds). On a new server leave it out: `ingest`
-would read the rows, think each release is already loaded, and skip it.
+The dump's `datasets` rows are not restored. They describe the bulk tables, which live in
+the same database and are lost with it, so restored rows would only make `ingest` think
+each release is already loaded and skip it. To see which releases the old server had
+(for its attributions, say), list them from the plain dump:
+
+```bash
+uc run --rm --no-TTY backup pg_restore --data-only --table=datasets --file=- /backups/undercroft-<stamp>.dump
+```
+
+## Certificates
+
+nginx's ACME module gets the certificate on first start and renews it in the window Let's
+Encrypt suggests, about a third of its lifetime before expiry (30 days for today's
+90-day certificates). Let's Encrypt has sent no expiry emails since 2025, so
+[`deploy/bin/cert-check`](../deploy/bin/cert-check) is the warning: it runs daily
+(`undercroft-cert-check.timer`, about 06:00 UTC), asks this host's nginx for the
+domain's certificate, and fails, showing in `systemctl --failed`, when it expires within
+`UNDERCROFT_CERT_MIN_DAYS` (default 21) or none is served.
+
+```bash
+sudo /opt/undercroft/deploy/bin/cert-check
+uc logs nginx 2>&1 | grep -i acme       # why a renewal failed
+```
+
+If Let's Encrypt shortens the lifetimes it issues, renewals start nearer expiry: keep
+`UNDERCROFT_CERT_MIN_DAYS` below a third of the lifetime, or the check fails while
+renewal is still on schedule.
 
 ## Secrets
 
@@ -544,7 +575,7 @@ do not paste its output anywhere.
 uc logs -f --since 10m api        # JSON lines: route templates, never queries or keys
 uc logs -f nginx                  # access log (JSON), and warnings
 uc logs postgis
-journalctl -u 'undercroft*' --since today   # timers: ingest, refresh, backup, disk-check
+journalctl -u 'undercroft*' --since today   # timers: ingest, refresh, backup, disk and cert checks
 systemctl list-timers 'undercroft*'
 systemctl --failed
 ```
@@ -609,8 +640,10 @@ None is resolved yet:
       `?uprn=` report is at `BUILDING_UPRN`.
 - [ ] The EPC token and Ofcom key are set, and their cards are not `NOT_CONFIGURED`.
 - [ ] A backup has run, arrived off the box, and been restored once on a scratch machine.
-- [ ] `systemctl list-timers 'undercroft*'` shows all four timers, and
+- [ ] `systemctl list-timers 'undercroft*'` shows all five timers, and
       `systemctl --failed` is empty.
+- [ ] `sudo /opt/undercroft/deploy/bin/cert-check` prints the certificate's expiry, more
+      than 21 days away.
 - [ ] nginx's access log shows clients' real addresses, not Docker's gateway
       (172.x.x.x). If it shows the gateway, set `"userland-proxy": false` in
       `/etc/docker/daemon.json` and restart Docker, or the per-IP limits apply to
@@ -629,6 +662,6 @@ Noted in PR 5.5, not done there:
 - **Orphaned files after a crashed load.** If PostGIS dies in the middle of a load, the
   staging table's files are left on disk. A check comparing the volume's size with
   `pg_database_size` would show it; today it is a manual check.
-- **Alerts.** A failed timer (disk, backup, refresh) is visible in `systemctl --failed`
+- **Alerts.** A failed timer (disk, certificate, backup, refresh) is visible in `systemctl --failed`
   and the journal, but nothing notifies anyone. An `OnFailure=` unit that sends a message
   is the natural next step once there is somewhere to send it.

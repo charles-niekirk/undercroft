@@ -18,6 +18,9 @@
 #   UNDERCROFT_BACKUP_SSH_KEY        SSH key for that (default
 #                                    /etc/undercroft/backup_ed25519)
 #   UNDERCROFT_BACKUP_KEEP_DAYS      days of local copies kept (default 14)
+#
+# Copies sent off the box are never deleted from here: how long they are kept
+# there is the backup host's job (docs/RUNBOOK.md, "Backups").
 set -euo pipefail
 # shellcheck source=common.sh
 . "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
@@ -35,7 +38,9 @@ stamp=$(date -u +%Y%m%dT%H%M%SZ)
 dump="undercroft-$stamp.dump"
 
 # The dump is written by the `backup` container (pg_dump 17, as the server),
-# into $backup_dir, then encrypted here and the plain copy removed.
+# into $backup_dir, then encrypted here and the plain copy removed. The plain
+# copy is removed however the script ends (a failed `age`, a full disk).
+trap 'rm -f -- "${backup_dir:?}/$dump"' EXIT
 "$uc" run --rm --no-TTY backup pg_dump --format=custom --data-only --compress=6 \
     --table=api_keys --table=saved_reports --table=datasets --table=_sqlx_migrations \
     --file="/backups/$dump"
