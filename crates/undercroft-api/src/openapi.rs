@@ -119,15 +119,21 @@ fn document_api_keys(doc: &mut utoipa::openapi::OpenApi) {
         "No live API key: missing, malformed, unknown and revoked keys alike (`unauthorized`)",
     )
     .build();
+    let retry_after = |description: &str| {
+        HeaderBuilder::new()
+            .schema(Some(ObjectBuilder::new().schema_type(Type::Integer)))
+            .description(Some(description))
+            .build()
+    };
     let rate_limited = problem("This API key's rate limit is used up (`rate-limited`)")
         .header(
             "Retry-After",
-            HeaderBuilder::new()
-                .schema(Some(ObjectBuilder::new().schema_type(Type::Integer)))
-                .description(Some("Seconds to wait before retrying"))
-                .build(),
+            retry_after("Seconds to wait before retrying"),
         )
         .build();
+    let unavailable_retry_after = RefOr::T(retry_after(
+        "Seconds to wait before retrying. Sent with `overloaded` and `report-expiring`.",
+    ));
 
     for (_, item) in doc
         .paths
@@ -165,6 +171,11 @@ fn document_api_keys(doc: &mut utoipa::openapi::OpenApi) {
                             .into(),
                     );
                 }
+            }
+            if let Some(RefOr::T(unavailable)) = responses.get_mut("503") {
+                unavailable
+                    .headers
+                    .insert("Retry-After".to_owned(), unavailable_retry_after.clone());
             }
         }
     }
