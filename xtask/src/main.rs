@@ -5,9 +5,10 @@
 //! - `fixtures list`: the scenarios and their postcodes.
 //! - `smoke`: the nightly live check that upstream responses still decode.
 //!
-//! `openapi` arrives in roadmap PR 5.4.
+//! - `openapi [--check]`: writes the API's `openapi.json`, or checks it is up to date.
 
 mod fixtures;
+mod openapi;
 mod pipeline;
 mod smoke;
 mod trim;
@@ -22,6 +23,8 @@ Tasks:
   fixtures record --all        Record every scenario
   fixtures list                List the scenarios and their postcodes
   smoke                        Check that the live upstreams' responses decode
+  openapi                      Write openapi.json from the code
+  openapi --check              Fail if openapi.json is out of date (CI)
 
 Both `fixtures record` and `smoke` call the real upstreams. Record by hand,
 never in CI; `smoke` runs nightly in the live-smoke workflow.";
@@ -40,6 +43,8 @@ fn main() -> ExitCode {
         }
         ["fixtures", "record", "--all"] => fixtures::record_all(),
         ["fixtures", "record", name] => fixtures::record(name),
+        ["openapi"] => openapi::run(false),
+        ["openapi", "--check"] => openapi::run(true),
         ["smoke"] => match smoke::run() {
             Ok(true) => Ok(()),
             Ok(false) => return ExitCode::FAILURE,
