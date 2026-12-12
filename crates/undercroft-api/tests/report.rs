@@ -659,7 +659,7 @@ async fn the_uprn_is_part_of_the_key_and_a_stale_geocode_is_not_cached() {
 async fn a_slow_source_still_answers_within_the_deadline_and_is_not_cached() {
     let server = MockServer::start().await;
     serve_postcode(&server).await;
-    // One month of crime hangs; everything else answers at once.
+    // The latest month of crime hangs; everything else answers at once.
     serve_month(
         &server,
         "2026-09",
@@ -807,7 +807,7 @@ async fn a_stream_with_a_failed_source_is_not_cached() {
 async fn a_source_past_the_deadline_gets_its_card_before_the_summary() {
     let server = MockServer::start().await;
     serve_postcode(&server).await;
-    // One month of crime hangs; everything else answers at once.
+    // The latest month of crime hangs; everything else answers at once.
     serve_month(
         &server,
         "2026-09",
@@ -831,11 +831,11 @@ async fn a_source_past_the_deadline_gets_its_card_before_the_summary() {
     assert!(took < Duration::from_millis(1_500), "{took:?}");
     assert!(events.comments > 0, "keep-alives while crime ran");
     let report = events.report();
+    // The hung month is the latest, which crime cannot do without, so it
+    // has nothing to show by the deadline: the engine's stand-in.
     let crime = card(&report, "crime.street");
-    assert!(
-        crime["severity"] == "UNAVAILABLE" || crime["details"]["period"]["months_covered"] == 11,
-        "{crime:#}"
-    );
+    assert_eq!(crime["severity"], "UNAVAILABLE", "{crime:#}");
+    assert_eq!(crime["unavailable_reason"], "TIMEOUT", "{crime:#}");
     // The first cards came long before the slow one.
     let first = events.cards()[0]["id"].clone();
     assert_ne!(first, "crime.street");
@@ -899,6 +899,12 @@ async fn a_stream_that_cannot_geocode_is_a_problem_not_a_stream() {
     );
 }
 
+// This belongs with the key tests in auth.rs, but there it made
+// `the_http_span_names_the_route_for_admitted_and_refused_keys` flaky (2 runs
+// in 25): a stream's spans, in another test of the same binary, race that
+// test's thread-local subscriber for the callsites' cached interest.
+// `tracing::callsite::rebuild_interest_cache()` after `set_default` did not
+// help (still 2 in 40), so it lives here, in a binary that captures no spans.
 #[sqlx::test(migrations = "../../migrations")]
 async fn a_stream_needs_a_key_and_is_one_request_against_its_rate(pool: PgPool) {
     let server = MockServer::start().await;
