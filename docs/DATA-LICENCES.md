@@ -112,10 +112,34 @@ that closes it, and this section is updated then.
   PlanIt. If it is enabled, the change belongs in the upstream client, not in this
   PR. Until then PlanIt stays off.
 
+### 7. Does a saved report count as storage under Ofcom's clause 4.3.6? (5.3)
+
+- **What:** clause 4.3.6 is written for data "cached for performance", held "no longer
+  than one month", and forbids storing the information to build a dataset of your own.
+  A saved report (`POST /v1/reports`) is a copy a user chose to keep, not a cache entry.
+  Whether the clause covers it, allows it, or whether keeping Ofcom data in a user's
+  snapshot needs Ofcom's agreement, is not recorded anywhere this repo cites.
+- **What the code does meanwhile:** a snapshot holding an Ofcom card is held no longer
+  than the cache would hold that data: 14 days from when it was fetched (TTL + stale
+  window, see [Saved reports](#saved-reports)), well inside "one month".
+- **To do:** decide whether snapshots may hold Ofcom cards at all, and if so for how
+  long. If not, the save handler can leave the card out (with a note) or refuse.
+
+### 8. Saved reports holding PlanIt or Datahub cards (5.3)
+
+- **What:** PlanIt and the London Planning Datahub publish no licence (decision 5). The
+  cache keeps their data 8 days (24-hour TTL + 7-day stale window), but there is no
+  retention ceiling for `PLANIT`, so a snapshot holding a `development.applications`
+  card is kept the default 30 days from saving: almost four times as long as the cache.
+- **To do:** decide, with decision 5, whether a snapshot may hold their data for 30
+  days, or should be held to the cache's 8 (by giving `PLANIT` a ceiling in
+  `DEFAULT_MAX_TTLS`, which also caps the cache). Both are off by default, so this only
+  matters once either is switched on.
+
 ### Also flagged in SOURCES.md for 5.6, not in the list above
 
-These are recorded as open in SOURCES.md but are not among the six items the roadmap
-asks 5.6 to carry. They are here so they are not lost.
+These are recorded as open in SOURCES.md but are not among the numbered items the
+roadmap asks 5.6 to carry. They are here so they are not lost.
 
 - **The address picker's use of EPC addresses (3.3).** The maintainer decided the picker
   is an energy-efficiency-related purpose: the addresses are offered to choose the
@@ -165,11 +189,11 @@ asks 5.6 to carry. They are here so they are not lost.
 | `POLICE_UK` | data.police.uk API and bulk archive | OGL v3.0 | 30 days per cell and month (24 hours for the newest month and the month list) | 37 days; archive until next load | OK |
 | `EPC` | EPC register (Get energy performance of buildings data) | OGL v3.0, except address and postcode fields | 30 days | 30 days (ceiling) | **Owner check needed** (decision 1) |
 | `HMLR_PRICE_PAID` | HM Land Registry Price Paid Data | OGL v3.0, address fields under Royal Mail and OS terms | 7 days | 14 days | **Owner check needed** (decision 1, and Royal Mail terms) |
-| `OFCOM_BROADBAND` | Ofcom Connected Nations coverage API | Ofcom API terms of use 2025 | 7 days | 14 days (the 30-day ceiling is a cap, and is never reached) | OK |
+| `OFCOM_BROADBAND` | Ofcom Connected Nations coverage API | Ofcom API terms of use 2025 | 7 days | 14 days (the 30-day ceiling is a cap, and is never reached); a saved report holding it, 14 days from fetch | **Owner check needed** (saved reports, decision 7) |
 | `COAL_AUTHORITY` | Coal mining reporting area | OGL v3.0 (Low Risk Area's data.gov.uk licence field is `notspecified`) | 30 days | 37 days | **Owner check needed** (decision 3) |
 | `RADON` | BGS/UKHSA Indicative Atlas of Radon, 1 km (bulk) | OGL v3.0 | 30 days for the source's report entries (`ttl()`) | Dataset until the next load | OK |
 | `DEFRA_NOISE` | Defra strategic noise maps, round 4 | OGL v3.0 | 90 days | 97 days | OK |
-| `PLANIT` | PlanIt, and the London Planning Datahub | No published licence | 24 hours | 8 days | **Owner check needed** (decisions 5 and 6; off by default) |
+| `PLANIT` | PlanIt, and the London Planning Datahub | No published licence | 24 hours | 8 days; a saved report holding it, 30 days from saving | **Owner check needed** (decisions 5, 6 and 8; off by default) |
 | `DEPRIVATION` | English Indices of Deprivation 2025, WIMD 2025 (bulk) | OGL v3.0 | 30 days for the source's report entries (`ttl()`) | Dataset until the next load | OK |
 | `OS_OPEN_UPRN` | OS Open UPRN (bulk) | OS OpenData, under OGL v3.0 | Bulk | Until the next load | OK |
 | `ONSUD` | ONS UPRN Directory (ONSUD, bulk) | OGL v3.0, under ONS terms for UPRN products | Bulk | Until the next load | OK |
@@ -195,29 +219,38 @@ limit applies to it as it does to the cache. The rule (`saved::expires_at` in
 
 - **The whole snapshot is capped.** It expires at the earliest of 30 days after it was
   saved (`SAVED_REPORT_TTL`) and, for each card from a source with a retention ceiling,
-  that ceiling after the card's data was fetched (its `retrieved_at`; for an `UNAVAILABLE`
-  card, which holds no data, the save time). No card is stripped or expired on its own:
-  the snapshot is served whole until its expiry and not at all after it.
-- **The ceilings are the cache's** (`DEFAULT_MAX_TTLS`, read through
-  `Engine::retention_limit`), so one table states each limit:
-  - Ofcom: 30 days from when the coverage was fetched (clause 4.3.6, and CLAUDE.md hard
-    rule 5).
-  - EPC: 30 days from when the certificate was fetched, equal to `epc::TTL`, since EPC
-    data is personal data whose retention is its TTL. A test
-    (`the_epc_limit_is_its_ttl`) keeps the two equal.
-  - Other sources have no ceiling, so 30 days from saving applies.
+  as long after the card's data was fetched as the cache would keep it (from its
+  `retrieved_at`; for an `UNAVAILABLE` card, which holds no data, the save time). No card
+  is stripped or expired on its own: the snapshot is served whole until its expiry and
+  not at all after it.
+- **The limits are the cache's own retention**, computed in one place
+  (`Policy::retention`: the TTL plus the stale window, within the ceiling in
+  `DEFAULT_MAX_TTLS`) and read through `Engine::retention_limit`. A snapshot never keeps
+  a source's data longer than the cache does:
+  - Ofcom: **14 days** from when the coverage was fetched (its 7-day TTL and the 7-day
+    stale window; the 30-day ceiling is never reached). This is the cache's real
+    retention, not the 30-day ceiling, so a snapshot holds Ofcom data no longer than
+    the cache. Whether clause 4.3.6 allows a snapshot at all is decision 7.
+  - EPC: **30 days** from when the certificate was fetched, equal to `epc::TTL` and the
+    ceiling, since EPC data is personal data whose retention is its TTL. A test
+    (`the_epc_limit_is_its_ttl_and_ofcoms_is_what_the_cache_keeps`) keeps both.
+  - Other sources have no ceiling, so 30 days from saving applies. For PlanIt and the
+    Datahub that is longer than the cache's 8 days: decision 8.
+- **Too short to keep.** A report whose snapshot would expire in under an hour
+  (`MIN_SAVED_LIFETIME`), because a cached card's data is nearly at its limit, is not
+  saved: the API answers `503 report-expiring` with `Retry-After` for when that data
+  will be fetched afresh.
 - **Price paid cards** count under `HMLR_PRICE_PAID`, not EPC: the EPC address is only
-  compared and is in no card (decision 1).
+  compared and is in no card (decision 1). Royal Mail's terms for price paid addresses
+  set no time limit that this repo records, so those cards fall under the 30 days from
+  saving.
 - **Deleted, not hidden.** Past `expires_at` a snapshot is never served, and the purge job
   in `serve` deletes its row within the hour (`PURGE_EVERY`). A test checks that the rows
   are gone from the table.
+- **Who saved it** is recorded: `saved_by` is the API key's row id in `api_keys` (`NULL`
+  when keys are not required), set to `NULL` if that key row is ever deleted. It is
+  never returned by the API. There is no per-key cap on saved reports yet; 5.5 adds one.
 - **Not cached downstream.** Saved reports are sent `Cache-Control: private, no-store`.
-- **Unconfirmed:** whether Ofcom's clause 4.3.6, written for data "cached for
-  performance", covers a report a user chose to save. The snapshot is held to its 30 days
-  either way, and the caveat that a flat 30 days may exceed "one month" (see
-  [Ofcom](#ofcom-connected-nations-broadband)) applies here too. Royal Mail's terms for price paid
-  addresses set no time limit that this repo records, so those cards fall under the 30
-  days from saving.
 
 ---
 
@@ -459,15 +492,16 @@ limit applies to it as it does to the cache. The rule (`saved::expires_at` in
   always satisfies "one month" (February is shorter) is unconfirmed. The 14 days in
   practice is inside it.
   Only the UPRN and speeds are cached: the row's address text is not kept or shown.
-  A saved report holding an Ofcom card expires no later than 30 days after that card's
-  data was fetched ([Saved reports](#saved-reports)).
+  A saved report holding an Ofcom card expires no later than 14 days after that card's
+  data was fetched, as long as the cache keeps it ([Saved reports](#saved-reports)).
+  Whether a user's saved report counts as storage under 4.3.6 is decision 7.
 - **Restrictions:**
   - 4.3.2: do not modify, translate or delete any portion of the information.
   - 4.3.4: use Ofcom's descriptors Basic, Superfast and Ultrafast as written.
   - 4.3.3: Basic tier is 100 calls a minute and 50,000 per rolling 28 days. Undercroft
     paces at 90 a minute, burst 10, and does not track the 28-day quota.
-- **Status:** OK. Nothing is recorded as open. The two cache points above are noted for
-  completeness.
+- **Status:** owner check needed for saved reports (decision 7). For the cache, nothing
+  is recorded as open; the two cache points above are noted for completeness.
 
 ### Coal Authority: coal mining reporting area
 
@@ -708,7 +742,8 @@ Not a privacy matter but worth knowing: the in-memory report cache and the `cach
 table are keyed by postcode and UPRN, so anyone with database access can see what has
 been looked up in the last 14 to 37 days (EPC 30, price paid and Ofcom 14, postcodes.io 37). The cache is not a query log, but it works as a
 partial one. The `saved_reports` table likewise holds each saved report's postcode and
-UPRN (in its `query`) for up to 30 days, but not who saved it, and only a hash of its id.
+UPRN (in its `query`) for up to 30 days, the row id of the API key that saved it
+(`saved_by`), and only a hash of its id.
 Saved report ids, like postcodes and UPRNs, are never logged: the access log has the route
 template `/v1/reports/{id}`.
 

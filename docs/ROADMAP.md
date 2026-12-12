@@ -515,6 +515,11 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
   - Per-IP rate limiting at the edge (the host's proxy or load balancer). 5.1
     limits only authenticated keys, so a flood of junk keys can still make
     key checks answer 503 `overloaded` (see ARCHITECTURE.md, API keys).
+  - **Must have before launch:** a per-key cap on saved reports (5.3). Each save
+    is a row of up to 30 days (`saved_reports.saved_by` records the key), and 60
+    saves a minute for 30 days is about 2.6M rows on the same volume as the bulk
+    data. Cap the live rows per key (or saves a day), answer 429 past it, and
+    document it in API.md.
   - 🔑 The maintainer chooses the host and sets up the account and billing.
 - [x] **5.6 Privacy, licences and docs** ∥ — `docs/5.6-compliance`
   - Depends on: 2.6

@@ -322,7 +322,9 @@ Events, built the same way:
   them, and a source cancelled at the deadline gets its `TIMEOUT` card then. Once the report
   is assembled, any card it keeps differently from what was sent (a duplicate id, a source
   bug) is sent again, so the last card per id is the report's. A `summary` event with the
-  rest of the report and its card order ends the stream.
+  rest of the report and its card order ends the stream. If the run panics or the summary
+  cannot be written, an `error` event (a problem+json `internal`) ends it instead: a stream
+  without a `summary` is a failed report.
 - **One cache.** A report in the report cache streams at once. A streamed report is kept by
   the same code as `/v1/report`'s (`Reports::keep`): the same TTL, the same
   `mark_incomplete` and transient-reason rules, and nothing when a UPRN lookup failed.
@@ -332,7 +334,8 @@ Events, built the same way:
   fetches are cache flights, detached from every caller, so a report sharing one still gets
   it.
 - **Keep-alive.** A comment every 3 s (`DEFAULT_STREAM_KEEP_ALIVE`) while sources run.
-  Compression skips `text/event-stream`, so events are not held back.
+  Compression skips `text/event-stream`, and the response carries `X-Accel-Buffering: no`
+  for nginx-style proxies, so events are not held back.
 - One stream is one request to the API-key rate limit, and the `http` span records the
   route template `/v1/report/stream`, never the query.
 
@@ -356,10 +359,18 @@ Events, built the same way:
   outlive the strictest limit among them. The whole snapshot expires at the earliest of
   30 days after saving (`SAVED_REPORT_TTL`) and, for each card whose source's terms limit
   retention, that limit after the card's data was fetched (`retrieved_at`, or the save
-  time for an `UNAVAILABLE` card). The limits are the cache's ceilings
-  (`Engine::retention_limit`, from `DEFAULT_MAX_TTLS`): Ofcom 30 days, EPC 30 days, equal
-  to its TTL. Capping the whole snapshot was chosen over stripping cards, so a saved report
-  is never a partial copy of what was shown. See DATA-LICENCES.md.
+  time for an `UNAVAILABLE` card). The limit is how long the cache itself keeps that
+  source's data, computed in one place (`Policy::retention`: TTL plus stale window, within
+  the `DEFAULT_MAX_TTLS` ceiling) and read through `Engine::retention_limit`: Ofcom 14
+  days, EPC 30 days (its TTL). Only sources with a ceiling are limited. Capping the whole
+  snapshot was chosen over stripping cards, so a saved report is never a partial copy of
+  what was shown. See DATA-LICENCES.md.
+- **Never too short.** A snapshot that would live under an hour (`MIN_SAVED_LIFETIME`),
+  because a cached card is nearly at its limit, is refused before the insert with `503
+  report-expiring` and a `Retry-After` for when that cache entry runs out and is fetched
+  afresh. The table's `CHECK (saved_at < expires_at)` is never what refuses it.
+- **Who saved it.** `saved_by` references `api_keys (id)` (`ON DELETE SET NULL`), and is
+  `NULL` when keys are not required. Nothing yet caps saves per key; 5.5 adds that.
 - **Purge.** A snapshot past `expires_at` is never served. `serve` deletes expired rows
   every hour (`saved::spawn_purge_job`, with the cache purge), so a row outlives its expiry
   by at most an hour.
