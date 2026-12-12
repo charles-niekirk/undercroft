@@ -35,7 +35,7 @@ enum Command {
     },
     /// Download a bulk open dataset's current release and load it into PostGIS.
     ///
-    /// Applies pending migrations first. The release is downloaded into the
+    /// Needs a migrated database (`migrate`). The release is downloaded into the
     /// data directory, verified, copied into a staging table and swapped in
     /// atomically. A release that is already loaded is skipped.
     Ingest {
@@ -55,7 +55,7 @@ enum Command {
         #[arg(long)]
         force: bool,
     },
-    /// Manage client API keys. Applies pending migrations first.
+    /// Manage client API keys. Needs a migrated database (`migrate`).
     Keys {
         #[command(subcommand)]
         command: keys::KeysCommand,

@@ -240,18 +240,24 @@ sudoedit /etc/undercroft/undercroft.env                    # the previous UNDERC
 uc up -d api
 ```
 
-Migrations only go forward. An older binary runs against a newer schema as long as the
-newer migrations only added things (tables, columns with defaults, indexes), which is
-the rule for this repository's migrations. Do not run `cli migrate` with the older
-image: sqlx refuses a database that has migrations it does not know. If a release's
-notes say its migration cannot be rolled back, restore from a backup instead.
+Migrations only go forward. The rollback rule:
+
+- **An older image runs against a newer schema** as long as the newer migrations only
+  added things (tables, columns with defaults, indexes), which is the rule for this
+  repository's migrations. `serve`, `keys` and `ingest` (so the refresh timer) all
+  accept migrations they do not know.
+- **Never run `cli migrate` with the older image.** sqlx refuses a database that has
+  migrations it does not know, and there is nothing for it to do anyway.
+- **A migration that is not additive** (a dropped or renamed column) must say so in its
+  release notes. Rolling back past one means restoring from a backup.
 
 ## Migrations
 
 `uc run --rm cli migrate` applies whatever the image's binary has that the database
-lacks, under sqlx's advisory lock. `serve` never migrates by itself
-(`UNDERCROFT_MIGRATE_ON_START=false`), so a migration is always a step you ran. `keys` and
-`ingest` also migrate first.
+lacks, under sqlx's advisory lock. It is the only thing that migrates: `serve` does not
+(`UNDERCROFT_MIGRATE_ON_START=false`), and `keys` and `ingest` only check that every
+migration they need is applied. They refuse to run on a database that lacks one, and
+accept migrations from a newer release, so they keep working after a rollback.
 
 ## Bulk datasets
 

@@ -55,8 +55,9 @@ impl std::fmt::Debug for Database {
     }
 }
 
-/// Applies any pending migrations (the commands need the `api_keys` table),
-/// then runs `command`.
+/// Checks the schema has every migration this release needs (the commands
+/// need the `api_keys` table), then runs `command`. It never migrates, so it
+/// keeps working after a rollback to an older release.
 pub(crate) async fn run(command: KeysCommand) -> anyhow::Result<()> {
     let (KeysCommand::Create { db, .. }
     | KeysCommand::List { db }
@@ -67,7 +68,7 @@ pub(crate) async fn run(command: KeysCommand) -> anyhow::Result<()> {
         .connect(&db.database_url)
         .await
         .context("could not connect to the database")?;
-    db::run_migrations(&pool).await?;
+    db::check_schema(&pool).await?;
     let result = execute(command, &pool).await;
     pool.close().await;
     result
