@@ -34,7 +34,8 @@ The work is split into phases and small PRs, tracked in [docs/ROADMAP.md](docs/R
 | `crates/undercroft-ingest` | `undercroft-ingest` | Bulk dataset loaders into PostGIS (staging, then atomic swap), `datasets` table. |
 | `crates/undercroft-api` | `undercroft-api` | axum router, handlers, problem+json errors, OpenAPI, middleware. |
 | `apps/undercroft` | `undercroft` | The binary: `serve` and `ingest <dataset>` subcommands. |
-| `xtask` | `xtask` | Dev tasks: `fixtures record`, `smoke` (nightly live check), `openapi` snapshot. |
+| `xtask` | `xtask` | Dev tasks: `fixtures record`, `smoke` (nightly live check), `openapi` (writes and checks `openapi.json`). |
+| `sdks/typescript`, `sdks/kotlin` | | Client SDKs, generated at build time from the committed `openapi.json`. Not Cargo crates. |
 
 Dependency direction: `core` ← `geo`, `upstream`, `cache` ← `engine` ← `sources` ←
 `api` ← `apps/undercroft`. The engine defines the `Source` trait and runs whatever
@@ -79,6 +80,9 @@ cargo run -p undercroft -- keys create --name <name>   # client API key (from PR
 cargo test --workspace
 cargo xtask fixtures record <scenario>     # re-record HTTP fixtures (from PR 2.7)
 cargo xtask smoke                          # check live upstream responses still decode (nightly)
+cargo xtask openapi                        # rewrite openapi.json; commit it when the API changes (CI checks it)
+(cd sdks/typescript && npm ci && npm test) # TypeScript SDK
+(cd sdks/kotlin && ./gradlew build)        # Kotlin SDK
 ```
 
 ## Conventions

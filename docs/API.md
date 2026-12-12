@@ -81,6 +81,19 @@ curl -H "Authorization: Bearer uc_live_<public id>_<secret>" \
   keys and rate limits off, for local development only. `.env.example` sets it to
   `false`. Any other value stops the server starting.
 
+## Client SDKs
+
+[`openapi.json`](../openapi.json) at the repository root is the contract, written by
+`cargo xtask openapi` from the same code the server runs. CI fails if it is out of date, so
+change the API and regenerate it in one PR. Two clients are built from it, each with a
+hand-written helper for the report stream and for the API key:
+
+- [`sdks/typescript`](../sdks/typescript/README.md): openapi-typescript and openapi-fetch.
+- [`sdks/kotlin`](../sdks/kotlin/README.md): OpenAPI Generator, Kotlin Multiplatform, Ktor.
+
+The generated sources are not committed: each SDK generates them when it builds. Both keep
+UPRNs as strings, and say how they treat enum values the API may add later.
+
 ## `GET /v1/report`
 
 The report for one property.
