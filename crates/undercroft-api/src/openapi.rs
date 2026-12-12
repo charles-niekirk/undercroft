@@ -4,7 +4,7 @@ use utoipa::{
     OpenApi,
     openapi::{
         ContactBuilder, ContentBuilder, InfoBuilder, LicenseBuilder, ObjectBuilder, Ref, RefOr,
-        ResponseBuilder, Type,
+        Response, ResponseBuilder, Type,
         header::HeaderBuilder,
         security::{HttpAuthScheme, HttpBuilder, SecurityRequirement, SecurityScheme},
     },
@@ -86,6 +86,17 @@ pub(crate) fn api_router(
 const UNAVAILABLE_KEYS: &str = "; or API keys cannot be checked (`not-ready`), or too \
     many key checks are running (`overloaded`, with `Retry-After`)";
 
+/// The 429 every `/v1` operation can answer.
+const RATE_LIMITED: &str = "This API key's rate limit is used up (`rate-limited`)";
+
+/// `text` with its first letter in lower case, to follow a semicolon.
+fn lowercase_first(text: &str) -> String {
+    let mut chars = text.chars();
+    chars.next().map_or_else(String::new, |first| {
+        first.to_lowercase().chain(chars).collect()
+    })
+}
+
 /// The name of the bearer API key scheme in `components.securitySchemes`.
 const API_KEY_SCHEME: &str = "api_key";
 
@@ -128,7 +139,7 @@ fn document_api_keys(doc: &mut utoipa::openapi::OpenApi) {
             .description(Some(description))
             .build()
     };
-    let rate_limited = problem("This API key's rate limit is used up (`rate-limited`)")
+    let rate_limited = problem(RATE_LIMITED)
         .header(
             "Retry-After",
             retry_after("Seconds to wait before retrying"),
@@ -164,7 +175,7 @@ fn document_api_keys(doc: &mut utoipa::openapi::OpenApi) {
             )]);
             let responses = &mut operation.responses.responses;
             responses.insert("401".to_owned(), unauthorized.clone().into());
-            responses.insert("429".to_owned(), rate_limited.clone().into());
+            add_rate_limited(responses, &rate_limited);
             match responses.get_mut("503") {
                 Some(RefOr::T(unavailable)) => unavailable.description.push_str(UNAVAILABLE_KEYS),
                 _ => {
@@ -181,6 +192,27 @@ fn document_api_keys(doc: &mut utoipa::openapi::OpenApi) {
                     .headers
                     .insert("Retry-After".to_owned(), unavailable_retry_after.clone());
             }
+        }
+    }
+}
+
+/// Adds `rate_limited`, the 429 every key can answer, to `responses`. An
+/// operation with its own 429 (`saved-report-limit`) can answer either, so
+/// its description gains the rate limit's, and the `Retry-After` header.
+fn add_rate_limited(
+    responses: &mut std::collections::BTreeMap<String, RefOr<Response>>,
+    rate_limited: &Response,
+) {
+    match responses.get_mut("429") {
+        Some(RefOr::T(limited)) => {
+            limited.description = format!(
+                "{RATE_LIMITED}; or {}",
+                lowercase_first(&limited.description)
+            );
+            limited.headers.extend(rate_limited.headers.clone());
+        }
+        _ => {
+            responses.insert("429".to_owned(), rate_limited.clone().into());
         }
     }
 }

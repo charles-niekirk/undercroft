@@ -1821,6 +1821,212 @@ async fn a_saved_report_records_the_key_that_saved_it(pool: PgPool) {
     assert_eq!(savers, [None, Some(record.public_id)]);
 }
 
+/// The app as production runs it (keys required), with each key allowed
+/// `limit` unexpired saved reports.
+fn keyed_app(reports: &Reports, pool: &PgPool, limit: &str) -> axum::Router {
+    let config = Config::from_lookup(|name| {
+        (name == "UNDERCROFT_SAVED_REPORTS_PER_KEY").then(|| limit.to_owned())
+    })
+    .unwrap();
+    assert_eq!(config.saved_reports_per_key.to_string(), limit);
+    router(
+        AppState::new(Some(pool.clone())).with_reports(reports.clone()),
+        &config,
+    )
+}
+
+/// `POST /v1/reports` with `key`.
+async fn save_with(app: &axum::Router, key: &keys::ApiKey, query: &Value) -> Response<Body> {
+    call(
+        app,
+        Request::post("/v1/reports").header(
+            header::AUTHORIZATION,
+            format!("Bearer {}", key.expose().as_str()),
+        ),
+        Some(query),
+    )
+    .await
+}
+
+fn expires(saved: &Value) -> OffsetDateTime {
+    OffsetDateTime::parse(
+        saved["expires_at"].as_str().unwrap(),
+        &time::format_description::well_known::Rfc3339,
+    )
+    .unwrap()
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_key_past_its_saved_report_cap_is_refused_until_one_expires(pool: PgPool) {
+    let server = MockServer::start().await;
+    serve_postcode(&server).await;
+    serve_sources(&server).await;
+    let start = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap();
+    let clock = Clock::manual(start);
+    let reports = reports_with(
+        &server,
+        Setup {
+            cache: Some(Cache::builder().clock(clock.clone()).build()),
+            ..Setup::default()
+        },
+    );
+    let app = keyed_app(&reports, &pool, "2");
+    let (key, _) = keys::create(&pool, "capped", None).await.unwrap();
+    let (other, _) = keys::create(&pool, "other", None).await.unwrap();
+    let query = json!({ "postcode": "BA1 1LN" });
+
+    let mut held = Vec::new();
+    for _ in 0..2 {
+        let response = save_with(&app, &key, &query).await;
+        assert_eq!(response.status(), StatusCode::CREATED);
+        held.push(expires(&body(response).await));
+        clock.advance(Duration::from_hours(1));
+    }
+
+    // The third is refused until the first of the two expires, and not stored.
+    let refused = save_with(&app, &key, &query).await;
+    let frees_at = *held.iter().min().unwrap();
+    let wait = (frees_at - clock.now()).whole_seconds();
+    assert!(wait > 0);
+    assert_eq!(refused.headers()[header::RETRY_AFTER], wait.to_string());
+    assert_eq!(refused.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(refused.headers()[header::CONTENT_TYPE], PROBLEM_JSON);
+    let problem = body(refused).await;
+    assert_eq!(problem["type"], "urn:undercroft:problem:saved-report-limit");
+    assert!(
+        problem["detail"].as_str().unwrap().contains(" 2 "),
+        "{problem:#}"
+    );
+    assert_eq!(saved_rows(&pool).await, 2);
+
+    // The cap is per key.
+    let response = save_with(&app, &other, &query).await;
+    assert_eq!(response.status(), StatusCode::CREATED);
+
+    // Once one has expired it no longer counts, purged or not.
+    clock.advance(Duration::from_secs(wait.unsigned_abs()));
+    let response = save_with(&app, &key, &query).await;
+    assert_eq!(response.status(), StatusCode::CREATED);
+    assert_eq!(saved_rows(&pool).await, 4);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_lowered_cap_waits_for_enough_reports_to_expire(pool: PgPool) {
+    let server = MockServer::start().await;
+    serve_postcode(&server).await;
+    serve_sources(&server).await;
+    let app = keyed_app(&reports(&server), &pool, "1");
+    let (key, record) = keys::create(&pool, "over", None).await.unwrap();
+    let key_id: i64 = sqlx::query_scalar("SELECT id FROM api_keys WHERE public_id = $1")
+        .bind(&record.public_id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    // Three live reports, saved under a higher cap, and one expired.
+    let now = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap();
+    for (tag, expires) in [
+        (1_u8, now + 3 * DAY),
+        (2, now + DAY),
+        (3, now + 2 * DAY),
+        (4, now - DAY),
+    ] {
+        sqlx::query(
+            "INSERT INTO saved_reports (id_hash, report, saved_at, expires_at, saved_by) \
+             VALUES ($1, '{}', $2, $3, $4)",
+        )
+        .bind(vec![tag; 32])
+        .bind(now - 5 * DAY)
+        .bind(expires)
+        .bind(key_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    let refused = save_with(&app, &key, &json!({ "postcode": "BA1 1LN" })).await;
+
+    // Three live under a cap of one: a place is free only once all three
+    // have gone, the last three days from now (less the moments the request
+    // took). The expired fourth is not counted.
+    let wait: i64 = refused.headers()[header::RETRY_AFTER]
+        .to_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    let three_days = (3 * DAY).as_secs().cast_signed();
+    assert!((three_days - 60..=three_days).contains(&wait), "{wait}");
+    assert_eq!(refused.status(), StatusCode::TOO_MANY_REQUESTS);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn saves_racing_for_a_keys_last_place_get_one_place(pool: PgPool) {
+    let server = MockServer::start().await;
+    serve_postcode(&server).await;
+    serve_sources(&server).await;
+    let reports = reports(&server);
+    let app = keyed_app(&reports, &pool, "1");
+    let (key, _) = keys::create(&pool, "racer", None).await.unwrap();
+    let key = std::sync::Arc::new(key);
+    // Cache the report first, so the saves arrive together.
+    body(
+        call(
+            &app,
+            Request::get("/v1/report?postcode=BA1%201LN").header(
+                header::AUTHORIZATION,
+                format!("Bearer {}", key.expose().as_str()),
+            ),
+            None,
+        )
+        .await,
+    )
+    .await;
+
+    let mut saves = tokio::task::JoinSet::new();
+    for _ in 0..6 {
+        let (app, key) = (app.clone(), key.clone());
+        saves.spawn(async move {
+            save_with(&app, &key, &json!({ "postcode": "BA1 1LN" }))
+                .await
+                .status()
+        });
+    }
+    let mut statuses = saves.join_all().await;
+    statuses.sort();
+
+    assert_eq!(
+        statuses,
+        [
+            StatusCode::CREATED,
+            StatusCode::TOO_MANY_REQUESTS,
+            StatusCode::TOO_MANY_REQUESTS,
+            StatusCode::TOO_MANY_REQUESTS,
+            StatusCode::TOO_MANY_REQUESTS,
+            StatusCode::TOO_MANY_REQUESTS,
+        ]
+    );
+    assert_eq!(saved_rows(&pool).await, 1);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn open_mode_has_no_key_and_so_no_cap(pool: PgPool) {
+    let server = MockServer::start().await;
+    serve_postcode(&server).await;
+    serve_sources(&server).await;
+    let app = router(
+        AppState::new(Some(pool.clone())).with_reports(reports(&server)),
+        &Config {
+            require_api_key: false,
+            saved_reports_per_key: std::num::NonZeroU32::MIN,
+            ..Config::default()
+        },
+    );
+
+    for _ in 0..3 {
+        save(&app, &json!({ "postcode": "BA1 1LN" })).await;
+    }
+    assert_eq!(saved_rows(&pool).await, 3);
+}
+
 #[sqlx::test(migrations = "../../migrations")]
 async fn the_purge_deletes_every_expired_row(pool: PgPool) {
     let now = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap();

@@ -103,7 +103,9 @@ Problem responses are RFC 9457 `application/problem+json`, typed as `Problem`.
 `UndercroftError` (thrown by the stream) carries `status`, `problem`, `slug` (for example
 `rate-limited`) and `retryAfterSeconds`. For REST calls, `retryAfterSeconds(response)` reads
 the header. Honour it on 429 `rate-limited` and 503 `overloaded`. On 503 `report-expiring`
-from `POST /v1/reports`, retry after the header's time and the report is built with fresh data.
+from `POST /v1/reports`, retry after the header's time and the report is built with fresh data. On 429
+`saved-report-limit` from `POST /v1/reports`, the key holds as many unexpired saved reports
+as it may; the header says when enough have expired to save again.
 
 A saved report (`GET /v1/reports/{id}`) that is past its `expires_at` answers 404
 `saved-report-not-found`, the same as an id that never existed. Save a new one to keep it longer.
