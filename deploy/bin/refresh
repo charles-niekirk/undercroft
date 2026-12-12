@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# The scheduled refresh (undercroft-refresh.timer, weekly). Loads each bulk
+# dataset that is due, one after another, through deploy/bin/ingest:
+#
+#   os-open-uprn, onsud  every 6 weeks (42 days), as OS and ONS publish them
+#   police-archive       monthly (28 days)
+#   imd, wimd, radon     yearly (365 days)
+#
+# "Due" is measured from the dataset's last successful load (`datasets.loaded_at`).
+# A dataset never loaded is due now. A run that finds the publisher has no new
+# release changes nothing, so the dataset stays due and is tried next week.
+#
+#   sudo /opt/undercroft/deploy/bin/refresh            # what the timer runs
+#   sudo /opt/undercroft/deploy/bin/refresh --dry-run  # only say what is due
+set -euo pipefail
+# shellcheck source=common.sh
+. "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
+
+dry_run=false
+if [[ ${1:-} == --dry-run ]]; then
+    dry_run=true
+fi
+
+# dataset:days, in the order they are loaded.
+schedule="os-open-uprn:42 onsud:42 police-archive:28 imd:365 wimd:365 radon:365"
+
+failed=()
+for entry in $schedule; do
+    dataset=${entry%%:*}
+    days=${entry##*:}
+    # The datasets table exists once migrations have run; before that, all are due.
+    age=$(psql_value "SELECT coalesce(floor(extract(epoch FROM now() - loaded_at) / 86400)::int, -1)
+        FROM (SELECT max(loaded_at) AS loaded_at FROM datasets WHERE name = '$dataset') d" \
+        2>/dev/null || echo -1)
+    if (( age >= 0 && age < days )); then
+        log "$dataset: loaded $age days ago; due after $days"
+        continue
+    fi
+    if [[ $age -lt 0 ]]; then
+        log "$dataset: never loaded; due"
+    else
+        log "$dataset: loaded $age days ago; due"
+    fi
+    if $dry_run; then
+        continue
+    fi
+    if ! "$bin_dir/ingest" "$dataset"; then
+        failed+=("$dataset")
+    fi
+done
+
+if (( ${#failed[@]} > 0 )); then
+    die "failed: ${failed[*]} (see journalctl -u undercroft-refresh)"
+fi

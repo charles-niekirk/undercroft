@@ -1,0 +1,12 @@
+[Unit]
+Description=Undercroft: load the bulk datasets that are due
+Requires=docker.service
+After=docker.service undercroft.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/undercroft/deploy/bin/refresh
+TimeoutStartSec=12h
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7

@@ -1,0 +1,10 @@
+# Deletes images that no container uses and that were built over two weeks
+# ago. A rollback pulls its pinned image from GHCR again if it was pruned.
+[Unit]
+Description=Undercroft: prune unused Docker images
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/docker image prune --all --force --filter until=336h

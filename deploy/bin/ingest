@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# Loads one bulk dataset with the disk guards around `undercroft ingest`:
+#
+#   sudo /opt/undercroft/deploy/bin/ingest <dataset> [--force]
+#
+# 1. Takes the host-wide ingest lock, so loads run one at a time.
+# 2. Checks there is room for the largest moment of the load (pre-flight), and
+#    refuses to start otherwise.
+# 3. Runs `undercroft ingest` in a one-off `cli` container (1 GB memory cap).
+# 4. After a successful load, deletes the download: the dataset is in PostGIS
+#    and the next refresh fetches the next release anyway.
+#
+# Datasets: os-open-uprn onsud police-archive imd wimd radon.
+set -euo pipefail
+# shellcheck source=common.sh
+. "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
+
+dataset=${1:-}
+shift || true
+[[ -n $dataset ]] || die "usage: ingest <dataset> [--force]"
+
+# For each dataset: the tables its load replaces, the size of a fresh load (from
+# the releases loaded in December 2026, table and indexes), and the download.
+# If the live tables have grown past the estimate, their size is used instead.
+case $dataset in
+    os-open-uprn) tables=(os_open_uprn); table_gb=5.0; download_gb=0.8 ;;
+    onsud) tables=(onsud); table_gb=3.7; download_gb=1.3 ;;
+    police-archive)
+        tables=(police_crimes police_area_months police_lsoa_crime)
+        table_gb=2.7; download_gb=2.0 ;;
+    imd) tables=(imd); table_gb=0.1; download_gb=0.1 ;;
+    wimd) tables=(wimd); table_gb=0.1; download_gb=0.1 ;;
+    radon) tables=(radon_grid); table_gb=0.1; download_gb=0.1 ;;
+    *) die "unknown dataset '$dataset' (os-open-uprn onsud police-archive imd wimd radon)" ;;
+esac
+
+exec 9>"$ingest_lock"
+if ! flock --nonblock 9; then
+    log "another ingest is running; waiting for it (up to 6 hours)"
+    flock --wait 21600 9 || die "gave up waiting for the ingest lock $ingest_lock"
+fi
+
+install -d -m 0700 -o 65532 -g 65532 "$data_dir"
+
+# --- pre-flight -----------------------------------------------------------------
+# Until the swap commits, the old tables and the new staging copy both exist,
+# beside the download and the index builds' sort files:
+#   staging copy      1.25 x the table (room for a release that has grown)
+#   index sort files  0.4 x the table
+#   download          as listed above
+#   reserve           UNDERCROFT_DISK_RESERVE_GB (default 5): WAL, the API's
+#                     cache, logs, and a margin for everything else
+quoted=$(printf "'%s'," "${tables[@]}")
+live=$(psql_value "SELECT coalesce(sum(pg_total_relation_size(c.oid)), 0)
+    FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relname IN (${quoted%,})")
+reserve_gb=$(setting UNDERCROFT_DISK_RESERVE_GB 5)
+need=$(awk -v live="$live" -v t="$table_gb" -v d="$download_gb" -v r="$reserve_gb" -v gb="$GB" \
+    'BEGIN { table = t * gb; if (live > table) table = live;
+             printf "%.0f", table * 1.25 + table * 0.4 + d * gb + r * gb }')
+root=$(docker_root)
+free=$(free_bytes "$root")
+data_free=$(free_bytes "$data_dir")
+if (( data_free < free )); then
+    free=$data_free
+fi
+
+log "$dataset: live tables $(gib "$live"), needs $(gib "$need") free, $(gib "$free") free"
+if (( free < need )); then
+    die "$dataset: not enough disk to load safely; nothing started. Free space first (docs/RUNBOOK.md, \"Disk\")."
+fi
+
+# --- load -----------------------------------------------------------------------
+started=$(date +%s)
+if "$uc" run --rm --no-TTY cli ingest "$dataset" "$@"; then
+    # The download has been loaded (or was already live): delete it, and the
+    # crate's own lock file with it.
+    rm -rf -- "${data_dir:?}/$dataset"
+    log "$dataset: done in $(( $(date +%s) - started )) s; download deleted; $(gib "$(free_bytes "$root")") free"
+else
+    status=$?
+    # The load rolled back, so PostGIS holds only the old tables. The download
+    # is kept, so a retry reuses it (it is verified again first); delete
+    # $data_dir/$dataset to free its space.
+    log "$dataset: FAILED (exit $status) after $(( $(date +%s) - started )) s; the live tables are unchanged"
+    exit "$status"
+fi

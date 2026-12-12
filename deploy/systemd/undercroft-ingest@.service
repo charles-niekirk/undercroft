@@ -1,0 +1,15 @@
+# One dataset, by hand: systemctl start undercroft-ingest@onsud
+# (or run /opt/undercroft/deploy/bin/ingest onsud in a shell).
+[Unit]
+Description=Undercroft: load the %i bulk dataset
+Requires=docker.service
+After=docker.service undercroft.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/undercroft/deploy/bin/ingest %i
+# The largest load takes minutes; a slow download can take much longer.
+TimeoutStartSec=6h
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7

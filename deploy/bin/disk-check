@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Fails (so `systemctl --failed` shows it) when free disk is below
+# UNDERCROFT_DISK_MIN_FREE_GB (default 15: room for the largest reload).
+# Run hourly by undercroft-disk-check.timer, and by hand at any time:
+#
+#   sudo /opt/undercroft/deploy/bin/disk-check
+set -euo pipefail
+# shellcheck source=common.sh
+. "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
+
+min_gb=$(setting UNDERCROFT_DISK_MIN_FREE_GB 15)
+root=$(docker_root)
+free=$(free_bytes "$root")
+
+summary="$(gib "$free") free on $root (alert below $min_gb GiB)"
+if (( free < min_gb * GB )); then
+    log "LOW DISK: $summary"
+    du -sh "$data_dir" "$backup_dir" 2>/dev/null >&2 || true
+    docker system df >&2 || true
+    exit 1
+fi
+log "$summary"

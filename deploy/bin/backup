@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Backs up the tables that cannot be rebuilt, encrypts the dump, and copies it
+# off the box (undercroft-backup.timer, daily). docs/RUNBOOK.md, "Backups".
+#
+# Dumped (data only; the schema comes from the migrations):
+#   api_keys           client API keys (public ids, names, Argon2id hashes)
+#   saved_reports      saved report snapshots (hold EPC data: personal data)
+#   datasets           which bulk release is loaded, with its attribution
+#   _sqlx_migrations   which migrations had run, to check a restore against
+# Not dumped: the bulk datasets (re-ingest them) and cache_entries (a cache).
+#
+# Settings, from the env file:
+#   UNDERCROFT_BACKUP_AGE_RECIPIENT  age public key (age1...). Required: the dump
+#                                    is encrypted to it before leaving the box,
+#                                    and its private key is never on the box.
+#   UNDERCROFT_BACKUP_RSYNC_TARGET   rsync destination, e.g.
+#                                    backup@host.example:/srv/backups/undercroft/
+#   UNDERCROFT_BACKUP_SSH_KEY        SSH key for that (default
+#                                    /etc/undercroft/backup_ed25519)
+#   UNDERCROFT_BACKUP_KEEP_DAYS      days of local copies kept (default 14)
+set -euo pipefail
+# shellcheck source=common.sh
+. "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
+
+recipient=$(setting UNDERCROFT_BACKUP_AGE_RECIPIENT)
+target=$(setting UNDERCROFT_BACKUP_RSYNC_TARGET)
+ssh_key=$(setting UNDERCROFT_BACKUP_SSH_KEY /etc/undercroft/backup_ed25519)
+keep_days=$(setting UNDERCROFT_BACKUP_KEEP_DAYS 14)
+
+[[ $recipient == age1* ]] || die "set UNDERCROFT_BACKUP_AGE_RECIPIENT to an age public key"
+command -v age >/dev/null || die "age is not installed (apt install age)"
+
+install -d -m 0700 "$backup_dir"
+stamp=$(date -u +%Y%m%dT%H%M%SZ)
+dump="undercroft-$stamp.dump"
+
+# The dump is written by the `backup` container (pg_dump 17, as the server),
+# into $backup_dir, then encrypted here and the plain copy removed.
+"$uc" run --rm --no-TTY backup pg_dump --format=custom --data-only --compress=6 \
+    --table=api_keys --table=saved_reports --table=datasets --table=_sqlx_migrations \
+    --file="/backups/$dump"
+age --encrypt --recipient "$recipient" --output "$backup_dir/$dump.age" "$backup_dir/$dump"
+rm -f -- "${backup_dir:?}/$dump"
+chmod 0600 "$backup_dir/$dump.age"
+log "wrote $backup_dir/$dump.age ($(du -h "$backup_dir/$dump.age" | cut -f1))"
+
+find "$backup_dir" -maxdepth 1 -name 'undercroft-*.dump.age' -mtime +"$keep_days" -delete
+
+if [[ -z $target ]]; then
+    die "UNDERCROFT_BACKUP_RSYNC_TARGET is not set: the backup is only on this box"
+fi
+rsync --archive --timeout=300 \
+    -e "ssh -i $ssh_key -o BatchMode=yes -o IdentitiesOnly=yes" \
+    "$backup_dir/$dump.age" "$target"
+log "copied $dump.age to $target"

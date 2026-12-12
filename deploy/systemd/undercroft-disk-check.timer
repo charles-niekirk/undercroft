@@ -1,0 +1,9 @@
+[Unit]
+Description=Undercroft: hourly free disk check
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+
+[Install]
+WantedBy=timers.target
