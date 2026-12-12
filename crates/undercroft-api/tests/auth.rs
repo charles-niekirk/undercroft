@@ -308,23 +308,29 @@ fn openapi_documents_the_bearer_key_on_v1_only() {
 
     let paths = doc["paths"].as_object().unwrap();
     for (path, item) in paths {
-        let get = &item["get"];
-        if path.starts_with("/v1/") {
-            assert_eq!(
-                get["security"],
-                serde_json::json!([{"api_key": []}]),
-                "{path}"
-            );
-            assert!(get["responses"]["401"].is_object(), "{path}");
-            assert!(
-                get["responses"]["429"]["headers"]["Retry-After"].is_object(),
-                "{path}"
-            );
-        } else {
-            assert!(get.get("security").is_none(), "{path} must stay open");
+        // Every operation: `POST /v1/reports` has no GET.
+        for (method, operation) in item.as_object().unwrap() {
+            if path.starts_with("/v1/") {
+                assert_eq!(
+                    operation["security"],
+                    serde_json::json!([{"api_key": []}]),
+                    "{method} {path}"
+                );
+                assert!(operation["responses"]["401"].is_object(), "{method} {path}");
+                assert!(
+                    operation["responses"]["429"]["headers"]["Retry-After"].is_object(),
+                    "{method} {path}"
+                );
+            } else {
+                assert!(
+                    operation.get("security").is_none(),
+                    "{method} {path} must stay open"
+                );
+            }
         }
     }
     assert!(paths.contains_key("/healthz") && paths.contains_key("/v1/report"));
+    assert!(paths["/v1/reports"]["post"].is_object());
 }
 
 #[tokio::test]

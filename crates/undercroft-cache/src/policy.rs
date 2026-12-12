@@ -121,6 +121,17 @@ impl Policy {
         )
     }
 
+    /// The longest an entry for `source` cached for `ttl` is kept, from when
+    /// it was fetched: its TTL and stale window, within the ceiling. Worked
+    /// out by [`timing`](Self::timing), so it is what the cache does.
+    pub(crate) fn retention(&self, source: SourceId, ttl: Duration) -> Duration {
+        let fetched_at = OffsetDateTime::UNIX_EPOCH;
+        let timing = self.timing(source, fetched_at, ttl);
+        (timing.stale_until - fetched_at)
+            .try_into()
+            .unwrap_or(Duration::MAX)
+    }
+
     /// Re-applies `source`'s ceiling to a stored timing, so entries written
     /// before a ceiling was lowered still respect it.
     pub(crate) fn clamp(&self, source: SourceId, timing: Timing) -> Timing {
@@ -161,6 +172,22 @@ mod tests {
     const DAY: Duration = days(1);
 
     const T0: OffsetDateTime = datetime!(2026-12-07 12:00 UTC);
+
+    #[test]
+    fn retention_is_the_ttl_and_stale_window_within_the_ceiling() {
+        let policy = Policy::default();
+
+        assert_eq!(
+            policy.retention(SourceId::OfcomBroadband, 7 * DAY),
+            14 * DAY
+        );
+        assert_eq!(
+            policy.retention(SourceId::OfcomBroadband, 28 * DAY),
+            30 * DAY
+        );
+        assert_eq!(policy.retention(SourceId::Epc, 30 * DAY), 30 * DAY);
+        assert_eq!(policy.retention(SourceId::PlanningData, 7 * DAY), 14 * DAY);
+    }
 
     #[test]
     fn ofcom_ttl_is_clamped_to_30_days() {

@@ -301,6 +301,361 @@ expression: "undercroft_api::openapi()"
         ]
       }
     },
+    "/v1/report/stream": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "The Catch Cards for a property, as Server-Sent Events.",
+        "description": "The same report as `GET /v1/report`: the same sources, the same deadline,\nand the same cache. Each card is sent as an event named `card`, whose data\nis a `CatchCard`, as soon as its source has finished. A source that does\nnot cover the property, or is still running at the deadline, has its\n`UNAVAILABLE` card sent after the others. Last comes one event named\n`summary`, whose data is a `ReportSummary`, and the stream ends.\n\nCards with the same `id` replace one another: the last one sent is the\nreport's. Comment lines keep the connection open while sources run. A\ncached report is sent at once.\n\nErrors before the stream starts (a bad query, a postcode that cannot be\ngeocoded) are problem+json responses with the status `GET /v1/report`\ngives. If the report fails after the stream has started, which should\nnot happen, an `error` event (data: `Problem`) ends it in place of the\nsummary: a stream that ends without a `summary` is a failed report. A\nclient that disconnects cancels its report.",
+        "operationId": "report_stream",
+        "parameters": [
+          {
+            "name": "postcode",
+            "in": "query",
+            "description": "The property's postcode.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Postcode"
+            }
+          },
+          {
+            "name": "uprn",
+            "in": "query",
+            "description": "The property's UPRN, for building-level precision in Great Britain.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Uprn"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The report as an event stream: one `card` event (data: `CatchCard`) per card, then one `summary` event (data: `ReportSummary`), or an `error` event (data: `Problem`) if the report failed",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No live API key: missing, malformed, unknown and revoked keys alike (`unauthorized`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The postcode is unknown, terminated, or has no location yet (`postcode-not-found`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The postcode or UPRN is invalid (`invalid-postcode`, `invalid-uprn`), or the postcode is in the Channel Islands or the Isle of Man (`unsupported-territory`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "This API key's rate limit is used up (`rate-limited`)",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds to wait before retrying"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error (`internal`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The postcode lookup service is down (`geocoder-unavailable`), or reports are not configured (`not-ready`); or API keys cannot be checked (`not-ready`), or too many key checks are running (`overloaded`, with `Retry-After`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The postcode lookup did not finish in time (`timeout`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
+    "/v1/reports": {
+      "post": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "Saves a report to share or export.",
+        "description": "Builds the report for `postcode` (and `uprn`) as `GET /v1/report` does,\ncached report included, and saves it as it is. The response holds the\nsaved report's `id`: fetch it again with `GET /v1/reports/{id}` until\n`expires_at`, using any API key.\n\nA saved report expires 30 days after it is saved at most, and sooner when\na card's data may not be held that long under its source's terms: Ofcom's\nbroadband data 14 days, and EPC data 30 days, from when each was fetched.\nA report whose snapshot would have less than an hour left is not saved\n(`report-expiring`): retry after `Retry-After`, when that data is fetched\nafresh.",
+        "operationId": "save",
+        "requestBody": {
+          "description": "The property to report on, as for `GET /v1/report`",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportQuery"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The report, saved",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The saved report's address"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not a JSON object with a `postcode` (`invalid-body`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No live API key: missing, malformed, unknown and revoked keys alike (`unauthorized`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The postcode is unknown, terminated, or has no location yet (`postcode-not-found`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The postcode or UPRN is invalid (`invalid-postcode`, `invalid-uprn`), or the postcode is in the Channel Islands or the Isle of Man (`unsupported-territory`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "This API key's rate limit is used up (`rate-limited`)",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds to wait before retrying"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error (`internal`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The postcode lookup service is down (`geocoder-unavailable`), reports or the database are not available (`not-ready`), or the report holds data that may be kept for less than an hour more (`report-expiring`, with `Retry-After`); or API keys cannot be checked (`not-ready`), or too many key checks are running (`overloaded`, with `Retry-After`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The postcode lookup did not finish in time, or the request ran past the server's time limit (`timeout`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
+    "/v1/reports/{id}": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "A saved report, exactly as it was saved.",
+        "description": "Any live API key can fetch any saved report: the id is what grants access,\nso share it only with whoever should see the report. An id that was never\nissued and one whose report has expired get the same 404.",
+        "operationId": "fetch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The saved report's id, from `POST /v1/reports`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The saved report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedReport"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No live API key: missing, malformed, unknown and revoked keys alike (`unauthorized`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No saved report has this id, or it has expired (`saved-report-not-found`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "This API key's rate limit is used up (`rate-limited`)",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds to wait before retrying"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error (`internal`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Reports or the database are not available (`not-ready`); or API keys cannot be checked (`not-ready`), or too many key checks are running (`overloaded`, with `Retry-After`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
     "/v1/sources": {
       "get": {
         "tags": [
@@ -782,7 +1137,7 @@ expression: "undercroft_api::openapi()"
       },
       "Problem": {
         "type": "object",
-        "description": "An RFC 9457 problem details object.\n\n`type` is `urn:undercroft:problem:<slug>`, where the slug is one of:\n\n- `invalid-postcode` (422): the postcode is missing or not a UK postcode.\n- `invalid-uprn` (422): the UPRN is not 1 to 12 digits.\n- `unsupported-territory` (422): the postcode is in the Channel Islands or\n  the Isle of Man.\n- `postcode-not-found` (404): the postcode is unknown, terminated, or has\n  no location yet.\n- `unauthorized` (401): `/v1` needs `Authorization: Bearer <key>` with a\n  live API key. Missing, malformed, unknown and revoked keys all get the\n  same body.\n- `rate-limited` (429): this API key has used its requests for now;\n  `Retry-After` says how many seconds to wait.\n- `route-not-found` (404) and `method-not-allowed` (405).\n- `geocoder-unavailable` (503): the postcode lookup service is down.\n- `not-ready` (503): a dependency the endpoint needs is not available.\n- `overloaded` (503): too many API key checks are running; `Retry-After`\n  says when to try again.\n- `timeout` (504): the postcode lookup, or the request as a whole, took too\n  long.\n- `internal` (500): an unexpected error; details stay in the server's logs.",
+        "description": "An RFC 9457 problem details object.\n\n`type` is `urn:undercroft:problem:<slug>`, where the slug is one of:\n\n- `invalid-postcode` (422): the postcode is missing or not a UK postcode.\n- `invalid-uprn` (422): the UPRN is not 1 to 12 digits.\n- `unsupported-territory` (422): the postcode is in the Channel Islands or\n  the Isle of Man.\n- `postcode-not-found` (404): the postcode is unknown, terminated, or has\n  no location yet.\n- `unauthorized` (401): `/v1` needs `Authorization: Bearer <key>` with a\n  live API key. Missing, malformed, unknown and revoked keys all get the\n  same body.\n- `rate-limited` (429): this API key has used its requests for now;\n  `Retry-After` says how many seconds to wait.\n- `invalid-body` (400): a request body that is not the JSON the endpoint\n  takes.\n- `saved-report-not-found` (404): no saved report has this id, or it has\n  expired. The two are not told apart.\n- `route-not-found` (404) and `method-not-allowed` (405).\n- `geocoder-unavailable` (503): the postcode lookup service is down.\n- `not-ready` (503): a dependency the endpoint needs is not available.\n- `overloaded` (503): too many API key checks are running; `Retry-After`\n  says when to try again.\n- `report-expiring` (503): a report to save holds data that may be kept\n  for less than an hour more; `Retry-After` says when fresh data can be\n  fetched.\n- `timeout` (504): the postcode lookup, or the request as a whole, took too\n  long.\n- `internal` (500): an unexpected error; details stay in the server's logs.",
         "required": [
           "type",
           "title",
@@ -969,6 +1324,99 @@ expression: "undercroft_api::openapi()"
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "ReportSummary": {
+        "type": "object",
+        "description": "The `summary` event: everything in the report but its cards, which came\nbefore it as `card` events. With the cards, it is the report\n`GET /v1/report` returns.",
+        "required": [
+          "query",
+          "generated_at",
+          "precision",
+          "coordinates",
+          "jurisdiction",
+          "summary",
+          "attributions",
+          "card_ids"
+        ],
+        "properties": {
+          "attributions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Attribution"
+            },
+            "description": "Attributions required by the sources used, de-duplicated."
+          },
+          "card_ids": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CardId"
+            },
+            "description": "The report's card ids, in the order `GET /v1/report` lists them:\n`RED` first, `UNAVAILABLE` last. Each was sent as a `card` event; where\none id was sent twice, the later card is the report's."
+          },
+          "coordinates": {
+            "$ref": "#/components/schemas/Coordinates"
+          },
+          "generated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the report was assembled."
+          },
+          "jurisdiction": {
+            "$ref": "#/components/schemas/Jurisdiction"
+          },
+          "precision": {
+            "$ref": "#/components/schemas/Precision"
+          },
+          "precision_note": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PrecisionNote",
+                "description": "Set when the request named a UPRN but the report fell back to the\npostcode's centre, saying why."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "query": {
+            "$ref": "#/components/schemas/ReportQuery"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/Summary",
+            "description": "Card counts by severity, over the cards as the report keeps them."
+          }
+        }
+      },
+      "SavedReport": {
+        "type": "object",
+        "description": "A saved report, as `POST /v1/reports` and `GET /v1/reports/{id}` return it.",
+        "required": [
+          "id",
+          "saved_at",
+          "expires_at",
+          "report"
+        ],
+        "properties": {
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it expires: it is gone from then on. At most 30 days after it was\nsaved, and sooner when a card's data may not be held that long."
+          },
+          "id": {
+            "type": "string",
+            "description": "The saved report's id, `rpt_` and 48 hex digits. It is the only way to\nfetch the report again: keep it secret from anyone who should not.",
+            "example": "rpt_0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a6978"
+          },
+          "report": {
+            "$ref": "#/components/schemas/PropertyReport",
+            "description": "The report exactly as it was when saved."
+          },
+          "saved_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the report was saved."
           }
         }
       },

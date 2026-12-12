@@ -108,11 +108,16 @@ pub fn router(state: AppState, config: &Config) -> Router {
 
 fn cors(origins: &CorsOrigins) -> CorsLayer {
     let layer = CorsLayer::new()
-        .allow_methods([Method::GET, Method::HEAD, Method::OPTIONS])
+        .allow_methods([Method::GET, Method::HEAD, Method::POST, Method::OPTIONS])
         // Echo the requested headers rather than `*`: browsers never let a
         // `*` cover `Authorization`, which carries the API key.
         .allow_headers(AllowHeaders::mirror_request())
-        .expose_headers([REQUEST_ID, header::RETRY_AFTER, header::WWW_AUTHENTICATE]);
+        .expose_headers([
+            REQUEST_ID,
+            header::LOCATION,
+            header::RETRY_AFTER,
+            header::WWW_AUTHENTICATE,
+        ]);
     match origins {
         CorsOrigins::Any => layer.allow_origin(Any),
         CorsOrigins::List(list) => layer.allow_origin(list.clone()),

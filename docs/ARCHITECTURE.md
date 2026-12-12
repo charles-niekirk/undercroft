@@ -307,6 +307,76 @@ Clients send `Authorization: Bearer <key>` on every `/v1` request (PR 5.1,
   deployment that forgets the variable is closed; any value other than `true`
   or `false` stops the server starting.
 
+## Streaming and saved reports
+
+### `GET /v1/report/stream`
+
+The stream (PR 5.3, `undercroft-api/src/stream.rs`) is `/v1/report` sent as Server-Sent
+Events, built the same way:
+
+- **One run.** The query is parsed and the postcode geocoded first, so those failures are
+  problem+json with `/v1/report`'s statuses. Then `Engine::run_streaming` does exactly
+  what `run_until` does (same sources, stand-ins, deadline, cache rule) and hands each card
+  to the stream as its source finishes: a `card` event. Out-of-jurisdiction stand-ins
+  wait until every covering source has answered, since whether one is shown depends on
+  them, and a source cancelled at the deadline gets its `TIMEOUT` card then. Once the report
+  is assembled, any card it keeps differently from what was sent (a duplicate id, a source
+  bug) is sent again, so the last card per id is the report's. A `summary` event with the
+  rest of the report and its card order ends the stream. If the run panics or the summary
+  cannot be written, an `error` event (a problem+json `internal`) ends it instead: a stream
+  without a `summary` is a failed report.
+- **One cache.** A report in the report cache streams at once. A streamed report is kept by
+  the same code as `/v1/report`'s (`Reports::keep`): the same TTL, the same
+  `mark_incomplete` and transient-reason rules, and nothing when a UPRN lookup failed.
+- **Disconnects.** The fan-out runs on its own task in the request's `http` span, so
+  `source.run` spans still nest under it. Dropping the stream aborts that task, which
+  cancels the report's own sources, as dropping a `/v1/report` request does. Their upstream
+  fetches are cache flights, detached from every caller, so a report sharing one still gets
+  it.
+- **Keep-alive.** A comment every 3 s (`DEFAULT_STREAM_KEEP_ALIVE`) while sources run.
+  Compression skips `text/event-stream`, and the response carries `X-Accel-Buffering: no`
+  for nginx-style proxies, so events are not held back.
+- One stream is one request to the API-key rate limit, and the `http` span records the
+  route template `/v1/report/stream`, never the query.
+
+### Saved reports
+
+`POST /v1/reports` saves the report `/v1/report` would give for a query (cached or new);
+`GET /v1/reports/{id}` returns it (`undercroft-api/src/saved.rs`, table `saved_reports`).
+
+- **Exactly as saved.** The report's JSON is stored as `json` (text kept as written), and
+  returned as stored, with each card's original `retrieved_at`, `data_as_of` and flags,
+  plus `saved_at` and `expires_at`.
+- **Ids** are `rpt_` and 48 hex digits: 192 bits from the OS CSPRNG, never sequential and
+  never derived from the postcode or UPRN. Only the id's SHA-256 is stored, so the table
+  cannot be turned back into links. A malformed, unknown or expired id gets one
+  `404 saved-report-not-found`, with no other detail.
+- **Keys.** Both routes are under `/v1`, so both need an API key and use its rate limit.
+  Any live key can fetch any saved report: the id is the capability, which lets a client
+  share a report between its own users. Snapshots are never public, because they hold
+  licensed data that needs its attributions and EPC data, which is personal data.
+- **Expiry is set by licence.** A snapshot is a copy of each card's data, so it may not
+  outlive the strictest limit among them. The whole snapshot expires at the earliest of
+  30 days after saving (`SAVED_REPORT_TTL`) and, for each card whose source's terms limit
+  retention, that limit after the card's data was fetched (`retrieved_at`, or the save
+  time for an `UNAVAILABLE` card). The limit is how long the cache itself keeps that
+  source's data, computed in one place (`Policy::retention`: TTL plus stale window, within
+  the `DEFAULT_MAX_TTLS` ceiling) and read through `Engine::retention_limit`: Ofcom 14
+  days, EPC 30 days (its TTL). Only sources with a ceiling are limited. Capping the whole
+  snapshot was chosen over stripping cards, so a saved report is never a partial copy of
+  what was shown. See DATA-LICENCES.md.
+- **Never too short.** A snapshot that would live under an hour (`MIN_SAVED_LIFETIME`),
+  because a cached card is nearly at its limit, is refused before the insert with `503
+  report-expiring` and a `Retry-After` for when that cache entry runs out and is fetched
+  afresh. The table's `CHECK (saved_at < expires_at)` is never what refuses it.
+- **Who saved it.** `saved_by` references `api_keys (id)` (`ON DELETE SET NULL`), and is
+  `NULL` when keys are not required. Nothing yet caps saves per key; 5.5 adds that.
+- **Purge.** A snapshot past `expires_at` is never served. `serve` deletes expired rows
+  every hour (`saved::spawn_purge_job`, with the cache purge), so a row outlives its expiry
+  by at most an hour.
+- **Not logged.** Ids, postcodes, UPRNs and report bodies are not logged; the `http` span
+  has the route template `/v1/reports/{id}`.
+
 ## Resilience
 
 - Each source has its own connect and overall timeouts (typically 3–5 s). The report

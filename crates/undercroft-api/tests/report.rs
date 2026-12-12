@@ -8,13 +8,16 @@ use std::time::Duration;
 
 use axum::{
     body::Body,
-    http::{Response, StatusCode, header},
+    http::{Request, Response, StatusCode, header},
 };
-use common::{Setup, UprnRow, body, card, get, load_radon, load_uprns, reports_from, stable};
+use common::{
+    Events, Setup, UprnRow, body, card, get, load_radon, load_uprns, reports_from, stable,
+};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use time::OffsetDateTime;
-use undercroft_api::{PROBLEM_JSON, Reports};
+use tower::ServiceExt as _;
+use undercroft_api::{AppState, Config, PROBLEM_JSON, Reports, keys, router};
 use undercroft_cache::{Cache, Clock};
 use undercroft_sources::{Overrides, SourcesConfig, broadband::OfcomKey, epc::EpcToken};
 use undercroft_upstream::{RateLimit, Url};
@@ -656,7 +659,7 @@ async fn the_uprn_is_part_of_the_key_and_a_stale_geocode_is_not_cached() {
 async fn a_slow_source_still_answers_within_the_deadline_and_is_not_cached() {
     let server = MockServer::start().await;
     serve_postcode(&server).await;
-    // One month of crime hangs; everything else answers at once.
+    // The latest month of crime hangs; everything else answers at once.
     serve_month(
         &server,
         "2026-09",
@@ -689,6 +692,248 @@ async fn a_slow_source_still_answers_within_the_deadline_and_is_not_cached() {
     // Crime was incomplete, so the next request assembles the report again.
     let second = body(get(&reports, "/v1/report?postcode=BA1%201LN").await).await;
     assert_ne!(second["generated_at"], first["generated_at"]);
+}
+
+// --- streaming ------------------------------------------------------------------
+
+const STREAM: &str = "/v1/report/stream?postcode=BA1%201LN";
+
+async fn stream(reports: &Reports, uri: &str) -> Events {
+    let response = get(reports, uri).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.headers()[header::CONTENT_TYPE],
+        "text/event-stream"
+    );
+    // So a proxy such as nginx passes each event on as it comes.
+    assert_eq!(response.headers()["x-accel-buffering"], "no");
+    Events::read(response).await
+}
+
+#[tokio::test]
+async fn a_stream_adds_up_to_the_report_v1_report_gives() {
+    let server = MockServer::start().await;
+    serve_postcode(&server).await;
+    serve_sources(&server).await;
+    // Two deployments, each with its own caches, so both build it live.
+    let plain = body(get(&reports(&server), "/v1/report?postcode=BA1%201LN").await).await;
+    let events = stream(&reports(&server), STREAM).await;
+
+    // Every card once (no source here sends an id twice), then the summary.
+    let streamed = events.report();
+    assert_eq!(
+        events.cards().len(),
+        plain["cards"].as_array().unwrap().len()
+    );
+    // Alike but for the times each was fetched and assembled.
+    assert_eq!(stable(streamed), stable(plain.clone()));
+    assert_eq!(events.summary()["summary"], plain["summary"]);
+    assert_eq!(events.summary()["attributions"], plain["attributions"]);
+    for card in events.cards() {
+        if card["severity"] != "UNAVAILABLE" {
+            assert_eq!(card["provenance"]["cached"], false, "{card:#}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_streamed_report_is_cached_for_v1_report_and_streams_again_at_once() {
+    let server = MockServer::start().await;
+    serve_postcode(&server).await;
+    serve_sources(&server).await;
+    let reports = reports(&server);
+
+    let live = stream(&reports, STREAM).await.report();
+    let asked = server.received_requests().await.unwrap().len();
+    let cached = body(get(&reports, "/v1/report?postcode=BA11LN").await).await;
+    let again = stream(&reports, "/v1/report/stream?postcode=ba1+1ln").await;
+
+    assert_eq!(server.received_requests().await.unwrap().len(), asked);
+    assert_eq!(cached["generated_at"], live["generated_at"]);
+    assert_eq!(again.report(), cached);
+    // From the cache: in the report's order.
+    let order: Vec<_> = again
+        .cards()
+        .iter()
+        .map(|card| card["id"].clone())
+        .collect();
+    assert_eq!(
+        Value::Array(order),
+        again.summary()["card_ids"],
+        "a cached report is sent in order"
+    );
+    for card in again.cards() {
+        if card["severity"] != "UNAVAILABLE" {
+            assert_eq!(card["provenance"]["cached"], true, "{card:#}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_report_cached_by_v1_report_streams_at_once() {
+    let server = MockServer::start().await;
+    serve_postcode(&server).await;
+    serve_sources(&server).await;
+    let reports = reports(&server);
+
+    body(get(&reports, "/v1/report?postcode=BA1%201LN").await).await;
+    let asked = server.received_requests().await.unwrap().len();
+    let cached = body(get(&reports, "/v1/report?postcode=BA1%201LN").await).await;
+    let events = stream(&reports, STREAM).await;
+
+    assert_eq!(server.received_requests().await.unwrap().len(), asked);
+    assert_eq!(events.report(), cached);
+}
+
+#[tokio::test]
+async fn a_stream_with_a_failed_source_is_not_cached() {
+    let server = MockServer::start().await;
+    serve_postcode(&server).await;
+    serve_month(&server, "2026-09", ResponseTemplate::new(503)).await;
+    serve_sources(&server).await;
+    let reports = reports(&server);
+
+    let first = stream(&reports, STREAM).await.report();
+    let crime = card(&first, "crime.street");
+    assert_eq!(crime["unavailable_reason"], "UPSTREAM_ERROR", "{crime:#}");
+    let failed_month = asked_for(&server, "2026-09").await;
+    let second = body(get(&reports, "/v1/report?postcode=BA1%201LN").await).await;
+
+    assert_ne!(second["generated_at"], first["generated_at"]);
+    assert!(asked_for(&server, "2026-09").await > failed_month);
+}
+
+#[tokio::test]
+async fn a_source_past_the_deadline_gets_its_card_before_the_summary() {
+    let server = MockServer::start().await;
+    serve_postcode(&server).await;
+    // The latest month of crime hangs; everything else answers at once.
+    serve_month(
+        &server,
+        "2026-09",
+        json_body(&burglaries("2026-09", 3)).set_delay(Duration::from_secs(30)),
+    )
+    .await;
+    serve_sources(&server).await;
+    let reports = reports_with(
+        &server,
+        Setup {
+            deadline: Some(Duration::from_secs(1)),
+            ..Setup::default()
+        },
+    )
+    .with_stream_keep_alive(Duration::from_millis(100));
+
+    let started = std::time::Instant::now();
+    let events = stream(&reports, STREAM).await;
+    let took = started.elapsed();
+
+    assert!(took < Duration::from_millis(1_500), "{took:?}");
+    assert!(events.comments > 0, "keep-alives while crime ran");
+    let report = events.report();
+    // The hung month is the latest, which crime cannot do without, so it
+    // has nothing to show by the deadline: the engine's stand-in.
+    let crime = card(&report, "crime.street");
+    assert_eq!(crime["severity"], "UNAVAILABLE", "{crime:#}");
+    assert_eq!(crime["unavailable_reason"], "TIMEOUT", "{crime:#}");
+    // The first cards came long before the slow one.
+    let first = events.cards()[0]["id"].clone();
+    assert_ne!(first, "crime.street");
+
+    // Crime was incomplete, so nothing was cached.
+    let again = stream(&reports, STREAM).await;
+    assert_ne!(
+        again.summary()["generated_at"],
+        events.summary()["generated_at"]
+    );
+}
+
+#[tokio::test]
+async fn a_client_leaving_cancels_nothing_another_report_waits_on() {
+    let server = MockServer::start().await;
+    serve_postcode(&server).await;
+    serve_month(
+        &server,
+        "2026-09",
+        json_body(&burglaries("2026-09", 3)).set_delay(Duration::from_millis(800)),
+    )
+    .await;
+    serve_sources(&server).await;
+    let reports = reports(&server);
+
+    // The stream starts the slow fetch, then its client goes away.
+    let response = get(&reports, STREAM).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    let waiting = tokio::spawn({
+        let reports = reports.clone();
+        async move { body(get(&reports, "/v1/report?postcode=BA1%201LN").await).await }
+    });
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    drop(response);
+
+    let report = waiting.await.unwrap();
+    let crime = card(&report, "crime.street");
+    assert_eq!(
+        crime["details"]["period"]["months_covered"], 12,
+        "{crime:#}"
+    );
+    assert_eq!(asked_for(&server, "2026-09").await, 1, "one shared fetch");
+}
+
+#[tokio::test]
+async fn a_stream_that_cannot_geocode_is_a_problem_not_a_stream() {
+    let server = MockServer::start().await;
+    serve(&server, "/postcodes/BA11LN", ResponseTemplate::new(500)).await;
+    let reports = reports(&server);
+
+    let response = get(&reports, STREAM).await;
+    assert_eq!(
+        problem(response, StatusCode::SERVICE_UNAVAILABLE).await,
+        "geocoder-unavailable"
+    );
+    let response = get(&reports, "/v1/report/stream?postcode=NOPE").await;
+    assert_eq!(
+        problem(response, StatusCode::UNPROCESSABLE_ENTITY).await,
+        "invalid-postcode"
+    );
+}
+
+// This belongs with the key tests in auth.rs, but there it made
+// `the_http_span_names_the_route_for_admitted_and_refused_keys` flaky (2 runs
+// in 25): a stream's spans, in another test of the same binary, race that
+// test's thread-local subscriber for the callsites' cached interest.
+// `tracing::callsite::rebuild_interest_cache()` after `set_default` did not
+// help (still 2 in 40), so it lives here, in a binary that captures no spans.
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_stream_needs_a_key_and_is_one_request_against_its_rate(pool: PgPool) {
+    let server = MockServer::start().await;
+    serve_postcode(&server).await;
+    serve_sources(&server).await;
+    let rate = std::num::NonZeroU32::new(1);
+    let (key, _) = keys::create(&pool, "one a minute", rate).await.unwrap();
+    // As production runs: `UNDERCROFT_REQUIRE_API_KEY` unset.
+    let app = router(
+        AppState::new(Some(pool)).with_reports(reports(&server)),
+        &Config::from_lookup(|_| None).unwrap(),
+    );
+    let call = |authorization: Option<String>| {
+        let mut request = Request::get(STREAM);
+        if let Some(value) = authorization {
+            request = request.header(header::AUTHORIZATION, value);
+        }
+        app.clone().oneshot(request.body(Body::empty()).unwrap())
+    };
+    let authorization = format!("Bearer {}", key.expose().as_str());
+
+    let refused = call(None).await.unwrap();
+    assert_eq!(refused.status(), StatusCode::UNAUTHORIZED);
+    let streamed = call(Some(authorization.clone())).await.unwrap();
+    assert_eq!(streamed.status(), StatusCode::OK);
+    Events::read(streamed).await.summary();
+    // One stream was one request: the key's one a minute is spent.
+    let limited = call(Some(authorization)).await.unwrap();
+    assert_eq!(limited.status(), StatusCode::TOO_MANY_REQUESTS);
 }
 
 // --- geocoding failures ---------------------------------------------------------
@@ -1255,4 +1500,424 @@ async fn a_failed_uprn_lookup_is_not_cached(pool: PgPool) {
 
     assert_eq!(first["precision_note"]["reason"], "UPRN_LOOKUP_UNAVAILABLE");
     assert_ne!(first["generated_at"], second["generated_at"]);
+}
+
+// --- saved reports --------------------------------------------------------------
+
+const DAY: Duration = Duration::from_hours(24);
+
+/// The app with a database for saved reports, in open mode.
+fn app_with_db(reports: &Reports, pool: &PgPool) -> axum::Router {
+    router(
+        AppState::new(Some(pool.clone())).with_reports(reports.clone()),
+        &Config {
+            require_api_key: false,
+            ..Config::default()
+        },
+    )
+}
+
+async fn call(
+    app: &axum::Router,
+    request: axum::http::request::Builder,
+    body: Option<&Value>,
+) -> Response<Body> {
+    let request = match body {
+        Some(body) => request
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string())),
+        None => request.body(Body::empty()),
+    };
+    app.clone().oneshot(request.unwrap()).await.unwrap()
+}
+
+async fn save(app: &axum::Router, query: &Value) -> Value {
+    let response = call(app, Request::post("/v1/reports"), Some(query)).await;
+    assert_eq!(response.status(), StatusCode::CREATED);
+    assert_eq!(
+        response.headers()[header::CACHE_CONTROL],
+        "private, no-store"
+    );
+    let location = response.headers()[header::LOCATION]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    let saved = body(response).await;
+    assert_eq!(
+        location,
+        format!("/v1/reports/{}", saved["id"].as_str().unwrap())
+    );
+    saved
+}
+
+async fn fetch(app: &axum::Router, id: &str) -> Response<Body> {
+    call(app, Request::get(format!("/v1/reports/{id}")), None).await
+}
+
+fn rfc3339(at: OffsetDateTime) -> Value {
+    json!(
+        at.format(&time::format_description::well_known::Rfc3339)
+            .unwrap()
+    )
+}
+
+async fn saved_rows(pool: &PgPool) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM saved_reports")
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_saved_report_comes_back_exactly_as_saved(pool: PgPool) {
+    load_bath(&pool).await;
+    let server = MockServer::start().await;
+    serve_postcode(&server).await;
+    serve_sources(&server).await;
+    serve_certificate(&server).await;
+    let start = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap();
+    let clock = Clock::manual(start);
+    let reports = reports_with(
+        &server,
+        Setup {
+            cache: Some(Cache::builder().clock(clock.clone()).build()),
+            uprns: Some(pool.clone()),
+            ..Setup::default()
+        },
+    );
+    let app = app_with_db(&reports, &pool);
+    let query = json!({ "postcode": "ba1 1ln", "uprn": BUILDING.to_string() });
+
+    let saved = save(&app, &query).await;
+
+    let id = saved["id"].as_str().unwrap();
+    assert!(id.starts_with("rpt_") && id.len() == 52, "{id}");
+    assert!(!id.contains("BA1") && !id.contains(&BUILDING.to_string()));
+    assert_eq!(saved["saved_at"], rfc3339(start));
+    // Every card was fetched now. The cache keeps Ofcom's data 14 days
+    // (its 7-day TTL and the 7-day stale window), so the snapshot does too.
+    assert_eq!(saved["expires_at"], rfc3339(start + 14 * DAY));
+    // The report as /v1/report gave it: live, at the building, with EPC.
+    let report = &saved["report"];
+    assert_eq!(report["precision"], "BUILDING_UPRN");
+    assert_eq!(
+        card(report, "epc.certificate")["provenance"]["cached"],
+        false
+    );
+    let served = body(get(&reports, "/v1/report?postcode=BA1%201LN&uprn=900000000001").await).await;
+    assert_eq!(served["generated_at"], report["generated_at"]);
+
+    // Ten days on, it is still the very same report.
+    clock.advance(10 * DAY);
+    let response = fetch(&app, id).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.headers()[header::CACHE_CONTROL],
+        "private, no-store"
+    );
+    assert_eq!(body(response).await, saved);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_saved_report_expires_with_its_oldest_restricted_data_then_is_purged(pool: PgPool) {
+    load_bath(&pool).await;
+    let server = MockServer::start().await;
+    serve_postcode(&server).await;
+    serve_sources(&server).await;
+    serve_certificate(&server).await;
+    let start = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap();
+    let clock = Clock::manual(start);
+    let reports = reports_with(
+        &server,
+        Setup {
+            cache: Some(Cache::builder().clock(clock.clone()).build()),
+            uprns: Some(pool.clone()),
+            ..Setup::default()
+        },
+    );
+    let app = app_with_db(&reports, &pool);
+    let query = json!({ "postcode": "BA1 1LN", "uprn": BUILDING.to_string() });
+
+    // The EPC register is read now and cached for 30 days; twenty days
+    // later a report is saved with that cached certificate in it.
+    body(get(&reports, "/v1/report?postcode=BA1%201LN&uprn=900000000001").await).await;
+    clock.advance(20 * DAY);
+    let saved = save(&app, &query).await;
+    let id = saved["id"].as_str().unwrap();
+    let epc = card(&saved["report"], "epc.certificate");
+    assert_eq!(epc["provenance"]["retrieved_at"], rfc3339(start), "{epc:#}");
+    assert_eq!(epc["provenance"]["cached"], true);
+    // Ofcom's 7-day TTL had run out, so its data is fresh and good for 14
+    // days more: EPC's runs out first, 30 days after it was fetched.
+    let ofcom = card(&saved["report"], "broadband.coverage");
+    assert_eq!(ofcom["provenance"]["cached"], false, "{ofcom:#}");
+    assert_eq!(saved["expires_at"], rfc3339(start + 30 * DAY));
+
+    // A report saved now, with nothing restricted cached, lasts longer.
+    let other = save(&app, &json!({ "postcode": "BA1 1LN" })).await;
+    let other_id = other["id"].as_str().unwrap();
+    assert_ne!(other_id, id);
+
+    clock.advance(9 * DAY + Duration::from_secs(86_399));
+    assert_eq!(fetch(&app, id).await.status(), StatusCode::OK);
+    clock.advance(Duration::from_secs(1));
+    let expired = fetch(&app, id).await;
+    let never = fetch(&app, &format!("rpt_{}", "0".repeat(48))).await;
+    let malformed = fetch(&app, "1").await;
+    // All alike: nothing says which ever existed.
+    let expired = body(expired).await;
+    assert_eq!(
+        expired["type"],
+        "urn:undercroft:problem:saved-report-not-found"
+    );
+    assert_eq!(body(never).await, expired);
+    assert_eq!(body(malformed).await, expired);
+    assert_eq!(fetch(&app, other_id).await.status(), StatusCode::OK);
+
+    // Hidden, not yet deleted; the purge deletes it and only it.
+    assert_eq!(saved_rows(&pool).await, 2);
+    let deleted = undercroft_api::saved::purge_expired(&pool, clock.now())
+        .await
+        .unwrap();
+    assert_eq!(deleted, 1);
+    assert_eq!(saved_rows(&pool).await, 1);
+    assert_eq!(fetch(&app, other_id).await.status(), StatusCode::OK);
+}
+
+/// A report app over a manual clock, with the building's UPRNs loaded.
+async fn clocked_app(
+    pool: &PgPool,
+    server: &MockServer,
+    start: OffsetDateTime,
+) -> (Clock, axum::Router) {
+    load_bath(pool).await;
+    serve_postcode(server).await;
+    serve_sources(server).await;
+    serve_certificate(server).await;
+    let clock = Clock::manual(start);
+    let reports = reports_with(
+        server,
+        Setup {
+            cache: Some(Cache::builder().clock(clock.clone()).build()),
+            uprns: Some(pool.clone()),
+            ..Setup::default()
+        },
+    );
+    let app = app_with_db(&reports, pool);
+    (clock, app)
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_snapshot_keeps_ofcom_data_14_days_from_when_it_was_fetched(pool: PgPool) {
+    let server = MockServer::start().await;
+    let start = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap();
+    let (clock, app) = clocked_app(&pool, &server, start).await;
+    let query = json!({ "postcode": "BA1 1LN", "uprn": BUILDING.to_string() });
+
+    // Everything is cached now. Eight days on, Ofcom's 7-day TTL has run
+    // out and it is fetched afresh; EPC's certificate is still cached.
+    call(
+        &app,
+        Request::get("/v1/report?postcode=BA1%201LN&uprn=900000000001"),
+        None,
+    )
+    .await;
+    clock.advance(8 * DAY);
+    let saved = save(&app, &query).await;
+    let id = saved["id"].as_str().unwrap();
+
+    let ofcom = card(&saved["report"], "broadband.coverage");
+    assert_eq!(ofcom["provenance"]["cached"], false, "{ofcom:#}");
+    let fetched = start + 8 * DAY;
+    assert_eq!(ofcom["provenance"]["retrieved_at"], rfc3339(fetched));
+    let epc = card(&saved["report"], "epc.certificate");
+    assert_eq!(epc["provenance"]["retrieved_at"], rfc3339(start));
+    // Ofcom's 14 days run out before EPC's 30.
+    assert_eq!(saved["expires_at"], rfc3339(fetched + 14 * DAY));
+
+    clock.advance(13 * DAY + Duration::from_secs(86_399));
+    assert_eq!(fetch(&app, id).await.status(), StatusCode::OK);
+    clock.advance(Duration::from_secs(1));
+    assert_eq!(fetch(&app, id).await.status(), StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_snapshot_with_under_an_hour_to_live_is_refused_until_its_data_is_fetched_again(
+    pool: PgPool,
+) {
+    let server = MockServer::start().await;
+    let start = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap();
+    let (clock, app) = clocked_app(&pool, &server, start).await;
+    let query = json!({ "postcode": "BA1 1LN", "uprn": BUILDING.to_string() });
+
+    // EPC's certificate is cached now, and may be kept 30 days.
+    call(
+        &app,
+        Request::get("/v1/report?postcode=BA1%201LN&uprn=900000000001"),
+        None,
+    )
+    .await;
+
+    // With an hour of it left, a snapshot is still saved, for that hour.
+    clock.advance(29 * DAY + Duration::from_hours(23));
+    let saved = save(&app, &query).await;
+    assert_eq!(saved["expires_at"], rfc3339(start + 30 * DAY));
+
+    // A second later it would live under the hour: refused, never stored.
+    clock.advance(Duration::from_secs(1));
+    let refused = call(&app, Request::post("/v1/reports"), Some(&query)).await;
+    assert_eq!(refused.headers()[header::RETRY_AFTER], "3600");
+    assert_eq!(
+        problem(refused, StatusCode::SERVICE_UNAVAILABLE).await,
+        "report-expiring"
+    );
+    assert_eq!(saved_rows(&pool).await, 1);
+
+    // After the Retry-After the certificate is read again, and saving works.
+    clock.advance(Duration::from_secs(3_600));
+    let again = save(&app, &query).await;
+    let epc = card(&again["report"], "epc.certificate");
+    assert_eq!(epc["provenance"]["cached"], false, "{epc:#}");
+    // Ofcom's data, fetched for the first save, now runs out first.
+    let first_save = start + 30 * DAY - Duration::from_hours(1);
+    let ofcom = card(&again["report"], "broadband.coverage");
+    assert_eq!(ofcom["provenance"]["retrieved_at"], rfc3339(first_save));
+    assert_eq!(again["expires_at"], rfc3339(first_save + 14 * DAY));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_saved_report_records_the_key_that_saved_it(pool: PgPool) {
+    let server = MockServer::start().await;
+    serve_postcode(&server).await;
+    serve_sources(&server).await;
+    let reports = reports(&server);
+    let (key, record) = keys::create(&pool, "saver", None).await.unwrap();
+    let keyed = router(
+        AppState::new(Some(pool.clone())).with_reports(reports.clone()),
+        &Config::from_lookup(|_| None).unwrap(),
+    );
+    let query = json!({ "postcode": "BA1 1LN" });
+
+    let response = call(
+        &keyed,
+        Request::post("/v1/reports").header(
+            header::AUTHORIZATION,
+            format!("Bearer {}", key.expose().as_str()),
+        ),
+        Some(&query),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::CREATED);
+    // In open mode there is no key to record.
+    save(&app_with_db(&reports, &pool), &query).await;
+
+    let mut savers: Vec<Option<String>> = sqlx::query_scalar(
+        "SELECT k.public_id FROM saved_reports s LEFT JOIN api_keys k ON k.id = s.saved_by",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    savers.sort();
+    assert_eq!(savers, [None, Some(record.public_id)]);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn the_purge_deletes_every_expired_row(pool: PgPool) {
+    let now = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap();
+    for (tag, expires) in [(1_u8, now - DAY), (2, now), (3, now + DAY)] {
+        sqlx::query(
+            "INSERT INTO saved_reports (id_hash, report, saved_at, expires_at) \
+             VALUES ($1, '{}', $2, $3)",
+        )
+        .bind(vec![tag; 32])
+        .bind(now - 30 * DAY)
+        .bind(expires)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    let deleted = undercroft_api::saved::purge_expired(&pool, now)
+        .await
+        .unwrap();
+
+    assert_eq!(deleted, 2);
+    let left: Vec<Vec<u8>> = sqlx::query_scalar("SELECT id_hash FROM saved_reports")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(left, [vec![3_u8; 32]]);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn saving_needs_a_key_and_any_key_can_fetch(pool: PgPool) {
+    let server = MockServer::start().await;
+    serve_postcode(&server).await;
+    serve_sources(&server).await;
+    let (saver, _) = keys::create(&pool, "saver", None).await.unwrap();
+    let (reader, _) = keys::create(&pool, "reader", None).await.unwrap();
+    // As production runs: `UNDERCROFT_REQUIRE_API_KEY` unset.
+    let app = router(
+        AppState::new(Some(pool.clone())).with_reports(reports(&server)),
+        &Config::from_lookup(|_| None).unwrap(),
+    );
+    let bearer = |key: &keys::ApiKey| format!("Bearer {}", key.expose().as_str());
+    let query = json!({ "postcode": "BA1 1LN" });
+
+    let refused = call(&app, Request::post("/v1/reports"), Some(&query)).await;
+    assert_eq!(refused.status(), StatusCode::UNAUTHORIZED);
+    let saved = call(
+        &app,
+        Request::post("/v1/reports").header(header::AUTHORIZATION, bearer(&saver)),
+        Some(&query),
+    )
+    .await;
+    assert_eq!(saved.status(), StatusCode::CREATED);
+    let uri = format!("/v1/reports/{}", body(saved).await["id"].as_str().unwrap());
+
+    let refused = call(&app, Request::get(&uri), None).await;
+    assert_eq!(refused.status(), StatusCode::UNAUTHORIZED);
+    let fetched = call(
+        &app,
+        Request::get(&uri).header(header::AUTHORIZATION, bearer(&reader)),
+        None,
+    )
+    .await;
+    assert_eq!(fetched.status(), StatusCode::OK);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_bad_save_is_refused_before_any_report_is_built(pool: PgPool) {
+    let server = MockServer::start().await;
+    let reports = reports(&server);
+    let app = app_with_db(&reports, &pool);
+
+    let not_json = call(
+        &app,
+        Request::post("/v1/reports").header(header::CONTENT_TYPE, "application/json"),
+        None,
+    )
+    .await;
+    assert_eq!(
+        problem(not_json, StatusCode::BAD_REQUEST).await,
+        "invalid-body"
+    );
+    let no_postcode = call(&app, Request::post("/v1/reports"), Some(&json!({}))).await;
+    assert_eq!(
+        problem(no_postcode, StatusCode::UNPROCESSABLE_ENTITY).await,
+        "invalid-postcode"
+    );
+    // No database: nowhere to save to.
+    let response = call(
+        &common::app(&reports),
+        Request::post("/v1/reports"),
+        Some(&json!({ "postcode": "BA1 1LN" })),
+    )
+    .await;
+    assert_eq!(
+        problem(response, StatusCode::SERVICE_UNAVAILABLE).await,
+        "not-ready"
+    );
+    assert!(server.received_requests().await.unwrap().is_empty());
+    assert_eq!(saved_rows(&pool).await, 0);
 }

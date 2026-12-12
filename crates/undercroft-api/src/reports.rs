@@ -18,7 +18,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::PgPool;
 use time::OffsetDateTime;
 use undercroft_core::{Postcode, PropertyReport, ReportQuery, SourceInfo};
-use undercroft_engine::{Engine, Run};
+use undercroft_engine::{Engine, ReportContext, Run};
 use undercroft_sources::{epc::Epc, postcodes::Geocoder};
 use undercroft_upstream::Instant;
 use utoipa::ToSchema;
@@ -32,6 +32,11 @@ use crate::{
 /// How many assembled reports are kept in memory by default.
 pub const DEFAULT_REPORT_CAPACITY: u64 = 2_000;
 
+/// How often a report stream that has nothing to send sends a comment, by
+/// default. A report takes at most the engine's deadline (6 s by default), so
+/// this is short enough to be sent at least once while a slow source runs.
+pub const DEFAULT_STREAM_KEEP_ALIVE: Duration = Duration::from_secs(3);
+
 /// Builds reports: the geocoder, the engine with its registered sources, and
 /// the cache of assembled reports. Cheap to clone.
 #[derive(Debug, Clone)]
@@ -44,6 +49,18 @@ pub struct Reports {
     uprns: Option<PgPool>,
     /// The deployment's one EPC client, for the address picker.
     epc: Option<Epc>,
+    stream_keep_alive: Duration,
+}
+
+/// A new report, geocoded and ready for its fan-out.
+#[derive(Debug)]
+pub(crate) struct Prepared {
+    pub(crate) query: ReportQuery,
+    pub(crate) ctx: ReportContext,
+    /// The report's deadline, which geocoding has already spent part of.
+    pub(crate) deadline: Instant,
+    /// The UPRN lookup failed, so the report must not be cached.
+    pub(crate) lookup_failed: bool,
 }
 
 /// An assembled report and how long it may be served again.
@@ -100,6 +117,7 @@ impl Reports {
                 .build(),
             uprns: None,
             epc: None,
+            stream_keep_alive: DEFAULT_STREAM_KEEP_ALIVE,
         }
     }
 
@@ -130,17 +148,54 @@ impl Reports {
     /// `retrieved_at`, but every card fetched live for it is served as
     /// `cached`.
     pub async fn report(&self, query: ReportQuery) -> Result<Arc<PropertyReport>, ApiError> {
-        if let Some(cached) = self.cache.get(&query).await {
-            if self.engine.clock().now() < cached.expires_at {
-                return Ok(cached.report);
-            }
-            self.cache.invalidate(&query).await;
+        if let Some(report) = self.cached(&query).await {
+            return Ok(report);
         }
+        let Prepared {
+            query,
+            ctx,
+            deadline,
+            lookup_failed,
+        } = self.prepare(query).await?;
+        let run = self.engine.run_until(ctx, deadline).await;
+        Ok(Arc::new(self.keep(query, lookup_failed, run).await))
+    }
 
+    /// The cached report for `query`, if it is still good.
+    pub(crate) async fn cached(&self, query: &ReportQuery) -> Option<Arc<PropertyReport>> {
+        let cached = self.cache.get(query).await?;
+        if self.engine.clock().now() < cached.expires_at {
+            return Some(cached.report);
+        }
+        self.cache.invalidate(query).await;
+        None
+    }
+
+    /// Everything a new report for `query` needs before its fan-out: the
+    /// geocode and, with a UPRN, its lookup, all within the engine's
+    /// deadline from now. A postcode that cannot be geocoded fails here.
+    pub(crate) async fn prepare(&self, query: ReportQuery) -> Result<Prepared, ApiError> {
         let deadline = Instant::now() + self.engine.deadline();
         let ctx = self.geocoder.geocode(query.clone(), deadline).await?;
         let (ctx, lookup_failed) = uprn::resolve(self.uprns.as_ref(), ctx, deadline).await;
-        let Run { report, cache_for } = self.engine.run_until(ctx, deadline).await;
+        Ok(Prepared {
+            query,
+            ctx,
+            deadline,
+            lookup_failed,
+        })
+    }
+
+    /// Caches `run`'s report for `query` for as long as the engine says it
+    /// may be served again, and returns it. Nothing is kept when the UPRN
+    /// lookup failed ([`Prepared::lookup_failed`]).
+    pub(crate) async fn keep(
+        &self,
+        query: ReportQuery,
+        lookup_failed: bool,
+        run: Run,
+    ) -> PropertyReport {
+        let Run { report, cache_for } = run;
         // A UPRN lookup that failed may work next time: keep nothing.
         let cache_for = cache_for.filter(|_| !lookup_failed);
         if let Some(ttl) = cache_for.filter(|ttl| !ttl.is_zero()) {
@@ -152,7 +207,26 @@ impl Reports {
             };
             self.cache.insert(query, cached).await;
         }
-        Ok(Arc::new(report))
+        report
+    }
+
+    /// The engine that builds reports.
+    pub(crate) fn engine(&self) -> &Engine {
+        &self.engine
+    }
+
+    /// How often a report stream with nothing to send sends a comment.
+    pub(crate) fn stream_keep_alive(&self) -> Duration {
+        self.stream_keep_alive
+    }
+
+    /// Sends a comment on a report stream that has sent nothing for
+    /// `interval`, so proxies keep the connection open. Default
+    /// [`DEFAULT_STREAM_KEEP_ALIVE`].
+    #[must_use]
+    pub fn with_stream_keep_alive(mut self, interval: Duration) -> Self {
+        self.stream_keep_alive = interval;
+        self
     }
 
     /// The buildings in `postcode`, to choose one from: see
@@ -219,7 +293,7 @@ impl TryFrom<RawReportQuery> for ReportQuery {
 
         let Some(postcode) = present(raw.postcode) else {
             return Err(ApiError::InvalidPostcode(
-                "the `postcode` query parameter is required, e.g. `postcode=BA1 1LN`".to_owned(),
+                "a `postcode` is required, e.g. `BA1 1LN`".to_owned(),
             ));
         };
         let postcode = postcode.parse().map_err(|_| {
@@ -237,6 +311,19 @@ impl TryFrom<RawReportQuery> for ReportQuery {
             .transpose()?;
         Ok(Self { postcode, uprn })
     }
+}
+
+/// The report query in a request's query string.
+pub(crate) fn report_query(
+    query: Result<Query<RawReportQuery>, QueryRejection>,
+) -> Result<ReportQuery, ApiError> {
+    let Query(raw) = query.map_err(|rejection| {
+        ApiError::InvalidPostcode(format!(
+            "the query string could not be read: {}",
+            rejection.body_text()
+        ))
+    })?;
+    ReportQuery::try_from(raw)
 }
 
 pub(crate) fn reports(state: &AppState) -> Result<&Reports, ApiError> {
@@ -308,14 +395,8 @@ pub(crate) async fn report(
     State(state): State<AppState>,
     query: Result<Query<RawReportQuery>, QueryRejection>,
 ) -> Result<Response, ApiError> {
-    let Query(raw) = query.map_err(|rejection| {
-        ApiError::InvalidPostcode(format!(
-            "the query string could not be read: {}",
-            rejection.body_text()
-        ))
-    })?;
     // A bad query is the client's to fix, configured server or not.
-    let query = ReportQuery::try_from(raw)?;
+    let query = report_query(query)?;
     let report = reports(&state)?.report(query).await?;
     Ok(Json(report.as_ref()).into_response())
 }

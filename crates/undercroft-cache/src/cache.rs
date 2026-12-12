@@ -547,6 +547,20 @@ impl Cache {
         self.inner.policy.ttl(source, requested)
     }
 
+    /// `source`'s ceiling: the longest its data may be kept, from when it was
+    /// fetched, under its terms ([`DEFAULT_MAX_TTLS`](crate::DEFAULT_MAX_TTLS),
+    /// or tighter if configured). `None` if its terms set no limit.
+    pub fn ceiling(&self, source: SourceId) -> Option<Duration> {
+        self.inner.policy.max_ttl(source)
+    }
+
+    /// The longest an entry for `source` cached for `ttl` is kept, from when
+    /// it was fetched, fresh or stale: the TTL plus the stale window, within
+    /// the source's [ceiling](Self::ceiling).
+    pub fn retention(&self, source: SourceId, ttl: Duration) -> Duration {
+        self.inner.policy.retention(source, ttl)
+    }
+
     /// Deletes every L2 row that can no longer be served: past its stale
     /// window, or older than its source's ceiling. Returns how many rows were
     /// deleted; always 0 without an L2. L1 expires its own entries.

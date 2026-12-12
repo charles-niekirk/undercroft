@@ -180,6 +180,121 @@ Treat the field list above as the shape and `GET /openapi.json` as the definitio
 Reports are kept in memory for the shortest TTL of the sources used, at most an hour.
 A cached report keeps its `generated_at`, and its cards come back with `cached: true`.
 
+## `GET /v1/report/stream`
+
+The same report as `GET /v1/report`, sent as
+[Server-Sent Events](https://html.spec.whatwg.org/multipage/server-sent-events.html), so a
+client can show each card as soon as its source has answered.
+
+```bash
+curl -N -H "Authorization: Bearer $KEY" \
+  'http://localhost:8080/v1/report/stream?postcode=ZZ1%201ZZ'
+```
+
+It takes the same `postcode` and `uprn` parameters, and is built by the same engine, with
+the same sources, deadline and report cache. A made-up, abridged stream:
+
+```text
+event: card
+data: {"id":"environment.noise","category":"ENVIRONMENT","severity":"AMBER",...}
+
+:
+
+event: card
+data: {"id":"ground.radon","category":"GROUND","severity":"UNAVAILABLE","unavailable_reason":"NOT_CONFIGURED",...}
+
+event: summary
+data: {"query":{"postcode":"ZZ1 1ZZ"},"generated_at":"2026-12-11T09:30:01Z","precision":"POSTCODE_CENTROID_ONLY",...,"summary":{"red":0,"amber":1,"info":0,"clear":0,"unavailable":1},"attributions":[...],"card_ids":["environment.noise","ground.radon"]}
+```
+
+- **`card` events** carry one Catch Card each, as soon as its source has finished. A source
+  that does not cover the property, or that is still running at the deadline, has its
+  `UNAVAILABLE` card sent after the others, still before the summary.
+- **Cards replace by `id`.** Two sources can, through a fault, send cards with one id. When
+  that happens the card the report keeps is sent again, so keep the last card sent for
+  each id.
+- **The `summary` event** comes last, and the stream then ends. It holds everything in the
+  report but the cards: the query, `generated_at`, precision, coordinates, jurisdiction,
+  the counts, the attributions, and `card_ids`, the cards' ids in the report's order (`RED`
+  first). With the cards it adds up to exactly what `GET /v1/report` returns.
+- **A stream that ends without a `summary` is a failed report.** If the report fails after
+  the stream has started (it should not), an `error` event, whose data is a problem+json
+  object, is sent in place of the summary and the stream ends. A connection that drops
+  before either is a failed report too: discard the cards and ask again.
+- **Comment lines** (`:`) keep the connection open while sources run. Ignore them.
+- **No buffering.** The response carries `X-Accel-Buffering: no`, so nginx and proxies
+  that honour it pass each event on at once. Behind another proxy, turn off response
+  buffering for this route.
+- **Cached reports** are sent at once, cards in the report's order. A streamed report is
+  cached by the same rules as `GET /v1/report`, so either endpoint can serve it next.
+- **Errors before the stream** are ordinary problem+json responses with the same status as
+  `GET /v1/report`: an invalid or unknown postcode never starts a stream.
+- **One stream is one request** against your key's rate limit.
+- **Leaving early** cancels the report's own work. Upstream fetches that other reports share
+  carry on.
+
+Browsers' `EventSource` cannot send an `Authorization` header, so use `fetch` and read the
+body as a stream, or call this from your own server.
+
+## Saved reports
+
+A saved report is a snapshot of a report, kept for a while to share or export.
+
+### `POST /v1/reports`
+
+Builds the report for a property, as `GET /v1/report` would (a cached one if there is
+one), and saves it.
+
+```bash
+curl -X POST -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+  -d '{"postcode": "ZZ1 1ZZ", "uprn": "900000000001"}' \
+  http://localhost:8080/v1/reports
+```
+
+The body takes `postcode`, and optionally `uprn`, as strings. The answer is `201 Created`,
+with a `Location` header:
+
+```json
+{
+  "id": "rpt_0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a6978",
+  "saved_at": "2026-12-11T09:30:01Z",
+  "expires_at": "2026-12-25T09:30:00Z",
+  "report": { "query": { "postcode": "ZZ1 1ZZ", "uprn": "900000000001" }, "cards": [ ... ] }
+}
+```
+
+### `GET /v1/reports/{id}`
+
+```bash
+curl -H "Authorization: Bearer $KEY" \
+  http://localhost:8080/v1/reports/rpt_0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a6978
+```
+
+Returns the same object, with the report exactly as it was saved: its `generated_at`, and
+each card's `retrieved_at`, `data_as_of` and `cached` and `stale` flags, as they were then.
+
+- **The id is the key to the report.** It is random (192 bits), and says nothing about the
+  property. Share it only with whoever should see the report. The server keeps only a hash
+  of it, so a lost id cannot be recovered.
+- **Both calls need an API key.** Any live key can fetch any saved report, not just the key
+  that saved it, so an app can share a report between its own users. Saved reports are
+  never public: they hold licensed data that must be shown with its attributions, and EPC
+  data, which is personal data.
+- **Expiry.** A saved report expires 30 days after it is saved at most. Some sources' terms
+  limit how long their data may be kept, and a saved report keeps it no longer than the
+  server's cache would: Ofcom's broadband data for 14 days, and EPC data for 30 days, from
+  when each was fetched. When a report holds such data, it expires when the first of it
+  must go, even if that is sooner. `expires_at` says when; the example above holds
+  broadband data fetched as it was saved.
+- **Too close to expiry to save.** If the report's cached data is so near its limit that
+  the snapshot would have less than an hour to live, it is not saved: `503
+  report-expiring`, with `Retry-After` giving the seconds until that data runs out. Retry
+  then, and the report is built with freshly fetched data.
+- **After expiry** the report is gone: `404 saved-report-not-found`, the same answer as for
+  an id that never existed. Expired reports are deleted from the database within the hour.
+- Both responses are sent `Cache-Control: private, no-store`, so no cache keeps a copy past
+  its expiry. Save a new report to keep one longer.
+
 ## `GET /v1/postcodes/{postcode}/addresses`
 
 The buildings in a postcode, to choose one and get its UPRN for `/v1/report`.
@@ -383,8 +498,10 @@ Errors are `application/problem+json`, with a stable `type` of
 
 | Status | `type` slug | When |
 | --- | --- | --- |
+| 400 | `invalid-body` | `POST /v1/reports` was not sent the JSON object it takes. |
 | 401 | `unauthorized` | No valid API key (see [Authentication](#authentication)). |
 | 404 | `postcode-not-found` | The postcode is unknown, terminated, or has no location yet. |
+| 404 | `saved-report-not-found` | No saved report has this id, or it has expired. |
 | 404 | `route-not-found` | No such route. |
 | 405 | `method-not-allowed` | The route does not take that method. |
 | 422 | `invalid-postcode` | The postcode is not a valid UK postcode. |
@@ -392,7 +509,8 @@ Errors are `application/problem+json`, with a stable `type` of
 | 422 | `unsupported-territory` | The postcode is in the Channel Islands or the Isle of Man. |
 | 503 | `geocoder-unavailable` | The postcode lookup service is down. |
 | 429 | `rate-limited` | This API key's rate limit is used up. `Retry-After` says how many seconds to wait. |
-| 503 | `not-ready` | Reports are not configured, or the database is not reachable (so API keys cannot be checked either). |
+| 503 | `not-ready` | Reports are not configured, or the database is not reachable (so API keys cannot be checked, or reports saved, either). |
 | 503 | `overloaded` | Too many API key checks are running. `Retry-After: 1`. |
+| 503 | `report-expiring` | `POST /v1/reports`: the report holds data that may be kept for less than an hour more. `Retry-After` says when it will have been fetched afresh. |
 | 504 | `timeout` | The postcode lookup (geocoder) did not answer in time, or the request as a whole ran past the server's time limit. |
 | 500 | `internal` | An unexpected error. |

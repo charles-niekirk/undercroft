@@ -41,6 +41,9 @@ impl<S: tracing::Subscriber> Layer<S> for Capture {
     }
 }
 
+/// A well-formed saved report id: a capability, so never recorded either.
+const SAVED_ID: &str = "rpt_5a1d5a1d5a1d5a1d5a1d5a1d5a1d5a1d5a1d5a1d5a1d5a1d";
+
 #[tokio::test]
 async fn the_http_span_names_the_route_not_the_postcode() {
     let spans = Spans::default();
@@ -51,6 +54,8 @@ async fn the_http_span_names_the_route_not_the_postcode() {
     for uri in [
         "/v1/postcodes/SW1A1AA/addresses",
         "/v1/report?postcode=SW1A+1AA&uprn=100023336956",
+        "/v1/report/stream?postcode=SW1A+1AA&uprn=100023336956",
+        &format!("/v1/reports/{SAVED_ID}"),
         "/no/such/SW1A1AA",
     ] {
         let response = app
@@ -78,12 +83,14 @@ async fn the_http_span_names_the_route_not_the_postcode() {
         [
             "/v1/postcodes/{postcode}/addresses",
             "/v1/report",
+            "/v1/report/stream",
+            "/v1/reports/{id}",
             "unmatched"
         ]
     );
     for (_, fields) in spans.iter() {
         for (name, value) in fields {
-            for secret in ["SW1A", "1AA", "100023336956"] {
+            for secret in ["SW1A", "1AA", "100023336956", &SAVED_ID[4..]] {
                 assert!(!value.contains(secret), "span field {name}={value}");
             }
         }

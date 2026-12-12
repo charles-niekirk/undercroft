@@ -32,11 +32,18 @@ pub const PROBLEM_JSON: &str = "application/problem+json";
 ///   same body.
 /// - `rate-limited` (429): this API key has used its requests for now;
 ///   `Retry-After` says how many seconds to wait.
+/// - `invalid-body` (400): a request body that is not the JSON the endpoint
+///   takes.
+/// - `saved-report-not-found` (404): no saved report has this id, or it has
+///   expired. The two are not told apart.
 /// - `route-not-found` (404) and `method-not-allowed` (405).
 /// - `geocoder-unavailable` (503): the postcode lookup service is down.
 /// - `not-ready` (503): a dependency the endpoint needs is not available.
 /// - `overloaded` (503): too many API key checks are running; `Retry-After`
 ///   says when to try again.
+/// - `report-expiring` (503): a report to save holds data that may be kept
+///   for less than an hour more; `Retry-After` says when fresh data can be
+///   fetched.
 /// - `timeout` (504): the postcode lookup, or the request as a whole, took too
 ///   long.
 /// - `internal` (500): an unexpected error; details stay in the server's logs.
@@ -76,6 +83,9 @@ pub enum ApiError {
         /// Whole seconds until a request will be accepted, rounded up.
         retry_after_secs: u64,
     },
+    /// The request body is not the JSON the endpoint takes.
+    #[error("{0}")]
+    InvalidBody(String),
     /// The postcode in the request is not a syntactically valid UK postcode.
     #[error("{0}")]
     InvalidPostcode(String),
@@ -85,6 +95,10 @@ pub enum ApiError {
     /// The postcode is well formed but unknown, terminated, or has no location.
     #[error("{0}")]
     PostcodeNotFound(String),
+    /// No saved report has this id, or it has expired. Deliberately one
+    /// message for both, so a response never says whether an id existed.
+    #[error("no saved report has this id; saved reports expire, after 30 days at most")]
+    SavedReportNotFound,
     /// The postcode is valid but outside the UK nations Undercroft covers
     /// (the Channel Islands and the Isle of Man).
     #[error("{0}")]
@@ -99,6 +113,17 @@ pub enum ApiError {
     /// A dependency the endpoint needs is not available.
     #[error("{0}")]
     NotReady(String),
+    /// The report to save holds data that must be deleted too soon for the
+    /// snapshot to be worth keeping. `Retry-After` carries the wait until the
+    /// data is fetched afresh.
+    #[error(
+        "this report holds data that may be kept for less than an hour more, so it is not \
+         saved; retry after {retry_after_secs} s, when it will be fetched afresh"
+    )]
+    ReportExpiring {
+        /// Whole seconds until the data's limit has passed, rounded up.
+        retry_after_secs: u64,
+    },
     /// Too many API key checks are in progress to start another now.
     #[error("the server is busy checking API keys; retry shortly")]
     Overloaded,
@@ -114,15 +139,19 @@ impl ApiError {
         match self {
             Self::Unauthorized => StatusCode::UNAUTHORIZED,
             Self::RateLimited { .. } => StatusCode::TOO_MANY_REQUESTS,
-            Self::RouteNotFound | Self::PostcodeNotFound(_) => StatusCode::NOT_FOUND,
+            Self::InvalidBody(_) => StatusCode::BAD_REQUEST,
+            Self::RouteNotFound | Self::PostcodeNotFound(_) | Self::SavedReportNotFound => {
+                StatusCode::NOT_FOUND
+            }
             Self::MethodNotAllowed => StatusCode::METHOD_NOT_ALLOWED,
             Self::InvalidPostcode(_) | Self::InvalidUprn(_) | Self::UnsupportedTerritory(_) => {
                 StatusCode::UNPROCESSABLE_ENTITY
             }
             Self::Timeout => StatusCode::GATEWAY_TIMEOUT,
-            Self::NotReady(_) | Self::GeocoderUnavailable | Self::Overloaded => {
-                StatusCode::SERVICE_UNAVAILABLE
-            }
+            Self::NotReady(_)
+            | Self::GeocoderUnavailable
+            | Self::Overloaded
+            | Self::ReportExpiring { .. } => StatusCode::SERVICE_UNAVAILABLE,
             Self::Internal => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -134,14 +163,17 @@ impl ApiError {
             Self::MethodNotAllowed => "method-not-allowed",
             Self::Unauthorized => "unauthorized",
             Self::RateLimited { .. } => "rate-limited",
+            Self::InvalidBody(_) => "invalid-body",
             Self::InvalidPostcode(_) => "invalid-postcode",
             Self::InvalidUprn(_) => "invalid-uprn",
             Self::PostcodeNotFound(_) => "postcode-not-found",
+            Self::SavedReportNotFound => "saved-report-not-found",
             Self::UnsupportedTerritory(_) => "unsupported-territory",
             Self::GeocoderUnavailable => "geocoder-unavailable",
             Self::Timeout => "timeout",
             Self::NotReady(_) => "not-ready",
             Self::Overloaded => "overloaded",
+            Self::ReportExpiring { .. } => "report-expiring",
             Self::Internal => "internal",
         }
     }
@@ -152,14 +184,17 @@ impl ApiError {
             Self::MethodNotAllowed => "Method not allowed",
             Self::Unauthorized => "Unauthorized",
             Self::RateLimited { .. } => "Too many requests",
+            Self::InvalidBody(_) => "Invalid request body",
             Self::InvalidPostcode(_) => "Invalid postcode",
             Self::InvalidUprn(_) => "Invalid UPRN",
             Self::PostcodeNotFound(_) => "Postcode not found",
+            Self::SavedReportNotFound => "Saved report not found",
             Self::UnsupportedTerritory(_) => "Unsupported territory",
             Self::GeocoderUnavailable => "Postcode lookup unavailable",
             Self::Timeout => "Request timed out",
             Self::NotReady(_) => "Service not ready",
             Self::Overloaded => "Server busy",
+            Self::ReportExpiring { .. } => "Report data expiring",
             Self::Internal => "Internal server error",
         }
     }
@@ -209,7 +244,7 @@ impl IntoResponse for ApiError {
                     HeaderValue::from_static(r#"Bearer realm="undercroft""#),
                 );
             }
-            Self::RateLimited { retry_after_secs } => {
+            Self::RateLimited { retry_after_secs } | Self::ReportExpiring { retry_after_secs } => {
                 headers.insert(header::RETRY_AFTER, HeaderValue::from(retry_after_secs));
             }
             Self::Overloaded => {
