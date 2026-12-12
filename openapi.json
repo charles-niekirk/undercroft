@@ -925,14 +925,22 @@
               "object",
               "null"
             ],
-            "description": "Source-specific structured facts, e.g. crime counts by month."
+            "description": "Source-specific structured facts, e.g. crime counts by month.",
+            "additionalProperties": {},
+            "propertyNames": {
+              "type": "string"
+            }
           },
           "geometry": {
             "type": [
               "object",
               "null"
             ],
-            "description": "The matched feature as a GeoJSON geometry (RFC 7946, WGS84), simplified."
+            "description": "The matched feature as a GeoJSON geometry (RFC 7946, WGS84), simplified.",
+            "additionalProperties": {},
+            "propertyNames": {
+              "type": "string"
+            }
           },
           "id": {
             "$ref": "#/components/schemas/CardId",

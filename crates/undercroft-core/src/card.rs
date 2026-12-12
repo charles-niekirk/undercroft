@@ -510,11 +510,11 @@ mod wire {
         pub provenance: Provenance,
         /// The matched feature as a GeoJSON geometry (RFC 7946, WGS84), simplified.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[schema(value_type = Option<Object>)]
+        #[schema(value_type = Option<std::collections::BTreeMap<String, Value>>)]
         pub geometry: Option<Value>,
         /// Source-specific structured facts, e.g. crime counts by month.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        #[schema(value_type = Option<Object>)]
+        #[schema(value_type = Option<std::collections::BTreeMap<String, Value>>)]
         pub details: Option<Map<String, Value>>,
     }
 
