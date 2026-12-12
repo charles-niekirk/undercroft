@@ -534,8 +534,8 @@ Errors are `application/problem+json`, with a stable `type` of
 | 503 | `geocoder-unavailable` | The postcode lookup service is down. |
 | 429 | `rate-limited` | This API key's rate limit is used up. `Retry-After` says how many seconds to wait. |
 | 429 | `saved-report-limit` | `POST /v1/reports`: this API key already holds as many unexpired saved reports as it may (1,000 by default). `Retry-After` says when enough expire to save again. |
-| 503 | `not-ready` | Reports are not configured, or the database is not reachable (so API keys cannot be checked, or reports saved, either). |
+| 503 | `not-ready` | Reports are not configured, or the database is not reachable (so API keys cannot be checked, or reports saved, either). In production the edge also answers this, with `Retry-After: 5`, while the API itself is not answering (during a deploy, say). |
 | 503 | `overloaded` | Too many API key checks are running. `Retry-After: 1`. |
 | 503 | `report-expiring` | `POST /v1/reports`: the report holds data that may be kept for less than an hour more. `Retry-After` says when it will have been fetched afresh. |
-| 504 | `timeout` | The postcode lookup (geocoder) did not answer in time, or the request as a whole ran past the server's time limit. |
+| 504 | `timeout` | The postcode lookup (geocoder) did not answer in time, or the request as a whole ran past the server's time limit. In production the edge also answers this when the API does not answer within its own limit plus 10 s. |
 | 500 | `internal` | An unexpected error. |

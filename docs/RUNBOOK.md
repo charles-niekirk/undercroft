@@ -43,7 +43,7 @@ not Fly.io (the roadmap's default).
 
 | Service | Image | Memory cap | Notes |
 | --- | --- | --- | --- |
-| `nginx` | `nginx:1.30-alpine` | 256 MB | TLS from Let's Encrypt with nginx's own ACME module, per-IP limits, proxy. |
+| `nginx` | `nginx:1.30.9-alpine`, pinned by digest | 256 MB | TLS from Let's Encrypt with nginx's own ACME module, per-IP limits, proxy. |
 | `api` | `ghcr.io/charles-niekirk/undercroft:<tag>@<digest>` | 1.5 GB | `serve`. API keys always required. |
 | `postgis` | `postgis/postgis:17-3.5` | 3 GB | Only on the internal network. |
 | `cli` (one-off) | the API image | 1 GB | `migrate`, `keys`, `ingest`. |
@@ -81,9 +81,17 @@ What the edge does ([`deploy/nginx`](../deploy/nginx)):
 - **Client address:** nginx limits by the TCP peer address, which a client cannot forge.
   It overwrites `X-Forwarded-For` and `X-Real-IP` with that address, so a client's own
   header never reaches the API. (The API does not use or log the address today.)
-- **SSE:** `/v1/report/stream` is proxied with buffering off and a 60 s read timeout.
-  The API sends a keep-alive every 3 s and finishes within its 15 s request limit, and
-  sends `X-Accel-Buffering: no` as well.
+- **Timeouts:** nginx waits for the API for its request limit
+  (`UNDERCROFT_REQUEST_TIMEOUT_SECS`, 15 s by default) plus 10 s, so the API always gives
+  its own answer first. [`entrypoint.d/19-undercroft.envsh`](../deploy/nginx/entrypoint.d/19-undercroft.envsh)
+  works this out when nginx starts, so change the limit in the env file and run
+  `uc up -d api nginx`.
+- **SSE:** `/v1/report/stream` is proxied with buffering off. The API sends a keep-alive
+  every 3 s, finishes within its request limit, and sends `X-Accel-Buffering: no` as
+  well.
+- **API down:** when nginx cannot reach the API (a deploy recreating it) it answers 503
+  `not-ready` with `Retry-After: 5`, and 504 `timeout` when the API is too slow, both as
+  problem+json. The API's own 503s and 504s pass through as they are.
 - **Closed:** `/metrics` answers 404; requests for any other host name are dropped; port
   80 only answers ACME challenges and redirects to HTTPS.
 
@@ -250,6 +258,38 @@ Migrations only go forward. The rollback rule:
   migrations it does not know, and there is nothing for it to do anyway.
 - **A migration that is not additive** (a dropped or renamed column) must say so in its
   release notes. Rolling back past one means restoring from a backup.
+
+### Upgrade nginx
+
+nginx is pinned in [`deploy/compose.yaml`](../deploy/compose.yaml) by its full version
+and the digest of its multi-arch index, so a host never pulls a different build than the
+one checked. To move it, in a pull request:
+
+```bash
+docker buildx imagetools inspect nginx:1.30.10-alpine   # the new patch release: "Digest:" line
+```
+
+1. Put the tag and that digest in `image:`, and in this page's Layout table.
+2. Check the config against it, offline, from the repository root (`$IMAGE` is the new
+   `image:` value):
+
+   ```bash
+   docker run --rm --platform linux/amd64 -v /var/cache/nginx/acme \
+     -e UNDERCROFT_DOMAIN=api.example.test -e UNDERCROFT_ACME_EMAIL=ops@example.test \
+     -e UNDERCROFT_ACME_DIRECTORY=https://acme-staging-v02.api.letsencrypt.org/directory \
+     -e UNDERCROFT_EDGE_RATE=10r/s -e UNDERCROFT_EDGE_BURST=20 -e UNDERCROFT_EDGE_CONNECTIONS=20 \
+     -e NGINX_ENVSUBST_FILTER='^UNDERCROFT_' -e NGINX_ENVSUBST_OUTPUT_DIR=/etc/nginx/undercroft.d \
+     -v "$PWD/deploy/nginx/nginx.conf:/etc/nginx/nginx.conf:ro" \
+     -v "$PWD/deploy/nginx/templates:/etc/nginx/templates:ro" \
+     -v "$PWD/deploy/nginx/entrypoint.d/19-undercroft.envsh:/docker-entrypoint.d/19-undercroft.envsh:ro" \
+     "$IMAGE" /docker-entrypoint.sh nginx -t
+   ```
+
+3. Read the release's changes for the ACME module and `limit_req`.
+
+A new minor line (1.31) is the same, plus a read of its changelog for anything that
+changes the templates. Once released, the server picks it up on the next upgrade (`uc up
+-d` recreates nginx because its image changed).
 
 ## Migrations
 
@@ -515,9 +555,12 @@ they reach back hours to days, not weeks.
 **What they hold.** The API logs route templates, request ids and statuses, never a query
 string or an API key (DATA-LICENCES.md, "What the service logs"). nginx's access log has
 the client's IP address, the method, the route with postcodes and saved report ids
-replaced by `{postcode}` and `{id}`, status and timings. nginx's error log is at `warn`;
-when the API cannot be reached, nginx's error lines quote the whole request line, query
-string included.
+replaced by `{postcode}` and `{id}`, status and timings. nginx's error log holds its own
+events at `warn` (start-up, configuration, certificate renewals). An error about a
+request quotes the whole request line, with a postcode in the query string or a saved
+report's id in the path, so the locations that proxy to the API log only `crit`, which
+no request causes: an unreachable or slow API shows in the access log's status and
+`upstream_secs`, not in the error log.
 
 **Metrics.** Prometheus `/metrics` is on the API's own listener, published only to the
 server's loopback:

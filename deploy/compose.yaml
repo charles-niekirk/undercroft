@@ -134,7 +134,9 @@ services:
     logging: *logging
 
   nginx:
-    image: nginx:1.30-alpine
+    # Pinned by digest (the tag is for reading); docs/RUNBOOK.md, "Upgrade
+    # nginx", says how to move it.
+    image: nginx:1.30.9-alpine@sha256:f4d899d80aace5e118306956588eb256be0a1bcac97058d98e4788cd1c9082d5
     platform: linux/amd64
     restart: unless-stopped
     environment:
@@ -144,11 +146,17 @@ services:
       UNDERCROFT_EDGE_RATE: ${UNDERCROFT_EDGE_RATE:-10r/s}
       UNDERCROFT_EDGE_BURST: ${UNDERCROFT_EDGE_BURST:-20}
       UNDERCROFT_EDGE_CONNECTIONS: ${UNDERCROFT_EDGE_CONNECTIONS:-20}
-      # The image's entrypoint fills in only these, leaving nginx's own $vars.
+      # The API's own limit, from which the edge's read timeout is derived.
+      UNDERCROFT_REQUEST_TIMEOUT_SECS: ${UNDERCROFT_REQUEST_TIMEOUT_SECS:-}
+      # The image's entrypoint fills in only these, leaving nginx's own $vars,
+      # and writes them where nginx.conf looks (not conf.d, whose stock
+      # default.conf is never loaded).
       NGINX_ENVSUBST_FILTER: ^UNDERCROFT_
+      NGINX_ENVSUBST_OUTPUT_DIR: /etc/nginx/undercroft.d
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./nginx/templates:/etc/nginx/templates:ro
+      - ./nginx/entrypoint.d/19-undercroft.envsh:/docker-entrypoint.d/19-undercroft.envsh:ro
       # The ACME account key and the issued certificates, kept across restarts
       # so a restart does not ask Let's Encrypt again.
       - acme:/var/cache/nginx/acme

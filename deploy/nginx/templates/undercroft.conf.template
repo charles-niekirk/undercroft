@@ -1,5 +1,7 @@
 # Filled in by the image's entrypoint from the UNDERCROFT_* variables that
-# deploy/compose.yaml passes in, then written to /etc/nginx/conf.d/.
+# deploy/compose.yaml passes in (and UNDERCROFT_EDGE_READ_TIMEOUT, which
+# entrypoint.d/19-undercroft.envsh derives), then written to
+# /etc/nginx/undercroft.d/.
 
 acme_issuer letsencrypt {
     uri ${UNDERCROFT_ACME_DIRECTORY};
@@ -63,6 +65,8 @@ server {
     ssl_session_cache shared:SSL:10m;
     ssl_session_timeout 1d;
 
+    # Every location that adds a header of its own must repeat this one: nginx
+    # drops inherited add_header lines from any level that has its own.
     add_header Strict-Transport-Security "max-age=31536000" always;
 
     # The only request body is POST /v1/reports' small JSON object.
@@ -71,6 +75,10 @@ server {
     limit_req zone=per_ip burst=${UNDERCROFT_EDGE_BURST} nodelay;
     limit_conn per_ip_conn ${UNDERCROFT_EDGE_CONNECTIONS};
     error_page 429 = @edge_rate_limited;
+    # nginx's own answers when the API is down or too slow (the API's own
+    # 503s and 504s pass through untouched: proxy_intercept_errors is off).
+    error_page 502 503 = @api_unavailable;
+    error_page 504 = @api_timeout;
 
     proxy_http_version 1.1;
     proxy_set_header Connection "";
@@ -81,9 +89,9 @@ server {
     proxy_set_header X-Real-IP $remote_addr;
     proxy_set_header X-Forwarded-Proto https;
     proxy_connect_timeout 5s;
-    # Above the API's own 15 s request limit, so the API always answers first.
-    proxy_read_timeout 30s;
-    proxy_send_timeout 30s;
+    # The API's request limit plus 10 s, so the API always answers first.
+    proxy_read_timeout ${UNDERCROFT_EDGE_READ_TIMEOUT};
+    proxy_send_timeout ${UNDERCROFT_EDGE_READ_TIMEOUT};
 
     # Operator only: served on its own listener, never through here.
     location = /metrics {
@@ -91,23 +99,41 @@ server {
     }
 
     # Server-Sent Events: pass each event on at once (the API also sends
-    # X-Accel-Buffering: no) and never close a stream that is sending its
-    # 3-second keep-alives. A stream ends within the API's request limit.
+    # X-Accel-Buffering: no). Its 3-second keep-alives keep it inside the read
+    # timeout, and a stream ends within the API's request limit.
     location = /v1/report/stream {
         proxy_pass http://undercroft_api;
         proxy_buffering off;
         proxy_cache off;
         gzip off;
-        proxy_read_timeout 60s;
+        # Errors here would quote the request line, query string and all.
+        error_log /dev/stderr crit;
     }
 
     location / {
         proxy_pass http://undercroft_api;
+        # Errors here (an upstream that is down or slow) would quote the
+        # request line: a report's postcode, a saved report's id.
+        error_log /dev/stderr crit;
     }
 
     location @edge_rate_limited {
         default_type application/problem+json;
+        add_header Strict-Transport-Security "max-age=31536000" always;
         add_header Retry-After 1 always;
         return 429 '{"type":"urn:undercroft:problem:rate-limited","title":"Too many requests","status":429,"detail":"too many requests from this address; retry after 1 s"}';
+    }
+
+    location @api_unavailable {
+        default_type application/problem+json;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header Retry-After 5 always;
+        return 503 '{"type":"urn:undercroft:problem:not-ready","title":"Service not ready","status":503,"detail":"the API is not answering; retry after 5 s"}';
+    }
+
+    location @api_timeout {
+        default_type application/problem+json;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        return 504 '{"type":"urn:undercroft:problem:timeout","title":"Request timed out","status":504,"detail":"the API did not answer in time"}';
     }
 }
