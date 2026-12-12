@@ -1,0 +1,17 @@
+# Starts the stack at boot (the containers also restart on their own).
+# Install: docs/RUNBOOK.md, "Provisioning".
+[Unit]
+Description=Undercroft (docker compose stack)
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/opt/undercroft/deploy/bin/uc up --detach --remove-orphans
+ExecStop=/opt/undercroft/deploy/bin/uc stop
+TimeoutStartSec=300
+
+[Install]
+WantedBy=multi-user.target

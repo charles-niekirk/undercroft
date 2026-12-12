@@ -26,6 +26,11 @@
 //!   will be fetched afresh.
 //! - **Who saved it** is recorded (`saved_by`, the API key's row id; `NULL` in
 //!   open mode), for per-key quotas and clean-up. It is never returned.
+//! - **Per-key cap:** a key may hold at most
+//!   [`Config::saved_reports_per_key`](crate::Config::saved_reports_per_key)
+//!   unexpired saved reports (`UNDERCROFT_SAVED_REPORTS_PER_KEY`, default
+//!   1,000). Past it a save is refused with `429 saved-report-limit` and a
+//!   `Retry-After` for when a place frees up. See [`check_quota`].
 //! - **Unknown and expired ids** get the same 404, and nothing else.
 //! - **Purge:** [`purge_expired`] deletes expired rows. `serve` runs it every
 //!   hour ([`spawn_purge_job`]), and a snapshot past its expiry is never
@@ -33,7 +38,7 @@
 //!
 //! Ids, postcodes, UPRNs and report bodies are never logged.
 
-use std::{fmt::Write as _, time::Duration};
+use std::{fmt::Write as _, num::NonZeroU32, time::Duration};
 
 use axum::{
     Extension, Json,
@@ -44,7 +49,7 @@ use axum::{
 use serde::Serialize;
 use serde_json::value::RawValue;
 use sha2::{Digest as _, Sha256};
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use time::OffsetDateTime;
 use undercroft_core::{PropertyReport, ReportQuery, SourceId};
 use utoipa::ToSchema;
@@ -151,6 +156,59 @@ fn check_lifetime(saved_at: OffsetDateTime, expires_at: OffsetDateTime) -> Resul
     })
 }
 
+/// Refuses a save by the key with row id `key_id` when it already holds
+/// `limit` saved reports that have not expired by `now`. `Retry-After` is when
+/// enough of them will have expired for one more to fit.
+///
+/// Run in the save's transaction: it locks the key's `api_keys` row first, so
+/// two saves by one key at once are counted one after the other and cannot
+/// both take the last place. Saves by other keys are not held up.
+async fn check_quota(
+    tx: &mut PgConnection,
+    key_id: i64,
+    limit: NonZeroU32,
+    now: OffsetDateTime,
+) -> Result<(), ApiError> {
+    sqlx::query("SELECT 1 FROM api_keys WHERE id = $1 FOR UPDATE")
+        .bind(key_id)
+        .execute(&mut *tx)
+        .await
+        .map_err(|error| database_failed(&error))?;
+    let live: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM saved_reports WHERE saved_by = $1 AND expires_at > $2",
+    )
+    .bind(key_id)
+    .bind(now)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|error| database_failed(&error))?;
+    let over = live - i64::from(limit.get());
+    if over < 0 {
+        return Ok(());
+    }
+    // A place frees up once `over + 1` of them have expired (more than one
+    // when the cap was lowered after they were saved).
+    let frees_at: Option<OffsetDateTime> = sqlx::query_scalar(
+        "SELECT expires_at FROM saved_reports WHERE saved_by = $1 AND expires_at > $2 \
+         ORDER BY expires_at OFFSET $3 LIMIT 1",
+    )
+    .bind(key_id)
+    .bind(now)
+    .bind(over)
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(|error| database_failed(&error))?;
+    let wait = frees_at.map_or(1, |at| {
+        let left = at - now;
+        let secs = left.whole_seconds() + i64::from(left.subsec_nanoseconds() > 0);
+        secs.max(1).unsigned_abs()
+    });
+    Err(ApiError::SavedReportLimit {
+        limit: limit.get(),
+        retry_after_secs: wait,
+    })
+}
+
 fn database(state: &AppState) -> Result<&PgPool, ApiError> {
     state
         .db
@@ -194,6 +252,11 @@ fn respond(status: StatusCode, saved: &SavedReport) -> Response {
 /// A report whose snapshot would have less than an hour left is not saved
 /// (`report-expiring`): retry after `Retry-After`, when that data is fetched
 /// afresh.
+///
+/// Each API key may hold a limited number of unexpired saved reports (1,000
+/// unless the server sets another). A save past it is refused
+/// (`saved-report-limit`): retry after `Retry-After`, when enough of the
+/// key's saved reports have expired.
 #[utoipa::path(
     post,
     path = "/reports",
@@ -225,6 +288,13 @@ fn respond(status: StatusCode, saved: &SavedReport) -> Response {
             description = "The postcode or UPRN is invalid (`invalid-postcode`, \
                 `invalid-uprn`), or the postcode is in the Channel Islands or the Isle of Man \
                 (`unsupported-territory`)",
+            body = Problem,
+            content_type = "application/problem+json",
+        ),
+        (
+            status = 429,
+            description = "This API key holds as many unexpired saved reports as it may \
+                (`saved-report-limit`): retry after `Retry-After`, when enough have expired",
             body = Problem,
             content_type = "application/problem+json",
         ),
@@ -282,6 +352,14 @@ pub(crate) async fn save(
     })?;
     let id = new_id()?;
     let hash = id_hash(&id).expect("a new id is well formed");
+    let saved_by = key.map(|Extension(key)| key.key_id);
+    let mut tx = pool
+        .begin()
+        .await
+        .map_err(|error| database_failed(&error))?;
+    if let (Some(key_id), Some(limit)) = (saved_by, state.saved_reports_per_key) {
+        check_quota(&mut tx, key_id, limit, saved_at).await?;
+    }
     sqlx::query(
         "INSERT INTO saved_reports (id_hash, report, saved_at, expires_at, saved_by) \
          VALUES ($1, $2::json, $3, $4, $5)",
@@ -290,10 +368,11 @@ pub(crate) async fn save(
     .bind(&json)
     .bind(saved_at)
     .bind(expires_at)
-    .bind(key.map(|Extension(key)| key.key_id))
-    .execute(pool)
+    .bind(saved_by)
+    .execute(&mut *tx)
     .await
     .map_err(|error| database_failed(&error))?;
+    tx.commit().await.map_err(|error| database_failed(&error))?;
 
     let location = format!("/v1/reports/{id}");
     let report = RawValue::from_string(json).map_err(|_| ApiError::Internal)?;

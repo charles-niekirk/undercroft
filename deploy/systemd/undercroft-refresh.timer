@@ -1,0 +1,12 @@
+# Weekly; deploy/bin/refresh decides which datasets are due (6 weeks for OS Open
+# UPRN and ONSUD, monthly for police, yearly for IMD, WIMD and radon).
+[Unit]
+Description=Undercroft: weekly bulk dataset refresh
+
+[Timer]
+OnCalendar=Sun *-*-* 03:30:00 UTC
+RandomizedDelaySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

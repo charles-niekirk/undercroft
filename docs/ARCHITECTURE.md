@@ -62,7 +62,9 @@ See the crate map in [CLAUDE.md](../CLAUDE.md#crate-map). The key design choices
   `Downloader`, which streams them to disk with the same User-Agent.
 - **`undercroft-cache`** keeps decoded upstream payloads, not cards, so classifier
   changes take effect without refetching.
-  - **L1:** `moka`, in-process.
+  - **L1:** `moka`, in-process, bounded by bytes (each payload weighed as its JSON
+    length), so a few large payloads cannot crowd out memory the way an entry count
+    would let them.
   - **L2:** Postgres `cache_entries`, shared across instances, which survives
     restarts.
   - **Stale-if-error:** an expired entry is still served, flagged
@@ -298,7 +300,8 @@ Clients send `Authorization: Bearer <key>` on every `/v1` request (PR 5.1,
   an Argon2id check. The cap on concurrent checks keeps half the cores free,
   and the 250 ms wait turns a flood into fast 503s rather than a queue. But
   while a flood lasts, keys that are not recently verified are refused too.
-  Per-IP limits belong at the edge, in front of the server (5.5).
+  Per-IP limits belong at the edge, in front of the server: in production,
+  nginx's `limit_req` and `limit_conn` (5.5, docs/RUNBOOK.md).
 - **Not logged.** Keys appear only in the `Authorization` header, which is
   marked sensitive, and the request log records the method, path and request ID
   only.
@@ -370,7 +373,15 @@ Events, built the same way:
   report-expiring` and a `Retry-After` for when that cache entry runs out and is fetched
   afresh. The table's `CHECK (saved_at < expires_at)` is never what refuses it.
 - **Who saved it.** `saved_by` references `api_keys (id)` (`ON DELETE SET NULL`), and is
-  `NULL` when keys are not required. Nothing yet caps saves per key; 5.5 adds that.
+  `NULL` when keys are not required.
+- **Per-key cap (5.5).** A key may hold at most `UNDERCROFT_SAVED_REPORTS_PER_KEY`
+  (default 1,000) unexpired snapshots. The save counts them in its insert's transaction,
+  after locking the key's `api_keys` row (`FOR UPDATE`), so concurrent saves by one key
+  are serialised and cannot overshoot; other keys are not held up. Past the cap it answers
+  `429 saved-report-limit`, with `Retry-After` for when enough of the key's snapshots
+  expire to fit one more. Expired rows stop counting before the purge deletes them. Open
+  mode records no key, so it has no cap. A report is about 10–150 kB of JSON (most of it
+  matched geometry), so at the default one key can hold roughly 50–150 MB.
 - **Purge.** A snapshot past `expires_at` is never served. `serve` deletes expired rows
   every hour (`saved::spawn_purge_job`, with the cache purge), so a row outlives its expiry
   by at most an hour.

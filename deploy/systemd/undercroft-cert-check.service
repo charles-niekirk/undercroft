@@ -1,0 +1,8 @@
+[Unit]
+Description=Undercroft: check the TLS certificate is not about to expire
+Requires=docker.service
+After=docker.service undercroft.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/undercroft/deploy/bin/cert-check

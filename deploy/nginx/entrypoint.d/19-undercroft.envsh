@@ -1,0 +1,16 @@
+#!/bin/sh
+# Sourced by the nginx image's entrypoint before it fills in the templates
+# (20-envsubst-on-templates.sh), so what it exports reaches them.
+
+# The edge waits for the API longer than the API's own request limit, so the
+# API always answers (with a problem+json 504) before nginx gives up on it.
+# Same default as the API's (crates/undercroft-api/src/config.rs).
+request_secs="${UNDERCROFT_REQUEST_TIMEOUT_SECS:-15}"
+case "$request_secs" in
+    '' | *[!0-9]*) request_secs=15 ;;
+esac
+export UNDERCROFT_EDGE_READ_TIMEOUT="$((request_secs + 10))s"
+
+# Templates are rendered into a directory of their own, which nginx.conf
+# includes on its own, so the image's stock conf.d/default.conf is never loaded.
+mkdir -p "${NGINX_ENVSUBST_OUTPUT_DIR:?}"

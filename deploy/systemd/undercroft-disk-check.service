@@ -1,0 +1,8 @@
+[Unit]
+Description=Undercroft: check free disk space
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/undercroft/deploy/bin/disk-check

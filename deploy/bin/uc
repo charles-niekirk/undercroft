@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# `docker compose` for the production stack, with the project name, compose file
+# and the host's env file filled in. Every other script and the runbook use it.
+#
+#   sudo /opt/undercroft/deploy/bin/uc ps
+#   sudo /opt/undercroft/deploy/bin/uc run --rm cli keys list
+#
+# UNDERCROFT_ENV_FILE overrides the env file (default /etc/undercroft/undercroft.env).
+set -euo pipefail
+
+deploy_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+env_file=${UNDERCROFT_ENV_FILE:-/etc/undercroft/undercroft.env}
+
+if [[ ! -r $env_file ]]; then
+    echo "uc: cannot read $env_file (run with sudo, or see docs/RUNBOOK.md)" >&2
+    exit 1
+fi
+
+exec docker compose \
+    --project-directory "$deploy_dir" \
+    --file "$deploy_dir/compose.yaml" \
+    --env-file "$env_file" \
+    "$@"

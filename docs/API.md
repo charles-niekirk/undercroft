@@ -72,6 +72,11 @@ curl -H "Authorization: Bearer uc_live_<public id>_<secret>" \
   60 (`UNDERCROFT_API_KEY_RATE_PER_MINUTE`). `keys create --rate-per-minute <n>`
   gives one key its own rate. Over it, you get a 429 `rate-limited` with
   `Retry-After` in seconds. Wait that long before retrying.
+- **Per address, too.** The public server also limits each client IP address, before
+  any key is checked: by default 10 requests a second, in bursts of 20, and 20 open
+  connections. Over it, you get the same 429 `rate-limited` problem, with
+  `Retry-After: 1`. A client that calls from one server for many users may need the
+  operator to raise it.
 - **Busy server.** If too many keys are being checked at once, you may get a 503
   `overloaded` with `Retry-After: 1`. Retry after a second. A key that was
   accepted in the last few minutes is not affected.
@@ -307,6 +312,12 @@ each card's `retrieved_at`, `data_as_of` and `cached` and `stale` flags, as they
   an id that never existed. Expired reports are deleted from the database within the hour.
 - Both responses are sent `Cache-Control: private, no-store`, so no cache keeps a copy past
   its expiry. Save a new report to keep one longer.
+- **A cap per key.** Each API key may hold up to 1,000 saved reports that have not yet
+  expired (the server's `UNDERCROFT_SAVED_REPORTS_PER_KEY`). A save past that is refused
+  with `429 saved-report-limit`, and `Retry-After` gives the seconds until enough of the
+  key's saved reports have expired for one more. Reports saved by other keys do not
+  count, and expired ones stop counting at once. A server run without keys
+  (`UNDERCROFT_REQUIRE_API_KEY=false`) has no cap.
 
 ## `GET /v1/postcodes/{postcode}/addresses`
 
@@ -522,8 +533,9 @@ Errors are `application/problem+json`, with a stable `type` of
 | 422 | `unsupported-territory` | The postcode is in the Channel Islands or the Isle of Man. |
 | 503 | `geocoder-unavailable` | The postcode lookup service is down. |
 | 429 | `rate-limited` | This API key's rate limit is used up. `Retry-After` says how many seconds to wait. |
-| 503 | `not-ready` | Reports are not configured, or the database is not reachable (so API keys cannot be checked, or reports saved, either). |
+| 429 | `saved-report-limit` | `POST /v1/reports`: this API key already holds as many unexpired saved reports as it may (1,000 by default). `Retry-After` says when enough expire to save again. |
+| 503 | `not-ready` | Reports are not configured, or the database is not reachable (so API keys cannot be checked, or reports saved, either). In production the edge also answers this, with `Retry-After: 5`, while the API itself is not answering (during a deploy, say). |
 | 503 | `overloaded` | Too many API key checks are running. `Retry-After: 1`. |
 | 503 | `report-expiring` | `POST /v1/reports`: the report holds data that may be kept for less than an hour more. `Retry-After` says when it will have been fetched afresh. |
-| 504 | `timeout` | The postcode lookup (geocoder) did not answer in time, or the request as a whole ran past the server's time limit. |
+| 504 | `timeout` | The postcode lookup (geocoder) did not answer in time, or the request as a whole ran past the server's time limit. In production the edge also answers this when the API does not answer within its own limit plus 10 s. |
 | 500 | `internal` | An unexpected error. |

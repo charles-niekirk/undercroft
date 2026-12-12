@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Restores a backup made by deploy/bin/backup into the running database.
+# docs/RUNBOOK.md, "Restore". Decrypt it first, on a machine with the age key:
+#
+#   age --decrypt -i backup-key.txt undercroft-<stamp>.dump.age > undercroft-<stamp>.dump
+#
+# then copy the .dump to /var/backups/undercroft/ on the server, and:
+#
+#   sudo /opt/undercroft/deploy/bin/restore undercroft-<stamp>.dump
+#
+# It restores api_keys and saved_reports into a migrated database whose two
+# tables are empty (a new server, or after a loss), then moves the key id
+# sequence past the restored ids. Saved reports already expired are deleted.
+#
+# The dump's `datasets` rows are not restored: they describe bulk tables in the
+# same database, so they are lost only with those tables, and restoring them
+# would make `ingest` skip releases that are not loaded. Reload the datasets
+# instead (docs/RUNBOOK.md, "Restore").
+set -euo pipefail
+# shellcheck source=common.sh
+. "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
+
+dump=${1:-}
+[[ $# == 1 && -n $dump && -f $backup_dir/$dump ]] ||
+    die "usage: restore <file in /var/backups/undercroft>"
+
+# The dump's migrations must all have run here, or the columns may not match.
+"$uc" run --rm --no-TTY cli migrate
+missing=$("$uc" run --rm --no-TTY backup sh -c "
+    pg_restore --data-only --table=_sqlx_migrations --file=- /backups/$dump |
+    sed -n 's/^\([0-9]\{14\}\)\t.*/\1/p'" |
+    while read -r version; do
+        [[ $(psql_value "SELECT count(*) FROM _sqlx_migrations WHERE version = $version") == 1 ]] ||
+            echo "$version"
+    done)
+[[ -z $missing ]] || die "the dump has migrations this image lacks: $missing; deploy a newer image first"
+
+for table in api_keys saved_reports; do
+    rows=$(psql_value "SELECT count(*) FROM $table")
+    [[ $rows == 0 ]] || die "$table already has $rows rows; restore only into empty tables"
+done
+
+"$uc" run --rm --no-TTY backup pg_restore --data-only --single-transaction \
+    --exit-on-error --table=api_keys --table=saved_reports --dbname=undercroft "/backups/$dump"
+psql_value "SELECT setval(pg_get_serial_sequence('api_keys', 'id'),
+    greatest((SELECT max(id) FROM api_keys), 1))" >/dev/null
+expired=$(psql_value "WITH gone AS (DELETE FROM saved_reports WHERE expires_at <= now() RETURNING 1)
+    SELECT count(*) FROM gone")
+log "restored $(psql_value 'SELECT count(*) FROM api_keys') API keys and \
+$(psql_value 'SELECT count(*) FROM saved_reports') saved reports ($expired had expired and were deleted)"

@@ -16,8 +16,9 @@ pub(crate) fn dataset_names() -> PossibleValuesParser {
     PossibleValuesParser::new(undercroft_ingest::datasets().iter().map(|d| d.meta().name))
 }
 
-/// Applies any pending migrations (the load needs the `datasets` table), then
-/// downloads, verifies and loads `name`'s current release.
+/// Checks the schema has every migration this release needs (the load needs
+/// the `datasets` table), then downloads, verifies and loads `name`'s current
+/// release. It never migrates: `undercroft migrate` does.
 pub(crate) async fn run(
     name: &str,
     database_url: &str,
@@ -32,7 +33,7 @@ pub(crate) async fn run(
         .connect(database_url)
         .await
         .context("could not connect to the database")?;
-    db::run_migrations(&pool).await?;
+    db::check_schema(&pool).await?;
 
     let started = Instant::now();
     let options = Options {

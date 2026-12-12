@@ -1,0 +1,230 @@
+# Production stack for one VPS (amd64, 8 GB RAM, 50 GB disk). See docs/RUNBOOK.md.
+#
+# Run it only through deploy/bin/uc, which passes the project name and the host's
+# env file (/etc/undercroft/undercroft.env, root-owned, mode 600):
+#
+#   sudo deploy/bin/uc up -d                 # nginx, the API and PostGIS
+#   sudo deploy/bin/uc run --rm cli migrate  # one-off commands (migrate, keys, ingest)
+#
+# The env file is read only to fill in ${...} below. Each container gets only the
+# variables listed in its own `environment:`, never the whole file.
+#
+# Never run `down -v`: the `pgdata` volume holds the bulk datasets (about 11 GB).
+
+name: undercroft-prod
+
+# Every container's log is rotated: at most 3 files of 10 MB each.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+# What the binary needs wherever it runs (`serve`, and the one-off `cli`).
+x-undercroft-env: &undercroft-env
+  # Only hex in the password (see the runbook), so it needs no escaping here.
+  UNDERCROFT_DATABASE_URL: postgres://undercroft:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}@postgis:5432/undercroft
+  UNDERCROFT_LOG_FORMAT: json
+  RUST_LOG: ${RUST_LOG:-info}
+  # Keys are always required in production; the env file cannot turn this off.
+  UNDERCROFT_REQUIRE_API_KEY: "true"
+
+services:
+  postgis:
+    image: postgis/postgis:17-3.5
+    platform: linux/amd64
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: undercroft
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: undercroft
+    # Tuned for 8 GB shared with the API (docs/RUNBOOK.md, "Memory"). This
+    # container is capped at 3 GB below.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=1GB
+      - -c
+      - effective_cache_size=3GB
+      - -c
+      - work_mem=16MB
+      # Index builds and autovacuum. The ingest sets its own 256MB per load.
+      - -c
+      - maintenance_work_mem=256MB
+      - -c
+      - autovacuum_work_mem=64MB
+      - -c
+      - max_connections=40
+      # No replicas or WAL archiving (backups are pg_dump). With `minimal`, a
+      # bulk load's COPY and index builds into its new staging table skip the
+      # WAL, which halves the load's disk writes and keeps pg_wal small.
+      - -c
+      - wal_level=minimal
+      - -c
+      - max_wal_senders=0
+      - -c
+      - max_wal_size=1GB
+      - -c
+      - checkpoint_timeout=15min
+      # SSD-backed VPS storage.
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - effective_io_concurrency=200
+      # A fuse: no one query may spill more than this to temporary files. The
+      # largest legitimate spill, an index build during ingest, is about 2 GB.
+      - -c
+      - temp_file_limit=8GB
+    # Parallel query and index builds use /dev/shm; Docker's default is 64 MB.
+    shm_size: 256m
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # No `ports:`. PostGIS is reachable only on the internal `db` network, which
+    # has no route to the host's interfaces or the internet.
+    networks: [db]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "undercroft", "-d", "undercroft"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 60s
+    stop_grace_period: 60s
+    deploy:
+      resources:
+        limits:
+          memory: 3g
+    logging: *logging
+
+  api:
+    image: ${UNDERCROFT_IMAGE:?set UNDERCROFT_IMAGE to ghcr.io/<owner>/undercroft:<tag>@sha256:<digest>}
+    platform: linux/amd64
+    restart: unless-stopped
+    command: ["serve", "--listen", "0.0.0.0:8080"]
+    environment:
+      <<: *undercroft-env
+      # Migrations are a deliberate step of each deploy (`run --rm cli migrate`).
+      UNDERCROFT_MIGRATE_ON_START: "false"
+      # `/metrics` on its own listener, published to the host's loopback only
+      # (below). The public listener on 8080 never serves it.
+      UNDERCROFT_METRICS_LISTEN: 0.0.0.0:9090
+      UNDERCROFT_EPC_TOKEN: ${UNDERCROFT_EPC_TOKEN:-}
+      UNDERCROFT_OFCOM_KEY: ${UNDERCROFT_OFCOM_KEY:-}
+      UNDERCROFT_ENABLE_PLANIT: ${UNDERCROFT_ENABLE_PLANIT:-false}
+      UNDERCROFT_ENABLE_LONDON_DATAHUB: ${UNDERCROFT_ENABLE_LONDON_DATAHUB:-false}
+      UNDERCROFT_CORS_ORIGINS: ${UNDERCROFT_CORS_ORIGINS:-}
+      UNDERCROFT_API_KEY_RATE_PER_MINUTE: ${UNDERCROFT_API_KEY_RATE_PER_MINUTE:-}
+      UNDERCROFT_SAVED_REPORTS_PER_KEY: ${UNDERCROFT_SAVED_REPORTS_PER_KEY:-}
+      UNDERCROFT_REQUEST_TIMEOUT_SECS: ${UNDERCROFT_REQUEST_TIMEOUT_SECS:-}
+      UNDERCROFT_OTEL_ENDPOINT: ${UNDERCROFT_OTEL_ENDPOINT:-}
+      OTEL_EXPORTER_OTLP_HEADERS: ${OTEL_EXPORTER_OTLP_HEADERS:-}
+      # The public api.postcodes.io: the self-hosted one needs ~20 GB more disk.
+      UNDERCROFT_POSTCODES_URL: ""
+    ports:
+      - "127.0.0.1:9090:9090"
+    networks: [edge, db]
+    depends_on:
+      postgis:
+        condition: service_healthy
+    # Open report streams get this long to finish on a restart.
+    stop_grace_period: 20s
+    deploy:
+      resources:
+        limits:
+          memory: 1536m
+    logging: *logging
+
+  nginx:
+    # Pinned by digest (the tag is for reading); docs/RUNBOOK.md, "Upgrade
+    # nginx", says how to move it.
+    image: nginx:1.30.9-alpine@sha256:f4d899d80aace5e118306956588eb256be0a1bcac97058d98e4788cd1c9082d5
+    platform: linux/amd64
+    restart: unless-stopped
+    environment:
+      UNDERCROFT_DOMAIN: ${UNDERCROFT_DOMAIN:?set UNDERCROFT_DOMAIN}
+      UNDERCROFT_ACME_EMAIL: ${UNDERCROFT_ACME_EMAIL:?set UNDERCROFT_ACME_EMAIL}
+      UNDERCROFT_ACME_DIRECTORY: ${UNDERCROFT_ACME_DIRECTORY:-https://acme-v02.api.letsencrypt.org/directory}
+      UNDERCROFT_EDGE_RATE: ${UNDERCROFT_EDGE_RATE:-10r/s}
+      UNDERCROFT_EDGE_BURST: ${UNDERCROFT_EDGE_BURST:-20}
+      UNDERCROFT_EDGE_CONNECTIONS: ${UNDERCROFT_EDGE_CONNECTIONS:-20}
+      # The API's own limit, from which the edge's read timeout is derived.
+      UNDERCROFT_REQUEST_TIMEOUT_SECS: ${UNDERCROFT_REQUEST_TIMEOUT_SECS:-}
+      # The image's entrypoint fills in only these, leaving nginx's own $vars,
+      # and writes them where nginx.conf looks (not conf.d, whose stock
+      # default.conf is never loaded).
+      NGINX_ENVSUBST_FILTER: ^UNDERCROFT_
+      NGINX_ENVSUBST_OUTPUT_DIR: /etc/nginx/undercroft.d
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/templates:/etc/nginx/templates:ro
+      - ./nginx/entrypoint.d/19-undercroft.envsh:/docker-entrypoint.d/19-undercroft.envsh:ro
+      # The ACME account key and the issued certificates, kept across restarts
+      # so a restart does not ask Let's Encrypt again.
+      - acme:/var/cache/nginx/acme
+    ports:
+      - "80:80"
+      - "443:443"
+    networks: [edge]
+    depends_on: [api]
+    deploy:
+      resources:
+        limits:
+          memory: 256m
+    logging: *logging
+
+  # One-off commands: `uc run --rm cli migrate | keys ... | ingest <dataset>`.
+  # deploy/bin/ingest wraps the ingest with the disk checks; use it, not this.
+  cli:
+    profiles: [cli]
+    image: ${UNDERCROFT_IMAGE:?set UNDERCROFT_IMAGE}
+    platform: linux/amd64
+    environment:
+      <<: *undercroft-env
+      UNDERCROFT_DATA_DIR: /data
+    volumes:
+      # A host directory, so deploy/bin/ingest can measure and delete downloads.
+      - /var/lib/undercroft/data:/data
+    # `db` for PostGIS, `edge` for the publishers' download sites.
+    networks: [edge, db]
+    depends_on:
+      postgis:
+        condition: service_healthy
+    # An ingest is killed before it can starve the API or PostGIS.
+    deploy:
+      resources:
+        limits:
+          memory: 1g
+    logging: *logging
+
+  # `uc run --rm backup ...`: pg_dump and pg_restore, matching the server's version.
+  backup:
+    profiles: [backup]
+    image: postgis/postgis:17-3.5
+    platform: linux/amd64
+    entrypoint: []
+    environment:
+      PGHOST: postgis
+      PGUSER: undercroft
+      PGDATABASE: undercroft
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes:
+      - /var/backups/undercroft:/backups
+    networks: [db]
+    depends_on:
+      postgis:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+    logging: *logging
+
+networks:
+  # nginx, the API, and outbound traffic to the upstream APIs.
+  edge: {}
+  # PostGIS and its clients only: no outside access either way.
+  db:
+    internal: true
+
+volumes:
+  pgdata: {}
+  acme: {}

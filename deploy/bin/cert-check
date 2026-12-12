@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Fails (so `systemctl --failed` shows it) when the certificate nginx serves
+# for UNDERCROFT_DOMAIN expires within UNDERCROFT_CERT_MIN_DAYS (default 21),
+# or cannot be read at all. nginx's ACME module renews in the window Let's
+# Encrypt suggests (ARI), about a third of the lifetime before expiry: 30 days
+# for a 90-day certificate. So a failure here means renewal has been failing
+# for over a week. Let's Encrypt no longer emails expiry warnings (since 2025):
+# this is the only one.
+# Run daily by undercroft-cert-check.timer, and by hand at any time:
+#
+#   sudo /opt/undercroft/deploy/bin/cert-check
+set -euo pipefail
+# shellcheck source=common.sh
+. "$(dirname -- "${BASH_SOURCE[0]}")/common.sh"
+
+domain=$(setting UNDERCROFT_DOMAIN)
+min_days=$(setting UNDERCROFT_CERT_MIN_DAYS 21)
+# This host's own nginx, asked for the domain's certificate by name (SNI).
+address=${UNDERCROFT_CERT_CHECK_ADDRESS:-127.0.0.1:443}
+[[ -n $domain ]] || die "UNDERCROFT_DOMAIN is not set"
+command -v openssl >/dev/null || die "openssl is not installed (apt install openssl)"
+
+cert=$(openssl s_client -connect "$address" -servername "$domain" </dev/null 2>/dev/null |
+    openssl x509 2>/dev/null) || die "no certificate served for $domain at $address"
+expires=$(openssl x509 -noout -enddate <<<"$cert")
+expires=${expires#notAfter=}
+
+if ! openssl x509 -noout -checkend $((min_days * 86400)) <<<"$cert" >/dev/null; then
+    die "CERTIFICATE EXPIRING: $domain expires $expires, within $min_days days; check \`uc logs nginx | grep -i acme\`"
+fi
+log "$domain certificate expires $expires"

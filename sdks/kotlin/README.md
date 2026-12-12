@@ -104,7 +104,8 @@ set of cards is not a report, and a missing card is not a clear one.
 Problem responses are RFC 9457 `application/problem+json`. `UndercroftException` carries
 `status`, `problem`, `slug` and `retryAfterSeconds`. Honour `retryAfterSeconds` on 429
 `rate-limited` and 503 `overloaded`. On 503 `report-expiring` from `save`, retry after it and
-the report is built with fresh data.
+the report is built with fresh data. On 429 `saved-report-limit` from `save`, the key holds as many
+unexpired saved reports as it may; `retryAfterSeconds` says when enough have expired.
 
 A saved report (`reports.fetch`) that is past its `expires_at` answers 404
 `saved-report-not-found`, the same as an id that never existed. Save a new one to keep it longer.

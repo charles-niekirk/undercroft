@@ -1,0 +1,9 @@
+[Unit]
+Description=Undercroft: back up API keys, saved reports and dataset records
+Requires=docker.service
+After=docker.service undercroft.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/undercroft/deploy/bin/backup
+TimeoutStartSec=1h

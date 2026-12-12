@@ -1,0 +1,139 @@
+# Filled in by the image's entrypoint from the UNDERCROFT_* variables that
+# deploy/compose.yaml passes in (and UNDERCROFT_EDGE_READ_TIMEOUT, which
+# entrypoint.d/19-undercroft.envsh derives), then written to
+# /etc/nginx/undercroft.d/.
+
+acme_issuer letsencrypt {
+    uri ${UNDERCROFT_ACME_DIRECTORY};
+    contact ${UNDERCROFT_ACME_EMAIL};
+    state_path /var/cache/nginx/acme/letsencrypt;
+    # The maintainer accepts Let's Encrypt's Subscriber Agreement by deploying
+    # this file (docs/RUNBOOK.md, launch checklist).
+    accept_terms_of_service;
+}
+acme_shared_zone zone=ngx_acme_shared:1M;
+
+# Per client IP. The API limits each API key (5.1), but only after checking it:
+# a flood of junk keys costs an Argon2id hash each. These limits stop one
+# address from sending that flood. $binary_remote_addr is the TCP peer, which
+# clients cannot forge; no X-Forwarded-For from outside is trusted.
+limit_req_zone $binary_remote_addr zone=per_ip:10m rate=${UNDERCROFT_EDGE_RATE};
+limit_conn_zone $binary_remote_addr zone=per_ip_conn:10m;
+limit_req_status 429;
+limit_conn_status 429;
+limit_req_log_level info;
+limit_conn_log_level info;
+
+# `resolve` follows the API container's address when a deploy recreates it,
+# instead of keeping the one it had when nginx started.
+upstream undercroft_api {
+    zone undercroft_api 64k;
+    server api:8080 resolve;
+    keepalive 16;
+}
+
+# Anything not addressed to the API's domain, on either port: close the
+# connection without an answer.
+server {
+    listen 80 default_server;
+    listen 443 ssl default_server;
+    ssl_reject_handshake on;
+    return 444;
+}
+
+# Port 80: the ACME module answers HTTP-01 challenges here; everything else
+# moves to HTTPS.
+server {
+    listen 80;
+    server_name ${UNDERCROFT_DOMAIN};
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name ${UNDERCROFT_DOMAIN};
+
+    acme_certificate letsencrypt;
+    ssl_certificate $acme_certificate;
+    ssl_certificate_key $acme_certificate_key;
+    ssl_certificate_cache max=2;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_session_cache shared:SSL:10m;
+    ssl_session_timeout 1d;
+
+    # Every location that adds a header of its own must repeat this one: nginx
+    # drops inherited add_header lines from any level that has its own.
+    add_header Strict-Transport-Security "max-age=31536000" always;
+
+    # The only request body is POST /v1/reports' small JSON object.
+    client_max_body_size 16k;
+
+    limit_req zone=per_ip burst=${UNDERCROFT_EDGE_BURST} nodelay;
+    limit_conn per_ip_conn ${UNDERCROFT_EDGE_CONNECTIONS};
+    error_page 429 = @edge_rate_limited;
+    # nginx's own answers when the API is down or too slow (the API's own
+    # 503s and 504s pass through untouched: proxy_intercept_errors is off).
+    error_page 502 503 = @api_unavailable;
+    error_page 504 = @api_timeout;
+
+    proxy_http_version 1.1;
+    proxy_set_header Connection "";
+    proxy_set_header Host $host;
+    # Overwritten, never appended to: the API is told the TCP peer's address
+    # and nothing a client sent. (The API does not log or use it today.)
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_connect_timeout 5s;
+    # The API's request limit plus 10 s, so the API always answers first.
+    proxy_read_timeout ${UNDERCROFT_EDGE_READ_TIMEOUT};
+    proxy_send_timeout ${UNDERCROFT_EDGE_READ_TIMEOUT};
+
+    # Operator only: served on its own listener, never through here.
+    location = /metrics {
+        return 404;
+    }
+
+    # Server-Sent Events: pass each event on at once (the API also sends
+    # X-Accel-Buffering: no). Its 3-second keep-alives keep it inside the read
+    # timeout, and a stream ends within the API's request limit.
+    location = /v1/report/stream {
+        proxy_pass http://undercroft_api;
+        proxy_buffering off;
+        proxy_cache off;
+        gzip off;
+        # Errors here would quote the request line, query string and all.
+        error_log /dev/stderr crit;
+    }
+
+    location / {
+        proxy_pass http://undercroft_api;
+        # Errors here (an upstream that is down or slow) would quote the
+        # request line: a report's postcode, a saved report's id.
+        error_log /dev/stderr crit;
+    }
+
+    location @edge_rate_limited {
+        default_type application/problem+json;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header Retry-After 1 always;
+        return 429 '{"type":"urn:undercroft:problem:rate-limited","title":"Too many requests","status":429,"detail":"too many requests from this address; retry after 1 s"}';
+    }
+
+    location @api_unavailable {
+        default_type application/problem+json;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        add_header Retry-After 5 always;
+        return 503 '{"type":"urn:undercroft:problem:not-ready","title":"Service not ready","status":503,"detail":"the API is not answering; retry after 5 s"}';
+    }
+
+    location @api_timeout {
+        default_type application/problem+json;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        return 504 '{"type":"urn:undercroft:problem:timeout","title":"Request timed out","status":504,"detail":"the API did not answer in time"}';
+    }
+}

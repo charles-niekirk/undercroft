@@ -36,6 +36,7 @@ The work is split into phases and small PRs, tracked in [docs/ROADMAP.md](docs/R
 | `apps/undercroft` | `undercroft` | The binary: `serve` and `ingest <dataset>` subcommands. |
 | `xtask` | `xtask` | Dev tasks: `fixtures record`, `smoke` (nightly live check), `openapi` (writes and checks `openapi.json`). |
 | `sdks/typescript`, `sdks/kotlin` | | Client SDKs, generated at build time from the committed `openapi.json`. Not Cargo crates. |
+| `deploy` | | Production compose stack, nginx edge, systemd timers and host scripts. See [docs/RUNBOOK.md](docs/RUNBOOK.md). |
 
 Dependency direction: `core` ← `geo`, `upstream`, `cache` ← `engine` ← `sources` ←
 `api` ← `apps/undercroft`. The engine defines the `Source` trait and runs whatever

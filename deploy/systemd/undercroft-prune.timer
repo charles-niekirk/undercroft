@@ -1,0 +1,10 @@
+[Unit]
+Description=Undercroft: weekly Docker image prune
+
+[Timer]
+OnCalendar=Sat *-*-* 04:00:00 UTC
+RandomizedDelaySec=1h
+Persistent=true
+
+[Install]
+WantedBy=timers.target

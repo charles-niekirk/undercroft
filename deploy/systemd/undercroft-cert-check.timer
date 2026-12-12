@@ -1,0 +1,10 @@
+[Unit]
+Description=Undercroft: daily TLS certificate expiry check
+
+[Timer]
+OnCalendar=*-*-* 06:00:00 UTC
+RandomizedDelaySec=30min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

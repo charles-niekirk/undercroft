@@ -38,7 +38,10 @@ const REQUEST_ID: HeaderName = HeaderName::from_static("x-request-id");
 /// ID, tracing, request-ID echo, compression, CORS, then the timeout. When
 /// `config.require_api_key` is set, `/v1` routes then check the bearer key and
 /// that key's rate limit; the probes, `/openapi.json` and `/docs` stay open.
-pub fn router(state: AppState, config: &Config) -> Router {
+pub fn router(mut state: AppState, config: &Config) -> Router {
+    state.saved_reports_per_key = config
+        .require_api_key
+        .then_some(config.saved_reports_per_key);
     let auth = config
         .require_api_key
         .then(|| Authenticator::new(state.db.clone()));

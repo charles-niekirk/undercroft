@@ -32,6 +32,8 @@ pub const PROBLEM_JSON: &str = "application/problem+json";
 ///   same body.
 /// - `rate-limited` (429): this API key has used its requests for now;
 ///   `Retry-After` says how many seconds to wait.
+/// - `saved-report-limit` (429): this API key holds as many unexpired saved
+///   reports as it may; `Retry-After` says when enough expire to save again.
 /// - `invalid-body` (400): a request body that is not the JSON the endpoint
 ///   takes.
 /// - `saved-report-not-found` (404): no saved report has this id, or it has
@@ -81,6 +83,19 @@ pub enum ApiError {
     #[error("this API key's rate limit is used up; retry after {retry_after_secs} s")]
     RateLimited {
         /// Whole seconds until a request will be accepted, rounded up.
+        retry_after_secs: u64,
+    },
+    /// The API key already holds as many unexpired saved reports as it may.
+    /// `Retry-After` carries the wait until enough of them expire to save again.
+    #[error(
+        "this API key holds {limit} unexpired saved reports, as many as it may; retry after \
+         {retry_after_secs} s, when enough have expired"
+    )]
+    SavedReportLimit {
+        /// The most unexpired saved reports a key may hold.
+        limit: u32,
+        /// Whole seconds until enough of the key's saved reports expire for
+        /// one more, rounded up.
         retry_after_secs: u64,
     },
     /// The request body is not the JSON the endpoint takes.
@@ -138,7 +153,9 @@ impl ApiError {
     pub fn status(&self) -> StatusCode {
         match self {
             Self::Unauthorized => StatusCode::UNAUTHORIZED,
-            Self::RateLimited { .. } => StatusCode::TOO_MANY_REQUESTS,
+            Self::RateLimited { .. } | Self::SavedReportLimit { .. } => {
+                StatusCode::TOO_MANY_REQUESTS
+            }
             Self::InvalidBody(_) => StatusCode::BAD_REQUEST,
             Self::RouteNotFound | Self::PostcodeNotFound(_) | Self::SavedReportNotFound => {
                 StatusCode::NOT_FOUND
@@ -163,6 +180,7 @@ impl ApiError {
             Self::MethodNotAllowed => "method-not-allowed",
             Self::Unauthorized => "unauthorized",
             Self::RateLimited { .. } => "rate-limited",
+            Self::SavedReportLimit { .. } => "saved-report-limit",
             Self::InvalidBody(_) => "invalid-body",
             Self::InvalidPostcode(_) => "invalid-postcode",
             Self::InvalidUprn(_) => "invalid-uprn",
@@ -184,6 +202,7 @@ impl ApiError {
             Self::MethodNotAllowed => "Method not allowed",
             Self::Unauthorized => "Unauthorized",
             Self::RateLimited { .. } => "Too many requests",
+            Self::SavedReportLimit { .. } => "Saved report limit reached",
             Self::InvalidBody(_) => "Invalid request body",
             Self::InvalidPostcode(_) => "Invalid postcode",
             Self::InvalidUprn(_) => "Invalid UPRN",
@@ -244,7 +263,11 @@ impl IntoResponse for ApiError {
                     HeaderValue::from_static(r#"Bearer realm="undercroft""#),
                 );
             }
-            Self::RateLimited { retry_after_secs } | Self::ReportExpiring { retry_after_secs } => {
+            Self::RateLimited { retry_after_secs }
+            | Self::ReportExpiring { retry_after_secs }
+            | Self::SavedReportLimit {
+                retry_after_secs, ..
+            } => {
                 headers.insert(header::RETRY_AFTER, HeaderValue::from(retry_after_secs));
             }
             Self::Overloaded => {
@@ -292,6 +315,15 @@ mod tests {
             ApiError::MethodNotAllowed,
             ApiError::Unauthorized,
             ApiError::RateLimited {
+                retry_after_secs: 1,
+            },
+            ApiError::SavedReportLimit {
+                limit: 1,
+                retry_after_secs: 1,
+            },
+            ApiError::InvalidBody(String::new()),
+            ApiError::SavedReportNotFound,
+            ApiError::ReportExpiring {
                 retry_after_secs: 1,
             },
             ApiError::InvalidPostcode(String::new()),

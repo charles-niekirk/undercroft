@@ -695,6 +695,12 @@ Checked in the tracing code (`tracing::` call sites in `crates`, `apps`), as of 
   `ReportQuery`, an address or a token. The EPC and Ofcom clients log only that the key
   was rejected, with the status. The exceptions that do log a postcode, UPRN, location or
   certificate number are the follow-ups below.
+- **The edge** (production, 5.5): nginx's access log records the client's IP address,
+  the method, the route with any postcode or saved report id replaced by `{postcode}` or
+  `{id}`, the status and timings, never a query string. Its error log holds nginx's own
+  events; nginx quotes a request's full line (a postcode in the query, a saved report's
+  id in the path) in errors about it, so the locations that proxy to the API log
+  nothing below `crit`, which no request causes. Both rotate at 3 × 10 MB. See RUNBOOK.md, "Logs and metrics".
 - **What is logged on failure** (`warn` and `error`): the source id, the layer or
   dataset, the upstream's error, the cache key, counts, and ages. The follow-ups
   below say which of these carry a postcode, UPRN or location.

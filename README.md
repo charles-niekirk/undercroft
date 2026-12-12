@@ -71,7 +71,8 @@ You need Rust (stable) and Docker with Compose.
 ### Bulk datasets
 
 `undercroft ingest <dataset>` downloads a dataset's current release, verifies it
-and loads it into PostGIS. It applies any pending migrations first. Building-level
+and loads it into PostGIS. Run `migrate` first: `ingest` and `keys` check the
+database has every migration they need, but never apply one. Building-level
 lookups (from PR 3.3) need both of these:
 
 ```bash
@@ -143,6 +144,7 @@ the database volumes as well.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): design, crates, request pipeline, domain model
 - [docs/SOURCES.md](docs/SOURCES.md): every upstream data source, with its endpoint, auth, limits, licence and caveats
 - [docs/ROADMAP.md](docs/ROADMAP.md): phased PR plan
+- [docs/RUNBOOK.md](docs/RUNBOOK.md): running it in production: provisioning, deploys, datasets, disk, backups
 - [CLAUDE.md](CLAUDE.md): contributor and agent conventions
 
 ## Data licensing

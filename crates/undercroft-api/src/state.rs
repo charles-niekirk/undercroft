@@ -1,5 +1,7 @@
 //! Shared state handed to every handler.
 
+use std::num::NonZeroU32;
+
 use sqlx::PgPool;
 
 use crate::{Metrics, Reports};
@@ -10,6 +12,10 @@ pub struct AppState {
     pub(crate) db: Option<PgPool>,
     pub(crate) reports: Option<Reports>,
     pub(crate) metrics: Option<Metrics>,
+    /// The most unexpired saved reports one API key may hold. Set by
+    /// [`router`](crate::router) from [`Config::saved_reports_per_key`](crate::Config::saved_reports_per_key)
+    /// when keys are required; `None` means no cap (open mode).
+    pub(crate) saved_reports_per_key: Option<NonZeroU32>,
 }
 
 impl AppState {
@@ -27,6 +33,7 @@ impl AppState {
             db,
             reports: None,
             metrics: None,
+            saved_reports_per_key: None,
         }
     }
 
