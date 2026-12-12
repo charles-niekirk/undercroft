@@ -2,7 +2,9 @@
   Overrides the generator's own kotlin-client/enum_class.mustache (v7.14.0), for the
   multiplatform library only. Changes from the stock template: every enum gets an
   UNRECOGNISED entry, and a serializer that decodes any value it does not recognise to it,
-  so a newer API's new enum value does not fail a whole report's decoding.
+  so a newer API's new enum value does not fail a whole report's decoding. It assumes
+  string enums, which is all this API has.
+  This is a copy of that version's stock template: re-diff it on every generator bump.
 }}
 {{^multiplatform}}
 {{#gson}}
@@ -32,7 +34,8 @@ import kotlinx.serialization.encoding.Encoder
 {{/multiplatform}}
 {{#multiplatform}}
 import kotlinx.serialization.*
-import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.Encoder
 {{/multiplatform}}
@@ -140,15 +143,16 @@ import kotlinx.serialization.encoding.Encoder
 }{{#multiplatform}}
 
 internal object {{classname}}Serializer : KSerializer<{{classname}}> {
-    override val descriptor = {{{dataType}}}.serializer().descriptor
+    // A descriptor of its own: sharing String's would make every enum look like a String.
+    override val descriptor = PrimitiveSerialDescriptor("{{modelPackage}}.{{classname}}", PrimitiveKind.STRING)
 
     override fun deserialize(decoder: Decoder): {{classname}} {
-        val value = decoder.decodeSerializableValue({{{dataType}}}.serializer())
+        val value = decoder.decodeString()
         return {{classname}}.values().firstOrNull { it.value == value }
             ?: {{classname}}.UNRECOGNISED
     }
 
     override fun serialize(encoder: Encoder, value: {{classname}}) {
-        encoder.encodeSerializableValue({{{dataType}}}.serializer(), value.value)
+        encoder.encodeString(value.value)
     }
 }{{/multiplatform}}

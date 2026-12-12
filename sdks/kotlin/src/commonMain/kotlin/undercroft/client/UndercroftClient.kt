@@ -29,7 +29,8 @@ import undercroft.client.infrastructure.HttpResponse
  *
  * @param apiKey `uc_live_<public id>_<secret>`, from `undercroft keys create`. Leave it out
  *   only against a local server run with `UNDERCROFT_REQUIRE_API_KEY=false`.
- * @param engine A Ktor engine to use instead of the platform default (tests, proxies).
+ * @param engine A Ktor engine to use instead of the platform default (tests, proxies). The
+ *   caller owns it: [close] does not close it.
  * @param configure Extra Ktor client configuration, e.g. timeouts or logging. Do not log
  *   request headers: they hold the key.
  */
@@ -69,7 +70,10 @@ class UndercroftClient(
     fun streamReport(postcode: String, uprn: String? = null): Flow<ReportStreamEvent> =
         streamReport(http, clientJson, baseUrl, apiKey, postcode, uprn)
 
-    /** Releases the underlying HTTP client. */
+    /**
+     * Releases the HTTP client this object made. A caller-supplied [engine] is not closed
+     * with it: the caller owns it, and closes it when done.
+     */
     fun close() = http.close()
 }
 

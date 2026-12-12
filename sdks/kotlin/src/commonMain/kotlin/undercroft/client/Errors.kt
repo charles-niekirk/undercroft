@@ -39,3 +39,10 @@ class UndercroftException(
  */
 class IncompleteStreamException :
     RuntimeException("the report stream ended without a summary: the report failed")
+
+/**
+ * A 2xx answer to the stream request was not `text/event-stream`: a proxy's page, or
+ * something else standing in front of the API.
+ */
+class UnexpectedResponseException(val contentType: String?) :
+    RuntimeException("expected a text/event-stream response, got ${contentType ?: "no content type"}")

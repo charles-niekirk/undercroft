@@ -9,6 +9,7 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import undercroft.client.Fixtures.KEY
@@ -91,6 +92,28 @@ class ReportStreamTest {
         assertEquals(429, error.status)
         assertEquals("rate-limited", error.slug)
         assertEquals(7L, error.retryAfterSeconds)
+    }
+
+    @Test
+    fun aSuccessThatIsNotAnEventStreamIsRejected() = runTest {
+        val client = client {
+            respond("<html>login</html>", headers = headersOf(HttpHeaders.ContentType, "text/html"))
+        }
+        val error = assertFailsWith<UnexpectedResponseException> { client.streamReport(POSTCODE).toList() }
+        assertEquals("text/html", error.contentType)
+    }
+
+    @Test
+    fun aLineOverTheLimitFailsTheStream() = runTest {
+        val client = client { sse("data: " + "x".repeat(MAX_SSE_CHARS + 1) + "\n\n") }
+        assertFailsWith<SseLimitException> { client.streamReport(POSTCODE).toList() }
+    }
+
+    @Test
+    fun stoppingEarlyEndsTheFlowWithoutASummary() = runTest {
+        val client = client { sse(event("card", card()) + event("card", card("a.b")) + event("summary", summary())) }
+        val first = client.streamReport(POSTCODE).first()
+        assertIs<ReportStreamEvent.Card>(first)
     }
 
     @Test

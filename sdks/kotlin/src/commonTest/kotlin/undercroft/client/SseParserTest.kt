@@ -2,6 +2,7 @@ package undercroft.client
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 
 class SseParserTest {
@@ -33,6 +34,14 @@ class SseParserTest {
         val parser = SseParser()
         assertNull(parser.line("event: card"))
         assertNull(parser.line("data: a"))
+    }
+
+    @Test
+    fun anEventWithTooMuchDataIsRefused() {
+        val parser = SseParser()
+        val chunk = "data: " + "x".repeat(MAX_SSE_CHARS / 4)
+        repeat(4) { parser.line(chunk) }
+        assertFailsWith<SseLimitException> { parser.line(chunk) }
     }
 
     @Test

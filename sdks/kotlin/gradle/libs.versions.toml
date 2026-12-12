@@ -1,4 +1,6 @@
 # Every version is pinned. Bump deliberately: the generated code depends on the generator.
+# When bumping openapi-generator, re-diff templates/enum_class.mustache against the new
+# version's kotlin-client/enum_class.mustache: it is a modified copy of the stock one.
 [versions]
 kotlin = "2.5.0"
 openapi-generator = "7.14.0"

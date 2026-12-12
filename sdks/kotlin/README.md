@@ -89,12 +89,14 @@ try {
 ```
 
 The event payloads are the generated `CatchCard` and `ReportSummary` models. Cancelling the
-collecting coroutine cancels the request, and the server then stops the report's work.
+collecting coroutine (or stopping with `first()` or `take()`) cancels the request, and the
+server then stops the report's work.
 
 **A stream that ends without a `summary` is a failed report.** The flow throws
 `IncompleteStreamException` then, and `UndercroftException` for an `error` event or a refusal
-before the stream starts (a bad postcode, 401, 429). A dropped connection fails the flow with
-the engine's own exception. In every case discard the cards you have and ask again: a partial
+before the stream starts (a bad postcode, 401, 429). `UnexpectedResponseException` means a 2xx
+that was not `text/event-stream` (a proxy's page, say), and `SseLimitException` a line or event
+over 1 MiB. A dropped connection fails the flow with the engine's own exception. In every case discard the cards you have and ask again: a partial
 set of cards is not a report, and a missing card is not a clear one.
 
 ### Errors
@@ -103,6 +105,14 @@ Problem responses are RFC 9457 `application/problem+json`. `UndercroftException`
 `status`, `problem`, `slug` and `retryAfterSeconds`. Honour `retryAfterSeconds` on 429
 `rate-limited` and 503 `overloaded`. On 503 `report-expiring` from `save`, retry after it and
 the report is built with fresh data.
+
+A saved report (`reports.fetch`) that is past its `expires_at` answers 404
+`saved-report-not-found`, the same as an id that never existed. Save a new one to keep it longer.
+
+### Closing
+
+`close()` releases the HTTP client the object made. An `engine` you pass in is yours: it is not
+closed, so close it yourself when you are done with it.
 
 ### Types worth knowing
 
@@ -116,7 +126,9 @@ the report is built with fresh data.
   request.
 - Unknown JSON fields are ignored.
 - `details` and `geometry` on a card are `Map<String, JsonElement>?`.
-- Timestamps are `kotlinx.datetime.Instant` and dates `LocalDate`.
+- Timestamps are `kotlinx.datetime.Instant` and dates `LocalDate`. `Instant` is a deprecated
+  typealias of `kotlin.time.Instant` in kotlinx-datetime 0.8, which makes the compiler warn in
+  the generated models. The generator has no option for `kotlin.time` yet.
 
 ## Targets
 

@@ -8,7 +8,9 @@ import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
-import io.ktor.utils.io.readUTF8Line
+import io.ktor.http.contentType
+import io.ktor.utils.io.charsets.TooLongLineException
+import io.ktor.utils.io.readLineStrict
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.json.Json
@@ -41,10 +43,19 @@ internal fun streamReport(
     }.execute { response ->
         if (response.status.value !in 200..299) throw UndercroftException.from(response, json)
 
+        val contentType = response.contentType()
+        if (contentType == null || !contentType.match(ContentType.Text.EventStream)) {
+            throw UnexpectedResponseException(response.headers[HttpHeaders.ContentType])
+        }
+
         val channel = response.bodyAsChannel()
         val parser = SseParser()
         while (true) {
-            val line = channel.readUTF8Line() ?: break
+            val line = try {
+                channel.readLineStrict(MAX_SSE_CHARS.toLong())
+            } catch (_: TooLongLineException) {
+                throw SseLimitException()
+            } ?: break
             val event = parser.line(line) ?: continue
             when (event.event) {
                 "card" -> emit(ReportStreamEvent.Card(json.decodeFromString(CatchCard.serializer(), event.data)))
