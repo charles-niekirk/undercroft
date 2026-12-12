@@ -495,7 +495,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
     - `POST /v1/reports` saves a report snapshot.
     - `GET /v1/reports/{id}` returns it, for sharing and export.
     - Snapshots carry an expiry and are purged by a retention job.
-- [ ] **5.4 Client SDKs** ∥ — `feat/5.4-sdks`
+- [x] **5.4 Client SDKs** ∥ — `feat/5.4-sdks`
   - Depends on: 2.6
   - Model: **Sonnet 5.5** (code generation and CI wiring)
   - `cargo xtask openapi` writes `openapi.json` to the repo; a CI drift check fails if
