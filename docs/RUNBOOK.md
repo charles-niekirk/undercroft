@@ -66,7 +66,7 @@ data and every API key.
 
 The roadmap needs per-IP rate limiting at the edge. nginx has it built in
 (`limit_req`, `limit_conn`), and the official nginx image ships nginx's own ACME module
-(`ngx_http_acme_module`, first-party; checked in `nginx:1.30-alpine`), so one stock image gives both
+(`ngx_http_acme_module`, first-party; checked in `nginx:1.30.9-alpine`), so one stock image gives both
 automatic TLS and the limits. Caddy has automatic TLS but no rate limiting without a
 third-party plugin and a custom build, which we would have to vet and rebuild for every
 Caddy release.
@@ -188,10 +188,14 @@ From a fresh Debian 13 server with Docker, SSH and the firewall already set up.
    ```
 
 10. **Load the bulk datasets** (one at a time: about 3.5 GB of downloads, and some tens of
-    minutes of loading). `refresh` loads every dataset that was never loaded:
+    minutes of loading). `refresh` loads every dataset that was never loaded. Start it
+    as its unit, so it keeps going when you log out and logs to the journal, and follow
+    it:
 
     ```bash
-    sudo /opt/undercroft/deploy/bin/refresh
+    sudo systemctl start --no-block undercroft-refresh
+    journalctl -fu undercroft-refresh            # Ctrl-C stops following, not the load
+    systemctl is-active undercroft-refresh       # "inactive" when done, "failed" if not
     ```
 
 11. **Backups:** set them up as in [Backups](#backups), and run one.
@@ -229,27 +233,41 @@ git tag v0.1.0 && git push origin v0.1.0
 **Upgrade** the server to it:
 
 ```bash
-sudo git -C /opt/undercroft fetch --tags
-sudo git -C /opt/undercroft checkout v0.2.0                # deploy/ files of that release
+cd /opt/undercroft
+old=$(sudo git describe --tags) new=v0.2.0
+sudo git fetch --tags
+sudo git diff --stat "$old" "$new" -- deploy/              # what changes on the host
+sudo git checkout "$new"                                   # deploy/ files of that release
 sudoedit /etc/undercroft/undercroft.env                    # UNDERCROFT_IMAGE=...:v0.2.0@sha256:...
 uc pull api
 uc run --rm cli migrate
 uc up -d                                                   # recreates what changed
+# nginx reads its files only when it starts, and compose does not see them change
+sudo git diff --quiet "$old" "$new" -- deploy/nginx || uc up -d --force-recreate nginx
+sudo cp deploy/systemd/* /etc/systemd/system/ && sudo systemctl daemon-reload
+sudo systemctl enable --now $(basename -a deploy/systemd/*.timer)   # timers new in this release
+systemctl list-timers 'undercroft*'
 curl -s https://<domain>/openapi.json | grep -o '"version":"[^"]*"' | head -n1
-sudo cp /opt/undercroft/deploy/systemd/* /etc/systemd/system/ && sudo systemctl daemon-reload
 ```
 
 Keep the old `UNDERCROFT_IMAGE` line as a comment in the env file, for rollback. The API
 runs as one container, so recreating it drops connections for a few seconds; open report
-streams get 20 s to finish.
+streams get 20 s to finish. Recreating nginx drops every connection for a second or two.
 
 **Roll back** by pinning the previous image again, without migrating:
 
 ```bash
-sudo git -C /opt/undercroft checkout v0.1.0
+cd /opt/undercroft
+old=$(sudo git describe --tags) new=v0.1.0
+sudo git checkout "$new"
 sudoedit /etc/undercroft/undercroft.env                    # the previous UNDERCROFT_IMAGE
-uc up -d api
+uc up -d                                                   # the API, and whatever else compose.yaml changed
+sudo git diff --quiet "$old" "$new" -- deploy/nginx || uc up -d --force-recreate nginx
+sudo cp deploy/systemd/* /etc/systemd/system/ && sudo systemctl daemon-reload
 ```
+
+A timer the older release does not have stays installed; disable it if its script is gone
+(`systemctl --failed` will show it).
 
 Migrations only go forward. The rollback rule:
 
@@ -524,7 +542,8 @@ On a new server after a loss, or into empty tables:
    transaction, moves the key id sequence past the restored ids, and deletes saved
    reports that expired meanwhile.
 
-4. Load the bulk datasets: `sudo /opt/undercroft/deploy/bin/refresh`.
+4. Load the bulk datasets, as in [Provisioning](#provisioning) step 10:
+   `sudo systemctl start --no-block undercroft-refresh`.
 5. Delete the plain dump: `sudo rm /var/backups/undercroft/undercroft-<stamp>.dump`.
 
 The dump's `datasets` rows are not restored. They describe the bulk tables, which live in
