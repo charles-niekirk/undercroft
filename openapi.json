@@ -1,0 +1,1771 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Undercroft API",
+    "description": "UK property intelligence from open government data, as auditable Catch Cards.",
+    "contact": {
+      "name": "Undercroft contributors",
+      "url": "https://github.com/charles-niekirk/undercroft"
+    },
+    "license": {
+      "name": "MIT OR Apache-2.0",
+      "identifier": "MIT OR Apache-2.0"
+    },
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/healthz": {
+      "get": {
+        "tags": [
+          "ops"
+        ],
+        "summary": "Liveness: the process is up and serving. Touches no dependency.",
+        "operationId": "healthz",
+        "responses": {
+          "200": {
+            "description": "The server is running",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/readyz": {
+      "get": {
+        "tags": [
+          "ops"
+        ],
+        "summary": "Readiness: the server can reach its database.",
+        "operationId": "readyz",
+        "responses": {
+          "200": {
+            "description": "The database answers",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The database is not configured or not reachable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/postcodes/{postcode}/addresses": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "The buildings in a postcode, to choose one for a report.",
+        "description": "Lists the EPC register's addresses for the postcode (England and Wales:\nthe latest certificate per address, with its UPRN, energy band and how far\nto trust the UPRN), then the postcode's other UPRNs from the ONS UPRN\nDirectory, with OS Open UPRN points but no address, to pick on a map. Pass\nan entry's `uprn` to `GET /v1/report`; its `precision` says whether that\nreport will be for the building.\n\nThe addresses are licensed for purposes related to the energy performance\nof buildings only, and the response carries the register's notice\n(`address_notice`), which must go with them wherever they are shown. It is\nsent `Cache-Control: no-store`.\n\nA source that fails is reported in `sources` and the rest are still\nlisted. Only a postcode that cannot be geocoded fails the request.",
+        "operationId": "addresses",
+        "parameters": [
+          {
+            "name": "postcode",
+            "in": "path",
+            "description": "The postcode, in any case or spacing",
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "example": "BA1 1LN"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The buildings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddressList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No live API key: missing, malformed, unknown and revoked keys alike (`unauthorized`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The postcode is unknown, terminated, or has no location yet (`postcode-not-found`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The postcode is invalid (`invalid-postcode`), or in the Channel Islands or the Isle of Man (`unsupported-territory`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "This API key's rate limit is used up (`rate-limited`)",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds to wait before retrying"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The postcode lookup service is down (`geocoder-unavailable`), or reports are not configured (`not-ready`); or API keys cannot be checked (`not-ready`), or too many key checks are running (`overloaded`, with `Retry-After`)",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds to wait before retrying. Sent with `overloaded`, and with `report-expiring` where that applies (`POST /v1/reports`)."
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The postcode lookup did not finish in time (`timeout`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
+    "/v1/report": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "The Catch Cards for a property.",
+        "description": "Geocodes the postcode, then asks every source that covers its nation, all\nwithin the report deadline (6 seconds by default). A source that fails, is\nslow, or does not cover the property still contributes a card, as\n`UNAVAILABLE` with its reason, so a report is returned even when some\nsources are down. Only a postcode that cannot be geocoded fails the request.\n\nWith `uprn`, the report is for that building (precision `BUILDING_UPRN`,\nits point from OS Open UPRN) when the ONS UPRN Directory places it in the\npostcode. Otherwise, including for a UPRN listed under another postcode and\nin Northern Ireland, the report is for the postcode's centre and\n`precision_note` says why. Pick a UPRN from\n`GET /v1/postcodes/{postcode}/addresses`.",
+        "operationId": "report",
+        "parameters": [
+          {
+            "name": "postcode",
+            "in": "query",
+            "description": "The property's postcode.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Postcode"
+            }
+          },
+          {
+            "name": "uprn",
+            "in": "query",
+            "description": "The property's UPRN, for building-level precision in Great Britain.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Uprn"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertyReport"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No live API key: missing, malformed, unknown and revoked keys alike (`unauthorized`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The postcode is unknown, terminated, or has no location yet (`postcode-not-found`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The postcode or UPRN is invalid (`invalid-postcode`, `invalid-uprn`), or the postcode is in the Channel Islands or the Isle of Man (`unsupported-territory`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "This API key's rate limit is used up (`rate-limited`)",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds to wait before retrying"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error (`internal`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The postcode lookup service is down (`geocoder-unavailable`), or reports are not configured (`not-ready`); or API keys cannot be checked (`not-ready`), or too many key checks are running (`overloaded`, with `Retry-After`)",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds to wait before retrying. Sent with `overloaded`, and with `report-expiring` where that applies (`POST /v1/reports`)."
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The postcode lookup did not finish in time, or the request ran past the server's time limit (`timeout`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
+    "/v1/report/stream": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "The Catch Cards for a property, as Server-Sent Events.",
+        "description": "The same report as `GET /v1/report`: the same sources, the same deadline,\nand the same cache. Each card is sent as an event named `card`, whose data\nis a `CatchCard`, as soon as its source has finished. A source that does\nnot cover the property, or is still running at the deadline, has its\n`UNAVAILABLE` card sent after the others. Last comes one event named\n`summary`, whose data is a `ReportSummary`, and the stream ends.\n\nCards with the same `id` replace one another: the last one sent is the\nreport's. Comment lines keep the connection open while sources run. A\ncached report is sent at once.\n\nErrors before the stream starts (a bad query, a postcode that cannot be\ngeocoded) are problem+json responses with the status `GET /v1/report`\ngives. If the report fails after the stream has started, which should\nnot happen, an `error` event (data: `Problem`) ends it in place of the\nsummary: a stream that ends without a `summary` is a failed report. A\nclient that disconnects cancels its report.",
+        "operationId": "report_stream",
+        "parameters": [
+          {
+            "name": "postcode",
+            "in": "query",
+            "description": "The property's postcode.",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Postcode"
+            }
+          },
+          {
+            "name": "uprn",
+            "in": "query",
+            "description": "The property's UPRN, for building-level precision in Great Britain.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Uprn"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The report as an event stream: one `card` event (data: `CatchCard`) per card, then one `summary` event (data: `ReportSummary`), or an `error` event (data: `Problem`) if the report failed",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No live API key: missing, malformed, unknown and revoked keys alike (`unauthorized`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The postcode is unknown, terminated, or has no location yet (`postcode-not-found`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The postcode or UPRN is invalid (`invalid-postcode`, `invalid-uprn`), or the postcode is in the Channel Islands or the Isle of Man (`unsupported-territory`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "This API key's rate limit is used up (`rate-limited`)",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds to wait before retrying"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error (`internal`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The postcode lookup service is down (`geocoder-unavailable`), or reports are not configured (`not-ready`); or API keys cannot be checked (`not-ready`), or too many key checks are running (`overloaded`, with `Retry-After`)",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds to wait before retrying. Sent with `overloaded`, and with `report-expiring` where that applies (`POST /v1/reports`)."
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The postcode lookup did not finish in time (`timeout`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
+    "/v1/reports": {
+      "post": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "Saves a report to share or export.",
+        "description": "Builds the report for `postcode` (and `uprn`) as `GET /v1/report` does,\ncached report included, and saves it as it is. The response holds the\nsaved report's `id`: fetch it again with `GET /v1/reports/{id}` until\n`expires_at`, using any API key.\n\nA saved report expires 30 days after it is saved at most, and sooner when\na card's data may not be held that long under its source's terms: Ofcom's\nbroadband data 14 days, and EPC data 30 days, from when each was fetched.\nA report whose snapshot would have less than an hour left is not saved\n(`report-expiring`): retry after `Retry-After`, when that data is fetched\nafresh.",
+        "operationId": "save",
+        "requestBody": {
+          "description": "The property to report on, as for `GET /v1/report`",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportQuery"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The report, saved",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The saved report's address"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedReport"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body is not a JSON object with a `postcode` (`invalid-body`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No live API key: missing, malformed, unknown and revoked keys alike (`unauthorized`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The postcode is unknown, terminated, or has no location yet (`postcode-not-found`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The postcode or UPRN is invalid (`invalid-postcode`, `invalid-uprn`), or the postcode is in the Channel Islands or the Isle of Man (`unsupported-territory`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "This API key's rate limit is used up (`rate-limited`)",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds to wait before retrying"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error (`internal`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The postcode lookup service is down (`geocoder-unavailable`), reports or the database are not available (`not-ready`), or the report holds data that may be kept for less than an hour more (`report-expiring`, with `Retry-After`); or API keys cannot be checked (`not-ready`), or too many key checks are running (`overloaded`, with `Retry-After`)",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds to wait before retrying. Sent with `overloaded`, and with `report-expiring` where that applies (`POST /v1/reports`)."
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "The postcode lookup did not finish in time, or the request ran past the server's time limit (`timeout`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
+    "/v1/reports/{id}": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "A saved report, exactly as it was saved.",
+        "description": "Any live API key can fetch any saved report: the id is what grants access,\nso share it only with whoever should see the report. An id that was never\nissued and one whose report has expired get the same 404.",
+        "operationId": "fetch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The saved report's id, from `POST /v1/reports`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The saved report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedReport"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No live API key: missing, malformed, unknown and revoked keys alike (`unauthorized`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No saved report has this id, or it has expired (`saved-report-not-found`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "This API key's rate limit is used up (`rate-limited`)",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds to wait before retrying"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error (`internal`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Reports or the database are not available (`not-ready`); or API keys cannot be checked (`not-ready`), or too many key checks are running (`overloaded`, with `Retry-After`)",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds to wait before retrying. Sent with `overloaded`, and with `report-expiring` where that applies (`POST /v1/reports`)."
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    },
+    "/v1/sources": {
+      "get": {
+        "tags": [
+          "reports"
+        ],
+        "summary": "The upstream sources behind reports: what each covers, how long its data\nis cached, its licence and attribution, and its circuit breaker's state.",
+        "operationId": "sources",
+        "responses": {
+          "200": {
+            "description": "The sources",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SourceList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No live API key: missing, malformed, unknown and revoked keys alike (`unauthorized`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "This API key's rate limit is used up (`rate-limited`)",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds to wait before retrying"
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "An unexpected error (`internal`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Reports are not configured (`not-ready`); or API keys cannot be checked (`not-ready`), or too many key checks are running (`overloaded`, with `Retry-After`)",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds to wait before retrying. Sent with `overloaded`, and with `report-expiring` where that applies (`POST /v1/reports`)."
+              }
+            },
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "api_key": []
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AddressList": {
+        "type": "object",
+        "description": "The buildings in a postcode, to choose one for a report.",
+        "required": [
+          "postcode",
+          "country",
+          "centre",
+          "addresses",
+          "sources",
+          "attributions"
+        ],
+        "properties": {
+          "address_notice": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AddressNotice",
+                "description": "The EPC register's copyright and database right notice, in full. Set\nwhenever an EPC address is listed: the notice requires a copy of it to\ngo with the address data. Show it, or link to it, with the addresses."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "addresses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PickerAddress"
+            },
+            "description": "The register's addresses first (in address order, the UPRN-less\nincluded), then ONSUD's UPRNs without an address (in UPRN order)."
+          },
+          "attributions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Attribution"
+            },
+            "description": "Required attributions for what is listed, de-duplicated."
+          },
+          "centre": {
+            "$ref": "#/components/schemas/Coordinates",
+            "description": "The postcode's centre (postcodes.io), to centre a map on."
+          },
+          "country": {
+            "$ref": "#/components/schemas/Country"
+          },
+          "postcode": {
+            "$ref": "#/components/schemas/Postcode"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceStatus"
+            },
+            "description": "Whether each source answered. A source that did not leaves its\nentries out; the rest are still listed."
+          }
+        }
+      },
+      "AddressNotice": {
+        "type": "object",
+        "description": "A licence notice that must go with the data.",
+        "required": [
+          "title",
+          "text",
+          "url"
+        ],
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "Attribution": {
+        "type": "object",
+        "description": "An attribution a source's licence requires the report to show.",
+        "required": [
+          "text"
+        ],
+        "properties": {
+          "text": {
+            "type": "string",
+            "description": "The exact text the licence asks for, e.g. \"Contains OS data © Crown\ncopyright and database right 2026\"."
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A link to the licence or terms, where one exists."
+          }
+        }
+      },
+      "Bng": {
+        "type": "object",
+        "description": "A British National Grid (EPSG:27700) point in metres.",
+        "required": [
+          "easting",
+          "northing"
+        ],
+        "properties": {
+          "easting": {
+            "type": "number",
+            "format": "double"
+          },
+          "northing": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "CardId": {
+        "type": "string",
+        "description": "A card's stable identifier, `<source>.<topic>[.<qualifier>]`, e.g.\n`planning.conservation-area`, `planning.listed-building.nearby` or `flood.zone`.\n\nEach segment is lowercase letters, digits and single inner hyphens.\n\nAn id is part of the API contract: it is unique within a report and stable\nacross releases. Clients use it as a list key, to replace a card when the stream\nupdates it (an `UNAVAILABLE` card keeps the id of the card it stands in for), and\nto look up icons and translations. Renaming one is a breaking change.",
+        "example": "planning.conservation-area",
+        "pattern": "^[a-z0-9]+(-[a-z0-9]+)*(\\.[a-z0-9]+(-[a-z0-9]+)*){1,2}$"
+      },
+      "CatchCard": {
+        "type": "object",
+        "description": "One auditable finding about a property.",
+        "required": [
+          "id",
+          "category",
+          "severity",
+          "title",
+          "summary",
+          "caveats",
+          "provenance"
+        ],
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/Category"
+          },
+          "caveats": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Limits on what the finding means. A `CLEAR` card always has the\nopen-data caveat."
+          },
+          "details": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "Source-specific structured facts, e.g. crime counts by month.",
+            "additionalProperties": {},
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "geometry": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "The matched feature as a GeoJSON geometry (RFC 7946, WGS84), simplified.",
+            "additionalProperties": {},
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "id": {
+            "$ref": "#/components/schemas/CardId",
+            "description": "Stable across releases and unique within a report, e.g.\n`planning.conservation-area`. An `UNAVAILABLE` card has the id of the card\nit stands in for."
+          },
+          "provenance": {
+            "$ref": "#/components/schemas/Provenance"
+          },
+          "severity": {
+            "$ref": "#/components/schemas/Severity"
+          },
+          "summary": {
+            "type": "string",
+            "description": "One or two sentences, true at the report's precision."
+          },
+          "title": {
+            "type": "string",
+            "description": "A short heading, e.g. \"Conservation area\"."
+          },
+          "unavailable_reason": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnavailableReason",
+                "description": "Present exactly when `severity` is `UNAVAILABLE`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "Category": {
+        "type": "string",
+        "description": "What a card is about. Clients group cards by category.",
+        "enum": [
+          "RENOVATION_RESTRICTIONS",
+          "NEARBY_DEVELOPMENT",
+          "FLOOD_RISK",
+          "RUNNING_COSTS",
+          "CONNECTIVITY",
+          "NEIGHBOURHOOD",
+          "GROUND",
+          "ENVIRONMENT",
+          "PRICE_HISTORY"
+        ]
+      },
+      "CircuitState": {
+        "type": "string",
+        "description": "Where a source's circuit breaker is. A source with several upstream\nclients (one per dataset) shows the worst of them.",
+        "enum": [
+          "CLOSED",
+          "HALF_OPEN",
+          "OPEN"
+        ]
+      },
+      "Coordinates": {
+        "type": "object",
+        "description": "The point the report was built around, as supplied upstream. Undercroft never\nconverts between the two systems itself.",
+        "required": [
+          "wgs84"
+        ],
+        "properties": {
+          "bng": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Bng",
+                "description": "Absent where the upstream gives no British National Grid reference, as for\nNorthern Ireland."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "wgs84": {
+            "$ref": "#/components/schemas/Wgs84"
+          }
+        }
+      },
+      "Country": {
+        "type": "string",
+        "description": "A nation of the United Kingdom.",
+        "enum": [
+          "ENGLAND",
+          "WALES",
+          "SCOTLAND",
+          "NORTHERN_IRELAND"
+        ]
+      },
+      "Health": {
+        "type": "object",
+        "description": "Body of a successful probe.",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "description": "Always `ok`.",
+            "example": "ok"
+          }
+        }
+      },
+      "Jurisdiction": {
+        "type": "object",
+        "description": "Which sources cover the property's country.",
+        "required": [
+          "country",
+          "unsupported_sources"
+        ],
+        "properties": {
+          "banner_message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Explains coverage outside England, for clients to show above the cards."
+          },
+          "country": {
+            "$ref": "#/components/schemas/Country"
+          },
+          "unsupported_sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceId"
+            },
+            "description": "Sources that do not cover this country. Each also appears as an\n`UNAVAILABLE` / `OUT_OF_JURISDICTION` card."
+          }
+        }
+      },
+      "MatchType": {
+        "type": "string",
+        "description": "How a finding was matched to the property.",
+        "enum": [
+          "CONTAINED_IN_POLYGON",
+          "PROXIMITY_METRES",
+          "POSTCODE_MATCH",
+          "UPRN_MATCH",
+          "AREA_STATISTIC",
+          "ADDRESS_MATCH"
+        ]
+      },
+      "PickerAddress": {
+        "type": "object",
+        "description": "One building to choose.",
+        "required": [
+          "precision"
+        ],
+        "properties": {
+          "address": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The register's address lines, flat first. Absent for a UPRN from\nONSUD with no certificate. Licensed for energy-performance purposes\nonly: see `address_notice`."
+          },
+          "coordinates": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Coordinates",
+                "description": "The building's point from OS Open UPRN, when a report for it would be\nat building precision."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "energy_band": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The latest certificate's energy band, `A` to `G`."
+          },
+          "precision": {
+            "$ref": "#/components/schemas/Precision",
+            "description": "The precision `GET /v1/report` gives for this entry's UPRN."
+          },
+          "uprn": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Uprn",
+                "description": "The UPRN to ask for a report with. Absent for an EPC address the\nregister has no UPRN for."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "uprn_confidence": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UprnConfidence",
+                "description": "How far to trust the register's UPRN for this address. Absent when\nthe entry is not from the register or has no UPRN."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "Postcode": {
+        "type": "string",
+        "description": "A UK postcode with a valid shape, normalised to upper case with a single space\nbefore the inward code, e.g. `BA1 1LN` or `SW1A 2AA`.\n\nParsing ignores case and whitespace. It checks the shape only, the same shape\npostcodes.io accepts (`[A-Z]{1,2}[0-9][A-Z0-9]? [0-9][A-Z]{2}`); whether the\npostcode exists is for the geocoder to say.",
+        "example": "BA1 1LN",
+        "pattern": "^[A-Z]{1,2}[0-9][A-Z0-9]? [0-9][A-Z]{2}$"
+      },
+      "Precision": {
+        "type": "string",
+        "description": "How precisely the report's point locates the property.",
+        "enum": [
+          "BUILDING_UPRN",
+          "POSTCODE_CENTROID_ONLY"
+        ]
+      },
+      "PrecisionFallback": {
+        "type": "string",
+        "description": "Why a report that named a UPRN is only at postcode precision.",
+        "enum": [
+          "UPRN_NOT_FOUND",
+          "UPRN_NOT_IN_POSTCODE",
+          "OUTSIDE_GREAT_BRITAIN",
+          "UPRN_LOOKUP_UNAVAILABLE"
+        ]
+      },
+      "PrecisionNote": {
+        "type": "object",
+        "description": "Explains a report's precision when it is not what the request asked for:\na UPRN was named, but the report is for the postcode's centre.",
+        "required": [
+          "reason",
+          "message"
+        ],
+        "properties": {
+          "message": {
+            "type": "string",
+            "description": "A sentence for people, e.g. \"This UPRN is not in this postcode, so\nthe report is for the postcode's centre.\""
+          },
+          "reason": {
+            "$ref": "#/components/schemas/PrecisionFallback"
+          }
+        }
+      },
+      "Problem": {
+        "type": "object",
+        "description": "An RFC 9457 problem details object.\n\n`type` is `urn:undercroft:problem:<slug>`, where the slug is one of:\n\n- `invalid-postcode` (422): the postcode is missing or not a UK postcode.\n- `invalid-uprn` (422): the UPRN is not 1 to 12 digits.\n- `unsupported-territory` (422): the postcode is in the Channel Islands or\n  the Isle of Man.\n- `postcode-not-found` (404): the postcode is unknown, terminated, or has\n  no location yet.\n- `unauthorized` (401): `/v1` needs `Authorization: Bearer <key>` with a\n  live API key. Missing, malformed, unknown and revoked keys all get the\n  same body.\n- `rate-limited` (429): this API key has used its requests for now;\n  `Retry-After` says how many seconds to wait.\n- `invalid-body` (400): a request body that is not the JSON the endpoint\n  takes.\n- `saved-report-not-found` (404): no saved report has this id, or it has\n  expired. The two are not told apart.\n- `route-not-found` (404) and `method-not-allowed` (405).\n- `geocoder-unavailable` (503): the postcode lookup service is down.\n- `not-ready` (503): a dependency the endpoint needs is not available.\n- `overloaded` (503): too many API key checks are running; `Retry-After`\n  says when to try again.\n- `report-expiring` (503): a report to save holds data that may be kept\n  for less than an hour more; `Retry-After` says when fresh data can be\n  fetched.\n- `timeout` (504): the postcode lookup, or the request as a whole, took too\n  long.\n- `internal` (500): an unexpected error; details stay in the server's logs.",
+        "required": [
+          "type",
+          "title",
+          "status"
+        ],
+        "properties": {
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A human-readable explanation specific to this occurrence."
+          },
+          "status": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The HTTP status code.",
+            "example": 422,
+            "minimum": 0
+          },
+          "title": {
+            "type": "string",
+            "description": "A short, human-readable summary of the problem type.",
+            "example": "Invalid postcode"
+          },
+          "type": {
+            "type": "string",
+            "description": "A URI reference that identifies the problem type. Stable: safe to match on.",
+            "example": "urn:undercroft:problem:invalid-postcode"
+          }
+        }
+      },
+      "PropertyReport": {
+        "type": "object",
+        "description": "Everything Undercroft found about one property.",
+        "required": [
+          "query",
+          "generated_at",
+          "precision",
+          "coordinates",
+          "jurisdiction",
+          "summary",
+          "cards",
+          "attributions"
+        ],
+        "properties": {
+          "attributions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Attribution"
+            },
+            "description": "Attributions required by the sources used, de-duplicated."
+          },
+          "cards": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatchCard"
+            },
+            "description": "Ordered `RED` first, `UNAVAILABLE` last. Card ids are unique within a report."
+          },
+          "coordinates": {
+            "$ref": "#/components/schemas/Coordinates"
+          },
+          "generated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the report was assembled."
+          },
+          "jurisdiction": {
+            "$ref": "#/components/schemas/Jurisdiction"
+          },
+          "precision": {
+            "$ref": "#/components/schemas/Precision"
+          },
+          "precision_note": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PrecisionNote",
+                "description": "Set when the request named a UPRN but the report fell back to the\npostcode's centre, saying why."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "query": {
+            "$ref": "#/components/schemas/ReportQuery"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/Summary"
+          }
+        }
+      },
+      "Provenance": {
+        "type": "object",
+        "description": "Where a card's finding came from and how it matched the property.",
+        "required": [
+          "source_id",
+          "source_dataset",
+          "source_url",
+          "licence",
+          "cached",
+          "stale"
+        ],
+        "properties": {
+          "cached": {
+            "type": "boolean",
+            "description": "Served from cache rather than fetched for this report."
+          },
+          "data_as_of": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The data's own date, such as the crime month or dataset release. A month\nor year is given as its first day."
+          },
+          "distance_metres": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Geodesic distance from the property's point to the feature, in metres."
+          },
+          "licence": {
+            "type": "string",
+            "description": "A short licence name, the SPDX identifier where one exists."
+          },
+          "match_type": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MatchType",
+                "description": "How the finding matched the property. Absent on `UNAVAILABLE` cards."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "retrieved_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the data was fetched from the upstream. Absent on `UNAVAILABLE` cards."
+          },
+          "source_dataset": {
+            "type": "string",
+            "description": "The dataset the finding came from."
+          },
+          "source_id": {
+            "$ref": "#/components/schemas/SourceId"
+          },
+          "source_url": {
+            "type": "string",
+            "description": "Where the record, or failing that the dataset, can be checked."
+          },
+          "stale": {
+            "type": "boolean",
+            "description": "Served from cache past its TTL because the upstream failed. Implies\n`cached`."
+          }
+        }
+      },
+      "ReportQuery": {
+        "type": "object",
+        "description": "What a report was asked for.",
+        "required": [
+          "postcode"
+        ],
+        "properties": {
+          "postcode": {
+            "$ref": "#/components/schemas/Postcode",
+            "description": "The property's postcode."
+          },
+          "uprn": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Uprn",
+                "description": "The property's UPRN, for building-level precision in Great Britain."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "ReportSummary": {
+        "type": "object",
+        "description": "The `summary` event: everything in the report but its cards, which came\nbefore it as `card` events. With the cards, it is the report\n`GET /v1/report` returns.",
+        "required": [
+          "query",
+          "generated_at",
+          "precision",
+          "coordinates",
+          "jurisdiction",
+          "summary",
+          "attributions",
+          "card_ids"
+        ],
+        "properties": {
+          "attributions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Attribution"
+            },
+            "description": "Attributions required by the sources used, de-duplicated."
+          },
+          "card_ids": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CardId"
+            },
+            "description": "The report's card ids, in the order `GET /v1/report` lists them:\n`RED` first, `UNAVAILABLE` last. Each was sent as a `card` event; where\none id was sent twice, the later card is the report's."
+          },
+          "coordinates": {
+            "$ref": "#/components/schemas/Coordinates"
+          },
+          "generated_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the report was assembled."
+          },
+          "jurisdiction": {
+            "$ref": "#/components/schemas/Jurisdiction"
+          },
+          "precision": {
+            "$ref": "#/components/schemas/Precision"
+          },
+          "precision_note": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PrecisionNote",
+                "description": "Set when the request named a UPRN but the report fell back to the\npostcode's centre, saying why."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "query": {
+            "$ref": "#/components/schemas/ReportQuery"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/Summary",
+            "description": "Card counts by severity, over the cards as the report keeps them."
+          }
+        }
+      },
+      "SavedReport": {
+        "type": "object",
+        "description": "A saved report, as `POST /v1/reports` and `GET /v1/reports/{id}` return it.",
+        "required": [
+          "id",
+          "saved_at",
+          "expires_at",
+          "report"
+        ],
+        "properties": {
+          "expires_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it expires: it is gone from then on. At most 30 days after it was\nsaved, and sooner when a card's data may not be held that long."
+          },
+          "id": {
+            "type": "string",
+            "description": "The saved report's id, `rpt_` and 48 hex digits. It is the only way to\nfetch the report again: keep it secret from anyone who should not.",
+            "example": "rpt_0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a6978"
+          },
+          "report": {
+            "$ref": "#/components/schemas/PropertyReport",
+            "description": "The report exactly as it was when saved."
+          },
+          "saved_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the report was saved."
+          }
+        }
+      },
+      "Severity": {
+        "type": "string",
+        "description": "How much a card matters to a buyer.\n\nThe derived order is the order cards appear in a report: `RED` first,\n`UNAVAILABLE` last.",
+        "enum": [
+          "RED",
+          "AMBER",
+          "INFO",
+          "CLEAR",
+          "UNAVAILABLE"
+        ]
+      },
+      "SourceId": {
+        "type": "string",
+        "description": "An upstream source, one per row of `docs/SOURCES.md` that produces cards\nor attributions. A source may read several datasets; the card's\n`provenance.source_dataset` names the one it used.",
+        "enum": [
+          "POSTCODES_IO",
+          "PLANNING_DATA",
+          "EA_FLOOD_WARNINGS",
+          "EA_FLOOD_RISK",
+          "POLICE_UK",
+          "OS_OPEN_UPRN",
+          "ONSUD",
+          "EPC",
+          "OFCOM_BROADBAND",
+          "HMLR_PRICE_PAID",
+          "PLANIT",
+          "LONDON_PLANNING_DATAHUB",
+          "COAL_AUTHORITY",
+          "RADON",
+          "DEPRIVATION",
+          "EA_ENVIRONMENT",
+          "DEFRA_NOISE",
+          "NRW_FLOOD",
+          "SEPA_FLOOD"
+        ]
+      },
+      "SourceInfo": {
+        "type": "object",
+        "description": "One upstream source the service uses, as `GET /v1/sources` lists it.",
+        "required": [
+          "id",
+          "name",
+          "coverage",
+          "ttl_seconds",
+          "licence",
+          "url",
+          "attributions"
+        ],
+        "properties": {
+          "attributions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Attribution"
+            },
+            "description": "The attributions its licence requires whenever its data is shown."
+          },
+          "circuit": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CircuitState",
+                "description": "Where its circuit breaker is now. Absent for a source that calls no\nupstream, such as one reading a bulk dataset."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "coverage": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Country"
+            },
+            "description": "The nations the source covers. Elsewhere its cards are `UNAVAILABLE` /\n`OUT_OF_JURISDICTION`."
+          },
+          "id": {
+            "$ref": "#/components/schemas/SourceId"
+          },
+          "licence": {
+            "type": "string",
+            "description": "A short licence name, the SPDX identifier where one exists."
+          },
+          "name": {
+            "type": "string",
+            "description": "The source's name, e.g. `data.police.uk`."
+          },
+          "ttl_seconds": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How long its data is cached, in seconds, after any ceiling its terms\nimpose. Where its requests are cached for different times, the\nshortest (live flood warnings: 15 minutes, though their areas are kept\nfor a week).",
+            "minimum": 0
+          },
+          "url": {
+            "type": "string",
+            "description": "Where the source's data can be checked."
+          }
+        }
+      },
+      "SourceList": {
+        "type": "object",
+        "description": "Every upstream source the service uses.",
+        "required": [
+          "sources"
+        ],
+        "properties": {
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SourceInfo"
+            },
+            "description": "postcodes.io first, then the report sources in a stable order."
+          }
+        }
+      },
+      "SourceStatus": {
+        "type": "object",
+        "description": "Whether a source behind the listing answered.",
+        "required": [
+          "source"
+        ],
+        "properties": {
+          "skipped": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Records the register listed that could not be read and are missing\nhere.",
+            "minimum": 0
+          },
+          "source": {
+            "$ref": "#/components/schemas/SourceId"
+          },
+          "unavailable_reason": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/UnavailableReason",
+                "description": "Why the source did not answer; absent when it did."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "uprn_confidence_unchecked": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Unchecked",
+                "description": "For the register: how many `UNKNOWN` confidences were not checked\nthis time, and why. A later listing may know them. Absent when every\n`UNKNOWN` is one the register itself leaves open."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "Summary": {
+        "type": "object",
+        "description": "Card counts by severity.",
+        "required": [
+          "red",
+          "amber",
+          "info",
+          "clear",
+          "unavailable"
+        ],
+        "properties": {
+          "amber": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "clear": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "info": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "red": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "unavailable": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          }
+        }
+      },
+      "UnavailableReason": {
+        "type": "string",
+        "description": "Why a source produced no finding.",
+        "enum": [
+          "UPSTREAM_ERROR",
+          "TIMEOUT",
+          "RATE_LIMITED",
+          "OUT_OF_JURISDICTION",
+          "NOT_CONFIGURED",
+          "NO_PROPERTY_MATCH"
+        ]
+      },
+      "Unchecked": {
+        "type": "object",
+        "description": "Why some `UNKNOWN` UPRN confidences were not checked.",
+        "required": [
+          "failed",
+          "rate_limited",
+          "out_of_time",
+          "over_limit"
+        ],
+        "properties": {
+          "failed": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The certificate read failed.",
+            "minimum": 0
+          },
+          "out_of_time": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The read did not finish, or start, before the deadline.",
+            "minimum": 0
+          },
+          "over_limit": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Past the most certificates one listing reads.",
+            "minimum": 0
+          },
+          "rate_limited": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The register's rate limit, or the picker's share of it, had no room.",
+            "minimum": 0
+          }
+        }
+      },
+      "Uprn": {
+        "type": "string",
+        "description": "A Unique Property Reference Number: a positive integer of up to 12 digits.\n\nIn JSON it is a string of digits without leading zeros, e.g. `\"100120991537\"`,\nbecause it is an identifier rather than a quantity. Deserialising also accepts a\nJSON integer, and leading zeros as the EPC register writes them.",
+        "example": "100120991537",
+        "pattern": "^[1-9][0-9]{0,11}$"
+      },
+      "UprnConfidence": {
+        "type": "string",
+        "description": "How far to trust an EPC address's UPRN.",
+        "enum": [
+          "ASSESSOR",
+          "LOWER",
+          "UNKNOWN"
+        ]
+      },
+      "Wgs84": {
+        "type": "object",
+        "description": "A WGS84 point in decimal degrees.",
+        "required": [
+          "latitude",
+          "longitude"
+        ],
+        "properties": {
+          "latitude": {
+            "type": "number",
+            "format": "double"
+          },
+          "longitude": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      }
+    },
+    "securitySchemes": {
+      "api_key": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "uc_live_<public id>_<secret>",
+        "description": "An Undercroft API key, sent as `Authorization: Bearer <key>` on every `/v1` request. Each key has its own rate limit. A server run with `UNDERCROFT_REQUIRE_API_KEY=false` (local development) ignores it."
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "ops",
+      "description": "Liveness and readiness probes"
+    },
+    {
+      "name": "reports",
+      "description": "Property reports and the sources behind them"
+    }
+  ]
+}

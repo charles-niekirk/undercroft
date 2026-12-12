@@ -74,3 +74,68 @@ jobs:
 
       - name: cargo deny
         run: cargo deny --locked check
+
+  # `openapi.json` is generated from the code and committed. The SDK jobs below build
+  # their clients from it, so it must match the server.
+  openapi:
+    name: openapi.json is up to date
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: cargo xtask openapi --check
+        run: cargo --locked xtask openapi --check
+
+  sdk-typescript:
+    name: TypeScript SDK
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sdks/typescript
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.24.0
+          cache: npm
+          cache-dependency-path: sdks/typescript/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      # Type-checks the tests too: `expectTypeOf` assertions only run here, not in vitest.
+      - name: Type-check
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+  sdk-kotlin:
+    name: Kotlin SDK
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sdks/kotlin
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # Caches Gradle's dependencies and the wrapper distribution, and checks the
+      # wrapper jar against Gradle's published checksums.
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Build and test
+        run: ./gradlew build

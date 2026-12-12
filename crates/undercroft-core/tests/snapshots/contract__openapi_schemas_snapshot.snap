@@ -61,14 +61,22 @@ expression: schemas()
         "type": "array"
       },
       "details": {
+        "additionalProperties": {},
         "description": "Source-specific structured facts, e.g. crime counts by month.",
+        "propertyNames": {
+          "type": "string"
+        },
         "type": [
           "object",
           "null"
         ]
       },
       "geometry": {
+        "additionalProperties": {},
         "description": "The matched feature as a GeoJSON geometry (RFC 7946, WGS84), simplified.",
+        "propertyNames": {
+          "type": "string"
+        },
         "type": [
           "object",
           "null"

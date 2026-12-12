@@ -135,7 +135,8 @@ the database volumes as well.
 
 - Rust, [axum](https://github.com/tokio-rs/axum) and tokio
 - Postgres with PostGIS, for the cache and bulk open datasets
-- OpenAPI via `utoipa`, so web and mobile clients can be generated
+- OpenAPI via `utoipa` (committed as [`openapi.json`](openapi.json)), with generated
+  [TypeScript](sdks/typescript/README.md) and [Kotlin Multiplatform](sdks/kotlin/README.md) clients
 
 ## Documentation
 

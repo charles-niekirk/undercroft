@@ -12,7 +12,8 @@ expression: "undercroft_api::openapi()"
       "url": "https://github.com/charles-niekirk/undercroft"
     },
     "license": {
-      "name": "MIT OR Apache-2.0"
+      "name": "MIT OR Apache-2.0",
+      "identifier": "MIT OR Apache-2.0"
     },
     "version": "0.1.0"
   },
@@ -150,6 +151,14 @@ expression: "undercroft_api::openapi()"
           },
           "503": {
             "description": "The postcode lookup service is down (`geocoder-unavailable`), or reports are not configured (`not-ready`); or API keys cannot be checked (`not-ready`), or too many key checks are running (`overloaded`, with `Retry-After`)",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds to wait before retrying. Sent with `overloaded`, and with `report-expiring` where that applies (`POST /v1/reports`)."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -275,6 +284,14 @@ expression: "undercroft_api::openapi()"
           },
           "503": {
             "description": "The postcode lookup service is down (`geocoder-unavailable`), or reports are not configured (`not-ready`); or API keys cannot be checked (`not-ready`), or too many key checks are running (`overloaded`, with `Retry-After`)",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds to wait before retrying. Sent with `overloaded`, and with `report-expiring` where that applies (`POST /v1/reports`)."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -400,6 +417,14 @@ expression: "undercroft_api::openapi()"
           },
           "503": {
             "description": "The postcode lookup service is down (`geocoder-unavailable`), or reports are not configured (`not-ready`); or API keys cannot be checked (`not-ready`), or too many key checks are running (`overloaded`, with `Retry-After`)",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds to wait before retrying. Sent with `overloaded`, and with `report-expiring` where that applies (`POST /v1/reports`)."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -534,6 +559,14 @@ expression: "undercroft_api::openapi()"
           },
           "503": {
             "description": "The postcode lookup service is down (`geocoder-unavailable`), reports or the database are not available (`not-ready`), or the report holds data that may be kept for less than an hour more (`report-expiring`, with `Retry-After`); or API keys cannot be checked (`not-ready`), or too many key checks are running (`overloaded`, with `Retry-After`)",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds to wait before retrying. Sent with `overloaded`, and with `report-expiring` where that applies (`POST /v1/reports`)."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -640,6 +673,14 @@ expression: "undercroft_api::openapi()"
           },
           "503": {
             "description": "Reports or the database are not available (`not-ready`); or API keys cannot be checked (`not-ready`), or too many key checks are running (`overloaded`, with `Retry-After`)",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds to wait before retrying. Sent with `overloaded`, and with `report-expiring` where that applies (`POST /v1/reports`)."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -714,6 +755,14 @@ expression: "undercroft_api::openapi()"
           },
           "503": {
             "description": "Reports are not configured (`not-ready`); or API keys cannot be checked (`not-ready`), or too many key checks are running (`overloaded`, with `Retry-After`)",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "integer"
+                },
+                "description": "Seconds to wait before retrying. Sent with `overloaded`, and with `report-expiring` where that applies (`POST /v1/reports`)."
+              }
+            },
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -881,14 +930,22 @@ expression: "undercroft_api::openapi()"
               "object",
               "null"
             ],
-            "description": "Source-specific structured facts, e.g. crime counts by month."
+            "description": "Source-specific structured facts, e.g. crime counts by month.",
+            "additionalProperties": {},
+            "propertyNames": {
+              "type": "string"
+            }
           },
           "geometry": {
             "type": [
               "object",
               "null"
             ],
-            "description": "The matched feature as a GeoJSON geometry (RFC 7946, WGS84), simplified."
+            "description": "The matched feature as a GeoJSON geometry (RFC 7946, WGS84), simplified.",
+            "additionalProperties": {},
+            "propertyNames": {
+              "type": "string"
+            }
           },
           "id": {
             "$ref": "#/components/schemas/CardId",
