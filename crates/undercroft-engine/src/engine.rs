@@ -319,12 +319,25 @@ impl Engine {
         self.inner.cache.clock()
     }
 
-    /// The longest `source`'s data may be held anywhere, from when it was
-    /// fetched: the cache's [ceiling](Cache::ceiling) for it, which comes from
-    /// its terms. `None` if its terms set no limit. A copy kept outside the
-    /// cache, such as a saved report, must not outlive it.
+    /// For a source whose terms limit how long its data may be held (it has
+    /// a cache [ceiling](Cache::ceiling)), the longest the cache keeps it,
+    /// from when it was fetched: its TTL and stale window, within the ceiling
+    /// ([`Cache::retention`]). `None` for a source whose terms set no limit.
+    ///
+    /// A copy kept outside the cache, such as a saved report, must not
+    /// outlive it. For Ofcom that is 14 days, well inside its 30-day
+    /// ceiling; for EPC, 30 days, its TTL.
     pub fn retention_limit(&self, source: SourceId) -> Option<Duration> {
-        self.inner.cache.ceiling(source)
+        let ceiling = self.inner.cache.ceiling(source)?;
+        Some(
+            self.inner
+                .sources
+                .iter()
+                .find(|registered| registered.id == source)
+                .map_or(ceiling, |registered| {
+                    self.inner.cache.retention(source, registered.ttl)
+                }),
+        )
     }
 
     /// Which registered source covers which country.

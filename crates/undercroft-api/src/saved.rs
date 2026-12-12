@@ -15,10 +15,17 @@
 //!   with its own users. Reports hold licensed data (attributions required)
 //!   and EPC data, which is personal data, so they are never public.
 //! - **Expiry** is the earliest of [`SAVED_REPORT_TTL`] after saving and, for
-//!   each card whose source's terms limit how long its data may be held
-//!   ([`Engine::retention_limit`]: Ofcom 30 days, EPC its 30-day TTL), that
-//!   limit after the card's data was fetched. The whole snapshot expires
-//!   then; no card is held past its limit. See [`expires_at`].
+//!   each card whose source's terms limit how long its data may be held, as
+//!   long as the cache keeps that data ([`Engine::retention_limit`]: Ofcom 14
+//!   days, EPC its 30-day TTL) after it was fetched. The whole snapshot
+//!   expires then; no card is held longer than the cache would hold it. See
+//!   [`expires_at`].
+//! - **Too short to keep:** a report whose snapshot would expire within
+//!   [`MIN_SAVED_LIFETIME`] (its restricted data is nearly at its limit) is
+//!   not saved: `503 report-expiring`, with `Retry-After` for when that data
+//!   will be fetched afresh.
+//! - **Who saved it** is recorded (`saved_by`, the API key's row id; `NULL` in
+//!   open mode), for per-key quotas and clean-up. It is never returned.
 //! - **Unknown and expired ids** get the same 404, and nothing else.
 //! - **Purge:** [`purge_expired`] deletes expired rows. `serve` runs it every
 //!   hour ([`spawn_purge_job`]), and a snapshot past its expiry is never
@@ -29,7 +36,7 @@
 use std::{fmt::Write as _, time::Duration};
 
 use axum::{
-    Json,
+    Extension, Json,
     extract::{Path, State, rejection::JsonRejection},
     http::{HeaderValue, StatusCode, header},
     response::{IntoResponse as _, Response},
@@ -44,12 +51,17 @@ use utoipa::ToSchema;
 
 use crate::{
     ApiError, AppState, Problem,
+    auth::Authenticated,
     reports::{RawReportQuery, reports},
 };
 
 /// The longest any saved report is kept. Cards from sources whose terms set a
 /// shorter limit make it expire sooner.
 pub const SAVED_REPORT_TTL: Duration = Duration::from_hours(30 * 24);
+
+/// The shortest a snapshot may have left when it is saved. A report whose
+/// restricted data is closer than this to its limit is not saved.
+pub const MIN_SAVED_LIFETIME: Duration = Duration::from_hours(1);
 
 /// Every saved report id starts with this.
 const ID_PREFIX: &str = "rpt_";
@@ -104,7 +116,8 @@ fn id_hash(id: &str) -> Option<[u8; 32]> {
 
 /// When a report saved at `saved_at` must expire: [`SAVED_REPORT_TTL`] after
 /// saving, or sooner if a card's source limits how long its data may be held
-/// (`limit`). Such a limit runs from when the card's data was fetched (its
+/// (`limit`, [`Engine::retention_limit`](undercroft_engine::Engine::retention_limit)
+/// in `serve`). Such a limit runs from when the card's data was fetched (its
 /// `retrieved_at`), or from `saved_at` for a card without data
 /// (`UNAVAILABLE`). Rounded down to the second.
 pub fn expires_at(
@@ -122,6 +135,20 @@ pub fn expires_at(
         }
     }
     expires.replace_nanosecond(0).unwrap_or(expires)
+}
+
+/// Refuses a snapshot that would have less than [`MIN_SAVED_LIFETIME`] to
+/// live: its restricted data is nearly at its limit, and will be fetched
+/// afresh once the limit has passed, which `Retry-After` gives.
+fn check_lifetime(saved_at: OffsetDateTime, expires_at: OffsetDateTime) -> Result<(), ApiError> {
+    let left = expires_at - saved_at;
+    if left >= MIN_SAVED_LIFETIME {
+        return Ok(());
+    }
+    let wait = left.whole_seconds().max(0).unsigned_abs() + 1;
+    Err(ApiError::ReportExpiring {
+        retry_after_secs: wait,
+    })
 }
 
 fn database(state: &AppState) -> Result<&PgPool, ApiError> {
@@ -163,7 +190,10 @@ fn respond(status: StatusCode, saved: &SavedReport) -> Response {
 ///
 /// A saved report expires 30 days after it is saved at most, and sooner when
 /// a card's data may not be held that long under its source's terms: Ofcom's
-/// broadband data and EPC data, 30 days from when each was fetched.
+/// broadband data 14 days, and EPC data 30 days, from when each was fetched.
+/// A report whose snapshot would have less than an hour left is not saved
+/// (`report-expiring`): retry after `Retry-After`, when that data is fetched
+/// afresh.
 #[utoipa::path(
     post,
     path = "/reports",
@@ -206,8 +236,10 @@ fn respond(status: StatusCode, saved: &SavedReport) -> Response {
         ),
         (
             status = 503,
-            description = "The postcode lookup service is down (`geocoder-unavailable`), or \
-                reports or the database are not available (`not-ready`)",
+            description = "The postcode lookup service is down (`geocoder-unavailable`), \
+                reports or the database are not available (`not-ready`), or the report holds \
+                data that may be kept for less than an hour more (`report-expiring`, with \
+                `Retry-After`)",
             body = Problem,
             content_type = "application/problem+json",
         ),
@@ -222,6 +254,7 @@ fn respond(status: StatusCode, saved: &SavedReport) -> Response {
 )]
 pub(crate) async fn save(
     State(state): State<AppState>,
+    key: Option<Extension<Authenticated>>,
     body: Result<Json<RawReportQuery>, JsonRejection>,
 ) -> Result<Response, ApiError> {
     let Json(raw) = body.map_err(|rejection| {
@@ -242,6 +275,7 @@ pub(crate) async fn save(
         .replace_nanosecond(0)
         .unwrap_or(engine.clock().now());
     let expires_at = expires_at(&report, saved_at, |source| engine.retention_limit(source));
+    check_lifetime(saved_at, expires_at)?;
     let json = serde_json::to_string(report.as_ref()).map_err(|error| {
         tracing::error!(%error, "a report could not be written as JSON");
         ApiError::Internal
@@ -249,13 +283,14 @@ pub(crate) async fn save(
     let id = new_id()?;
     let hash = id_hash(&id).expect("a new id is well formed");
     sqlx::query(
-        "INSERT INTO saved_reports (id_hash, report, saved_at, expires_at) \
-         VALUES ($1, $2::json, $3, $4)",
+        "INSERT INTO saved_reports (id_hash, report, saved_at, expires_at, saved_by) \
+         VALUES ($1, $2::json, $3, $4, $5)",
     )
     .bind(hash.as_slice())
     .bind(&json)
     .bind(saved_at)
     .bind(expires_at)
+    .bind(key.map(|Extension(key)| key.key_id))
     .execute(pool)
     .await
     .map_err(|error| database_failed(&error))?;
@@ -438,9 +473,17 @@ mod tests {
         }
     }
 
-    /// The limits `serve` runs with.
+    /// The limits `serve` runs with: as long as the cache keeps each
+    /// limited source's data, at the TTL it is registered with.
     fn limit(source: SourceId) -> Option<Duration> {
-        undercroft_cache::Cache::builder().build().ceiling(source)
+        let cache = undercroft_cache::Cache::builder().build();
+        cache.ceiling(source)?;
+        let ttl = match source {
+            SourceId::OfcomBroadband => undercroft_sources::broadband::TTL,
+            SourceId::Epc => undercroft_sources::epc::TTL,
+            other => panic!("no limit expected for {other}"),
+        };
+        Some(cache.retention(source, ttl))
     }
 
     #[test]
@@ -485,23 +528,56 @@ mod tests {
     }
 
     #[test]
-    fn ofcom_and_epc_data_expire_30_days_after_they_were_fetched() {
+    fn ofcom_data_expires_14_days_and_epc_data_30_days_after_it_was_fetched() {
         let ofcom = card(SourceId::OfcomBroadband, Some(SAVED - 3 * DAY));
         let epc = card(SourceId::Epc, Some(SAVED - 10 * DAY));
 
         let only_ofcom = report(vec![ofcom.clone()]);
         assert_eq!(
             expires_at(&only_ofcom, SAVED, limit),
-            datetime!(2027-01-08 09:00 UTC),
-            "27 days on"
+            datetime!(2026-12-23 09:00 UTC),
+            "11 days on: 14 days after it was fetched"
         );
-        // The strictest card wins: the EPC data is older.
-        let both = report(vec![ofcom, epc, card(SourceId::PoliceUk, Some(SAVED))]);
+        let only_epc = report(vec![epc.clone()]);
         assert_eq!(
-            expires_at(&both, SAVED, limit),
+            expires_at(&only_epc, SAVED, limit),
             datetime!(2027-01-01 09:00 UTC),
-            "20 days on"
+            "20 days on: 30 days after it was fetched"
         );
+        // The strictest card wins.
+        let all = report(vec![ofcom, epc, card(SourceId::PoliceUk, Some(SAVED))]);
+        assert_eq!(
+            expires_at(&all, SAVED, limit),
+            datetime!(2026-12-23 09:00 UTC)
+        );
+    }
+
+    #[test]
+    fn a_snapshot_with_under_an_hour_left_is_refused_with_a_retry() {
+        let saved = datetime!(2026-12-12 09:00 UTC);
+        let hour = MIN_SAVED_LIFETIME;
+
+        assert!(check_lifetime(saved, saved + hour).is_ok());
+        for (left, retry) in [
+            (Duration::from_secs(3_599), 3_600),
+            (Duration::from_millis(500), 1),
+            (Duration::ZERO, 1),
+        ] {
+            assert!(
+                matches!(
+                    check_lifetime(saved, saved + left),
+                    Err(ApiError::ReportExpiring { retry_after_secs }) if retry_after_secs == retry
+                ),
+                "{left:?}"
+            );
+        }
+        // Already past (a clock that went back): retry at once.
+        assert!(matches!(
+            check_lifetime(saved, saved - Duration::from_secs(5)),
+            Err(ApiError::ReportExpiring {
+                retry_after_secs: 1
+            })
+        ));
     }
 
     #[test]
@@ -515,9 +591,10 @@ mod tests {
     }
 
     #[test]
-    fn the_epc_limit_is_its_ttl() {
+    fn the_epc_limit_is_its_ttl_and_ofcoms_is_what_the_cache_keeps() {
         // EPC data is personal data: retention equals its TTL.
         assert_eq!(limit(SourceId::Epc), Some(undercroft_sources::epc::TTL));
-        assert_eq!(limit(SourceId::OfcomBroadband), Some(30 * DAY));
+        // Ofcom: 7 days fresh and 7 stale, well inside "one month".
+        assert_eq!(limit(SourceId::OfcomBroadband), Some(14 * DAY));
     }
 }

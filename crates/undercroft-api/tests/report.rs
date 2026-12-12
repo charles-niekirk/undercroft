@@ -1586,8 +1586,9 @@ async fn a_saved_report_comes_back_exactly_as_saved(pool: PgPool) {
     assert!(id.starts_with("rpt_") && id.len() == 52, "{id}");
     assert!(!id.contains("BA1") && !id.contains(&BUILDING.to_string()));
     assert_eq!(saved["saved_at"], rfc3339(start));
-    // Every card was fetched now, so the 30 days run from now.
-    assert_eq!(saved["expires_at"], rfc3339(start + 30 * DAY));
+    // Every card was fetched now. The cache keeps Ofcom's data 14 days
+    // (its 7-day TTL and the 7-day stale window), so the snapshot does too.
+    assert_eq!(saved["expires_at"], rfc3339(start + 14 * DAY));
     // The report as /v1/report gave it: live, at the building, with EPC.
     let report = &saved["report"];
     assert_eq!(report["precision"], "BUILDING_UPRN");
@@ -1629,17 +1630,17 @@ async fn a_saved_report_expires_with_its_oldest_restricted_data_then_is_purged(p
     let app = app_with_db(&reports, &pool);
     let query = json!({ "postcode": "BA1 1LN", "uprn": BUILDING.to_string() });
 
-    // The EPC register is read now and cached for 30 days; ten days later
-    // a report is saved with that cached certificate in it.
+    // The EPC register is read now and cached for 30 days; twenty days
+    // later a report is saved with that cached certificate in it.
     body(get(&reports, "/v1/report?postcode=BA1%201LN&uprn=900000000001").await).await;
-    clock.advance(10 * DAY);
+    clock.advance(20 * DAY);
     let saved = save(&app, &query).await;
     let id = saved["id"].as_str().unwrap();
     let epc = card(&saved["report"], "epc.certificate");
     assert_eq!(epc["provenance"]["retrieved_at"], rfc3339(start), "{epc:#}");
     assert_eq!(epc["provenance"]["cached"], true);
-    // Ofcom's 7-day TTL had run out, so its data is fresh: EPC's is the
-    // oldest restricted data, and the snapshot goes 30 days after it.
+    // Ofcom's 7-day TTL had run out, so its data is fresh and good for 14
+    // days more: EPC's runs out first, 30 days after it was fetched.
     let ofcom = card(&saved["report"], "broadband.coverage");
     assert_eq!(ofcom["provenance"]["cached"], false, "{ofcom:#}");
     assert_eq!(saved["expires_at"], rfc3339(start + 30 * DAY));
@@ -1649,7 +1650,7 @@ async fn a_saved_report_expires_with_its_oldest_restricted_data_then_is_purged(p
     let other_id = other["id"].as_str().unwrap();
     assert_ne!(other_id, id);
 
-    clock.advance(19 * DAY + Duration::from_secs(86_399));
+    clock.advance(9 * DAY + Duration::from_secs(86_399));
     assert_eq!(fetch(&app, id).await.status(), StatusCode::OK);
     clock.advance(Duration::from_secs(1));
     let expired = fetch(&app, id).await;
@@ -1673,6 +1674,143 @@ async fn a_saved_report_expires_with_its_oldest_restricted_data_then_is_purged(p
     assert_eq!(deleted, 1);
     assert_eq!(saved_rows(&pool).await, 1);
     assert_eq!(fetch(&app, other_id).await.status(), StatusCode::OK);
+}
+
+/// A report app over a manual clock, with the building's UPRNs loaded.
+async fn clocked_app(
+    pool: &PgPool,
+    server: &MockServer,
+    start: OffsetDateTime,
+) -> (Clock, axum::Router) {
+    load_bath(pool).await;
+    serve_postcode(server).await;
+    serve_sources(server).await;
+    serve_certificate(server).await;
+    let clock = Clock::manual(start);
+    let reports = reports_with(
+        server,
+        Setup {
+            cache: Some(Cache::builder().clock(clock.clone()).build()),
+            uprns: Some(pool.clone()),
+            ..Setup::default()
+        },
+    );
+    let app = app_with_db(&reports, pool);
+    (clock, app)
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_snapshot_keeps_ofcom_data_14_days_from_when_it_was_fetched(pool: PgPool) {
+    let server = MockServer::start().await;
+    let start = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap();
+    let (clock, app) = clocked_app(&pool, &server, start).await;
+    let query = json!({ "postcode": "BA1 1LN", "uprn": BUILDING.to_string() });
+
+    // Everything is cached now. Eight days on, Ofcom's 7-day TTL has run
+    // out and it is fetched afresh; EPC's certificate is still cached.
+    call(
+        &app,
+        Request::get("/v1/report?postcode=BA1%201LN&uprn=900000000001"),
+        None,
+    )
+    .await;
+    clock.advance(8 * DAY);
+    let saved = save(&app, &query).await;
+    let id = saved["id"].as_str().unwrap();
+
+    let ofcom = card(&saved["report"], "broadband.coverage");
+    assert_eq!(ofcom["provenance"]["cached"], false, "{ofcom:#}");
+    let fetched = start + 8 * DAY;
+    assert_eq!(ofcom["provenance"]["retrieved_at"], rfc3339(fetched));
+    let epc = card(&saved["report"], "epc.certificate");
+    assert_eq!(epc["provenance"]["retrieved_at"], rfc3339(start));
+    // Ofcom's 14 days run out before EPC's 30.
+    assert_eq!(saved["expires_at"], rfc3339(fetched + 14 * DAY));
+
+    clock.advance(13 * DAY + Duration::from_secs(86_399));
+    assert_eq!(fetch(&app, id).await.status(), StatusCode::OK);
+    clock.advance(Duration::from_secs(1));
+    assert_eq!(fetch(&app, id).await.status(), StatusCode::NOT_FOUND);
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_snapshot_with_under_an_hour_to_live_is_refused_until_its_data_is_fetched_again(
+    pool: PgPool,
+) {
+    let server = MockServer::start().await;
+    let start = OffsetDateTime::now_utc().replace_nanosecond(0).unwrap();
+    let (clock, app) = clocked_app(&pool, &server, start).await;
+    let query = json!({ "postcode": "BA1 1LN", "uprn": BUILDING.to_string() });
+
+    // EPC's certificate is cached now, and may be kept 30 days.
+    call(
+        &app,
+        Request::get("/v1/report?postcode=BA1%201LN&uprn=900000000001"),
+        None,
+    )
+    .await;
+
+    // With an hour of it left, a snapshot is still saved, for that hour.
+    clock.advance(29 * DAY + Duration::from_hours(23));
+    let saved = save(&app, &query).await;
+    assert_eq!(saved["expires_at"], rfc3339(start + 30 * DAY));
+
+    // A second later it would live under the hour: refused, never stored.
+    clock.advance(Duration::from_secs(1));
+    let refused = call(&app, Request::post("/v1/reports"), Some(&query)).await;
+    assert_eq!(refused.headers()[header::RETRY_AFTER], "3600");
+    assert_eq!(
+        problem(refused, StatusCode::SERVICE_UNAVAILABLE).await,
+        "report-expiring"
+    );
+    assert_eq!(saved_rows(&pool).await, 1);
+
+    // After the Retry-After the certificate is read again, and saving works.
+    clock.advance(Duration::from_secs(3_600));
+    let again = save(&app, &query).await;
+    let epc = card(&again["report"], "epc.certificate");
+    assert_eq!(epc["provenance"]["cached"], false, "{epc:#}");
+    // Ofcom's data, fetched for the first save, now runs out first.
+    let first_save = start + 30 * DAY - Duration::from_hours(1);
+    let ofcom = card(&again["report"], "broadband.coverage");
+    assert_eq!(ofcom["provenance"]["retrieved_at"], rfc3339(first_save));
+    assert_eq!(again["expires_at"], rfc3339(first_save + 14 * DAY));
+}
+
+#[sqlx::test(migrations = "../../migrations")]
+async fn a_saved_report_records_the_key_that_saved_it(pool: PgPool) {
+    let server = MockServer::start().await;
+    serve_postcode(&server).await;
+    serve_sources(&server).await;
+    let reports = reports(&server);
+    let (key, record) = keys::create(&pool, "saver", None).await.unwrap();
+    let keyed = router(
+        AppState::new(Some(pool.clone())).with_reports(reports.clone()),
+        &Config::from_lookup(|_| None).unwrap(),
+    );
+    let query = json!({ "postcode": "BA1 1LN" });
+
+    let response = call(
+        &keyed,
+        Request::post("/v1/reports").header(
+            header::AUTHORIZATION,
+            format!("Bearer {}", key.expose().as_str()),
+        ),
+        Some(&query),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::CREATED);
+    // In open mode there is no key to record.
+    save(&app_with_db(&reports, &pool), &query).await;
+
+    let mut savers: Vec<Option<String>> = sqlx::query_scalar(
+        "SELECT k.public_id FROM saved_reports s LEFT JOIN api_keys k ON k.id = s.saved_by",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    savers.sort();
+    assert_eq!(savers, [None, Some(record.public_id)]);
 }
 
 #[sqlx::test(migrations = "../../migrations")]

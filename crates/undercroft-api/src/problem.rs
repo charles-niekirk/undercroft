@@ -41,6 +41,9 @@ pub const PROBLEM_JSON: &str = "application/problem+json";
 /// - `not-ready` (503): a dependency the endpoint needs is not available.
 /// - `overloaded` (503): too many API key checks are running; `Retry-After`
 ///   says when to try again.
+/// - `report-expiring` (503): a report to save holds data that may be kept
+///   for less than an hour more; `Retry-After` says when fresh data can be
+///   fetched.
 /// - `timeout` (504): the postcode lookup, or the request as a whole, took too
 ///   long.
 /// - `internal` (500): an unexpected error; details stay in the server's logs.
@@ -110,6 +113,17 @@ pub enum ApiError {
     /// A dependency the endpoint needs is not available.
     #[error("{0}")]
     NotReady(String),
+    /// The report to save holds data that must be deleted too soon for the
+    /// snapshot to be worth keeping. `Retry-After` carries the wait until the
+    /// data is fetched afresh.
+    #[error(
+        "this report holds data that may be kept for less than an hour more, so it is not \
+         saved; retry after {retry_after_secs} s, when it will be fetched afresh"
+    )]
+    ReportExpiring {
+        /// Whole seconds until the data's limit has passed, rounded up.
+        retry_after_secs: u64,
+    },
     /// Too many API key checks are in progress to start another now.
     #[error("the server is busy checking API keys; retry shortly")]
     Overloaded,
@@ -134,9 +148,10 @@ impl ApiError {
                 StatusCode::UNPROCESSABLE_ENTITY
             }
             Self::Timeout => StatusCode::GATEWAY_TIMEOUT,
-            Self::NotReady(_) | Self::GeocoderUnavailable | Self::Overloaded => {
-                StatusCode::SERVICE_UNAVAILABLE
-            }
+            Self::NotReady(_)
+            | Self::GeocoderUnavailable
+            | Self::Overloaded
+            | Self::ReportExpiring { .. } => StatusCode::SERVICE_UNAVAILABLE,
             Self::Internal => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -158,6 +173,7 @@ impl ApiError {
             Self::Timeout => "timeout",
             Self::NotReady(_) => "not-ready",
             Self::Overloaded => "overloaded",
+            Self::ReportExpiring { .. } => "report-expiring",
             Self::Internal => "internal",
         }
     }
@@ -178,6 +194,7 @@ impl ApiError {
             Self::Timeout => "Request timed out",
             Self::NotReady(_) => "Service not ready",
             Self::Overloaded => "Server busy",
+            Self::ReportExpiring { .. } => "Report data expiring",
             Self::Internal => "Internal server error",
         }
     }
@@ -227,7 +244,7 @@ impl IntoResponse for ApiError {
                     HeaderValue::from_static(r#"Bearer realm="undercroft""#),
                 );
             }
-            Self::RateLimited { retry_after_secs } => {
+            Self::RateLimited { retry_after_secs } | Self::ReportExpiring { retry_after_secs } => {
                 headers.insert(header::RETRY_AFTER, HeaderValue::from(retry_after_secs));
             }
             Self::Overloaded => {

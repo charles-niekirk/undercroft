@@ -1707,3 +1707,25 @@ async fn a_foreign_stand_in_another_source_answers_for_is_never_sent() {
     assert_eq!(sent, [("flood.zone", SourceId::EaFloodRisk)]);
     assert_eq!(run.report.cards.len(), 1);
 }
+
+#[test]
+fn a_limited_source_is_held_no_longer_than_the_cache_keeps_it() {
+    const DAY: Duration = Duration::from_hours(24);
+    let mut ofcom = Fake::answering(SourceId::OfcomBroadband, &[]);
+    ofcom.ttl = 7 * DAY;
+    let mut epc = Fake::answering(SourceId::Epc, &[]);
+    epc.ttl = 30 * DAY;
+    let mut police = Fake::answering(SourceId::PoliceUk, &[]);
+    police.ttl = 30 * DAY;
+    let engine = engine([ofcom, epc, police]);
+
+    // TTL and stale window: 7 + 7 days, inside Ofcom's 30-day ceiling.
+    assert_eq!(
+        engine.retention_limit(SourceId::OfcomBroadband),
+        Some(14 * DAY)
+    );
+    // The ceiling leaves EPC no stale window: its TTL.
+    assert_eq!(engine.retention_limit(SourceId::Epc), Some(30 * DAY));
+    // No limit in its terms.
+    assert_eq!(engine.retention_limit(SourceId::PoliceUk), None);
+}
