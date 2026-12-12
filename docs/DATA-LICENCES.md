@@ -150,6 +150,8 @@ asks 5.6 to carry. They are here so they are not lost.
   and at most 1 hour (`DEFAULT_MAX_REPORT_TTL`).
 - Bulk datasets are not cached. They sit in PostGIS until the next `undercroft ingest`
   swaps in a newer release.
+- A **saved report** (`POST /v1/reports`, 5.3) is a copy of every card in it, kept in the
+  `saved_reports` table. See [Saved reports](#saved-reports).
 
 | Source id | Dataset | Licence | TTL | Retention | Status |
 | --- | --- | --- | --- | --- | --- |
@@ -184,6 +186,38 @@ The default licence is the
 [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/)
 (OGL). The code's short name for it is `OGL-UK-3.0` (`undercroft_core::OGL_V3`), which is
 what `provenance.licence` and `GET /v1/sources` show.
+
+### Saved reports
+
+A saved report holds each card's data as it was when saved, so each source's retention
+limit applies to it as it does to the cache. The rule (`saved::expires_at` in
+`crates/undercroft-api/src/saved.rs`):
+
+- **The whole snapshot is capped.** It expires at the earliest of 30 days after it was
+  saved (`SAVED_REPORT_TTL`) and, for each card from a source with a retention ceiling,
+  that ceiling after the card's data was fetched (its `retrieved_at`; for an `UNAVAILABLE`
+  card, which holds no data, the save time). No card is stripped or expired on its own:
+  the snapshot is served whole until its expiry and not at all after it.
+- **The ceilings are the cache's** (`DEFAULT_MAX_TTLS`, read through
+  `Engine::retention_limit`), so one table states each limit:
+  - Ofcom: 30 days from when the coverage was fetched (clause 4.3.6, and CLAUDE.md hard
+    rule 5).
+  - EPC: 30 days from when the certificate was fetched, equal to `epc::TTL`, since EPC
+    data is personal data whose retention is its TTL. A test
+    (`the_epc_limit_is_its_ttl`) keeps the two equal.
+  - Other sources have no ceiling, so 30 days from saving applies.
+- **Price paid cards** count under `HMLR_PRICE_PAID`, not EPC: the EPC address is only
+  compared and is in no card (decision 1).
+- **Deleted, not hidden.** Past `expires_at` a snapshot is never served, and the purge job
+  in `serve` deletes its row within the hour (`PURGE_EVERY`). A test checks that the rows
+  are gone from the table.
+- **Not cached downstream.** Saved reports are sent `Cache-Control: private, no-store`.
+- **Unconfirmed:** whether Ofcom's clause 4.3.6, written for data "cached for
+  performance", covers a report a user chose to save. The snapshot is held to its 30 days
+  either way, and the caveat that a flat 30 days may exceed "one month" (see
+  [Ofcom](#ofcom-connected-nations-broadband)) applies here too. Royal Mail's terms for price paid
+  addresses set no time limit that this repo records, so those cards fall under the 30
+  days from saving.
 
 ---
 
@@ -361,7 +395,9 @@ what `provenance.licence` and `GET /v1/sources` show.
 - **TTL and retention:** 30 days, and the cache's ceiling for EPC is also 30 days, so
   there is **no stale-if-error window**: an expired entry is never served, even if the
   register is down. An entry is gone from the cache within 30 days of being fetched,
-  and from Postgres within an hour after that (purge).
+  and from Postgres within an hour after that (purge). A saved report holding an EPC card
+  expires no later than 30 days after that card's data was fetched, and is deleted within
+  the hour after ([Saved reports](#saved-reports)).
 - **Restrictions:**
   - Address use is limited to energy-efficiency-related purposes (see decision 1 and the
     picker note).
@@ -423,6 +459,8 @@ what `provenance.licence` and `GET /v1/sources` show.
   always satisfies "one month" (February is shorter) is unconfirmed. The 14 days in
   practice is inside it.
   Only the UPRN and speeds are cached: the row's address text is not kept or shown.
+  A saved report holding an Ofcom card expires no later than 30 days after that card's
+  data was fetched ([Saved reports](#saved-reports)).
 - **Restrictions:**
   - 4.3.2: do not modify, translate or delete any portion of the information.
   - 4.3.4: use Ofcom's descriptors Basic, Superfast and Ultrafast as written.
@@ -561,7 +599,8 @@ What the code does about it:
   ceiling for EPC is 30 days (`DEFAULT_MAX_TTLS`), which bounds the stale window as
   well. So EPC entries are never served after 30 days, and the purge job removes them
   from Postgres within an hour of that. A test (`the_ttl_is_within_the_caches_ceiling_for_epc`)
-  keeps the TTL under the ceiling.
+  keeps the TTL under the ceiling. Saved reports follow the same limit: one with an EPC
+  card expires 30 days after the certificate was fetched ([Saved reports](#saved-reports)).
 - **The address has one home in the code.** `epc::Address` holds the address and
   postcode and nothing else does. It cannot be serialised or displayed, and its `Debug`
   hides it. EPC cards never carry the address.
@@ -668,7 +707,10 @@ PR. Each is more than an operator needs to see a failure, in the repo's own term
 Not a privacy matter but worth knowing: the in-memory report cache and the `cache_entries`
 table are keyed by postcode and UPRN, so anyone with database access can see what has
 been looked up in the last 14 to 37 days (EPC 30, price paid and Ofcom 14, postcodes.io 37). The cache is not a query log, but it works as a
-partial one.
+partial one. The `saved_reports` table likewise holds each saved report's postcode and
+UPRN (in its `query`) for up to 30 days, but not who saved it, and only a hash of its id.
+Saved report ids, like postcodes and UPRNs, are never logged: the access log has the route
+template `/v1/reports/{id}`.
 
 ---
 
