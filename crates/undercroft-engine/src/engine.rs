@@ -279,6 +279,7 @@ impl EngineBuilder {
 }
 
 /// How one source's run ended.
+#[derive(Clone)]
 enum Outcome {
     /// Its cards, and whether it marked them incomplete.
     Cards(Vec<CatchCard>, bool),
@@ -436,9 +437,50 @@ impl Engine {
     /// than any card's data has left (its `retrieved_at` plus its source's
     /// TTL), and for at most the [maximum](EngineBuilder::max_report_ttl).
     pub async fn run_until(&self, ctx: ReportContext, deadline: Instant) -> Run {
+        self.run(ctx, deadline, None).await
+    }
+
+    /// [`run_until`](Self::run_until), handing each card to `on_card` as soon
+    /// as it is known, for a client that shows cards as they arrive.
+    ///
+    /// The run, and so the returned [`Run`], is exactly `run_until`'s: the
+    /// same sources, stand-ins, deadline and cache rule. `on_card` sees every
+    /// card of the report before this returns, and nothing else:
+    ///
+    /// - A card from a source that covers the property's country is sent when
+    ///   its source finishes (or at once, for a stand-in such as
+    ///   `NOT_CONFIGURED`), the first time its id is seen.
+    /// - Out-of-jurisdiction stand-ins, and `TIMEOUT` stand-ins for sources
+    ///   cancelled at the deadline, are sent after the fan-out, once the
+    ///   report is assembled.
+    /// - When the assembled report's card for an id differs from the one sent
+    ///   (two sources sent one id, which is a source bug), the report's card
+    ///   is sent again, so the last card sent for each id is the report's.
+    ///
+    /// Dropping the returned future cancels every source still running, as
+    /// for `run_until`.
+    pub async fn run_streaming(
+        &self,
+        ctx: ReportContext,
+        deadline: Instant,
+        on_card: &mut (dyn FnMut(&CatchCard) + Send),
+    ) -> Run {
+        let mut emitter = Emitter {
+            send: on_card,
+            sent: HashMap::new(),
+        };
+        self.run(ctx, deadline, Some(&mut emitter)).await
+    }
+
+    async fn run(
+        &self,
+        ctx: ReportContext,
+        deadline: Instant,
+        mut emitter: Option<&mut Emitter<'_>>,
+    ) -> Run {
         let ctx = Arc::new(ctx);
         let started = Instant::now();
-        let outcomes = self.fan_out(&ctx, deadline).await;
+        let outcomes = self.fan_out(&ctx, deadline, emitter.as_deref_mut()).await;
         metrics::counter!(metric::REPORTS).increment(1);
         metrics::histogram!(metric::REPORT_DURATION).record(started.elapsed().as_secs_f64());
 
@@ -463,38 +505,20 @@ impl Engine {
                 "outcome" => label,
             )
             .increment(1);
-            let (ran, source_cards) = match outcome {
-                Ran::Skipped(card) => (false, vec![*card]),
+            let ran = !matches!(outcome, Ran::Skipped(_));
+            match &outcome {
                 Ran::Finished(Outcome::Cards(source_cards, marked)) if !source_cards.is_empty() => {
-                    incomplete = marked;
-                    (true, source_cards)
+                    incomplete = *marked;
                 }
                 Ran::Finished(Outcome::Cards(..)) => {
                     tracing::error!(
                         source = %registered.id,
                         "source returned no cards; a source with nothing to report must say CLEAR",
                     );
-                    (
-                        true,
-                        vec![
-                            registered
-                                .stand_in
-                                .card_for(UnavailableReason::UpstreamError, country),
-                        ],
-                    )
                 }
-                Ran::Finished(Outcome::Unavailable(reason)) => {
-                    (true, vec![registered.stand_in.card_for(reason, country)])
-                }
-                Ran::Late => (
-                    true,
-                    vec![
-                        registered
-                            .stand_in
-                            .card_for(UnavailableReason::Timeout, country),
-                    ],
-                ),
-            };
+                _ => {}
+            }
+            let source_cards = registered.cards(outcome, country);
             runs.push(SourceRun {
                 ttl: self.inner.cache.ttl_for(registered.id, registered.ttl),
                 ran,
@@ -520,13 +544,25 @@ impl Engine {
             |index| &sources[index].attributions,
             now,
         );
+        if let Some(emitter) = emitter {
+            emitter.reconcile(&report.cards);
+        }
         Run { report, cache_for }
     }
 
     /// Runs every source that applies to `ctx` concurrently. Returns each
     /// registered source's outcome, in registration order.
-    async fn fan_out(&self, ctx: &Arc<ReportContext>, deadline: Instant) -> Vec<Ran> {
+    ///
+    /// With an `emitter`, each source's cards are offered to it as the source
+    /// finishes: see [`run_streaming`](Self::run_streaming).
+    async fn fan_out(
+        &self,
+        ctx: &Arc<ReportContext>,
+        deadline: Instant,
+        mut emitter: Option<&mut Emitter<'_>>,
+    ) -> Vec<Ran> {
         let sources = &self.inner.sources;
+        let country = ctx.country;
         let mut outcomes: Vec<Ran> = sources.iter().map(|_| Ran::Late).collect();
         let mut tasks = JoinSet::new();
         let mut running = HashMap::new();
@@ -535,6 +571,7 @@ impl Engine {
         for (index, registered) in sources.iter().enumerate() {
             if let Some(card) = registered.precheck(ctx) {
                 outcomes[index] = Ran::Skipped(Box::new(card));
+                Emitter::offer_to(&mut emitter, registered, &outcomes[index], country);
                 continue;
             }
             // Upstream calls stop at `fetch_by`; the source is cancelled
@@ -618,7 +655,9 @@ impl Engine {
                     (task, Outcome::Unavailable(reason))
                 }
             };
-            outcomes[running[&task]] = Ran::Finished(outcome);
+            let index = running[&task];
+            outcomes[index] = Ran::Finished(outcome);
+            Emitter::offer_to(&mut emitter, &sources[index], &outcomes[index], country);
         }
         // Cancels whatever is still running: each late source is dropped at its
         // next await point. Nothing waits for that, so a source stuck in
@@ -629,6 +668,7 @@ impl Engine {
 }
 
 /// What became of one registered source in a report.
+#[derive(Clone)]
 enum Ran {
     /// It must not run for this report: its stand-in card says why.
     Skipped(Box<CatchCard>),
@@ -637,7 +677,74 @@ enum Ran {
     Late,
 }
 
+/// Hands a streaming run's cards to its caller: see
+/// [`Engine::run_streaming`].
+struct Emitter<'a> {
+    send: &'a mut (dyn FnMut(&CatchCard) + Send),
+    /// The last card sent for each id.
+    sent: HashMap<CardId, CatchCard>,
+}
+
+impl Emitter<'_> {
+    /// [`offer`](Self::offer)s to `emitter`, if the run has one.
+    fn offer_to(
+        emitter: &mut Option<&mut Self>,
+        registered: &Registered,
+        ran: &Ran,
+        country: Country,
+    ) {
+        if let Some(emitter) = emitter.as_deref_mut() {
+            emitter.offer(registered, ran, country);
+        }
+    }
+
+    /// Sends the cards `registered` ended with, if it covers `country`, each
+    /// the first time its id is seen. An out-of-jurisdiction stand-in waits
+    /// for [`reconcile`](Self::reconcile): whether it is shown depends on
+    /// every other source's cards.
+    fn offer(&mut self, registered: &Registered, ran: &Ran, country: Country) {
+        if !registered.jurisdictions.contains(&country) {
+            return;
+        }
+        for card in registered.cards(ran.clone(), country) {
+            if !self.sent.contains_key(card.id()) {
+                (self.send)(&card);
+                self.sent.insert(card.id().clone(), card);
+            }
+        }
+    }
+
+    /// Sends each of the report's `cards` that was not sent as it stands, so
+    /// the last card sent for every id is the report's.
+    ///
+    /// Every card already sent came from a source covering the country, and
+    /// assembly keeps one card for each such id, so nothing sent is missing
+    /// from the report.
+    fn reconcile(&mut self, cards: &[CatchCard]) {
+        for card in cards {
+            if self.sent.get(card.id()) != Some(card) {
+                (self.send)(card);
+                self.sent.insert(card.id().clone(), card.clone());
+            }
+        }
+        debug_assert_eq!(self.sent.len(), cards.len(), "a card was sent but not kept");
+    }
+}
+
 impl Registered {
+    /// The cards this source contributes for `ran`: its own, or its stand-in
+    /// with the reason it has none.
+    fn cards(&self, ran: Ran, country: Country) -> Vec<CatchCard> {
+        let stand_in = |reason| vec![self.stand_in.card_for(reason, country)];
+        match ran {
+            Ran::Skipped(card) => vec![*card],
+            Ran::Finished(Outcome::Cards(cards, _)) if !cards.is_empty() => cards,
+            Ran::Finished(Outcome::Cards(..)) => stand_in(UnavailableReason::UpstreamError),
+            Ran::Finished(Outcome::Unavailable(reason)) => stand_in(reason),
+            Ran::Late => stand_in(UnavailableReason::Timeout),
+        }
+    }
+
     /// The stand-in card for a source that must not run for `ctx`.
     fn precheck(&self, ctx: &ReportContext) -> Option<CatchCard> {
         if !self.jurisdictions.contains(&ctx.country) {

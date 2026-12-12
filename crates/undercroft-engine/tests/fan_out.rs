@@ -1541,3 +1541,169 @@ async fn each_sources_outcome_is_counted_by_source_and_outcome_only() {
         }
     }
 }
+
+// --- streaming --------------------------------------------------------------
+
+/// What a streaming run sent, in order, with when (in paused time).
+async fn streamed(
+    engine: &Engine,
+    ctx: ReportContext,
+) -> (undercroft_engine::Run, Vec<(CatchCard, Duration)>) {
+    let start = Instant::now();
+    let mut sent = Vec::new();
+    let run = engine
+        .run_streaming(ctx, Instant::now() + engine.deadline(), &mut |card| {
+            sent.push((card.clone(), start.elapsed()));
+        })
+        .await;
+    (run, sent)
+}
+
+/// The last card sent for each id, in the report's order.
+fn last_sent(report: &PropertyReport, sent: &[(CatchCard, Duration)]) -> Vec<CatchCard> {
+    report
+        .cards
+        .iter()
+        .map(|card| {
+            sent.iter()
+                .rev()
+                .find(|(sent, _)| sent.id() == card.id())
+                .map_or_else(
+                    || panic!("{} was never sent", card.id().as_str()),
+                    |(sent, _)| sent.clone(),
+                )
+        })
+        .collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_streaming_run_sends_each_card_as_its_source_finishes() {
+    let (slow, _probe) = sleeper(SourceId::PoliceUk, Duration::from_secs(2));
+    let (mut late, late_probe) = sleeper(SourceId::CoalAuthority, Duration::from_secs(60));
+    late.timeout = Duration::from_secs(120);
+    let mut epc = Fake::answering(SourceId::Epc, &[("epc.main", Rating::Amber)]);
+    epc.requires = Requirements::coordinates().key("UNDERCROFT_EPC_TOKEN", false);
+    let mut welsh = Fake::answering(SourceId::NrwFlood, &[("nrw-flood.main", Rating::Red)]);
+    welsh.jurisdictions = coverage::WALES;
+    let engine = engine([
+        slow,
+        late,
+        epc,
+        welsh,
+        Fake::answering(SourceId::PlanningData, &[("planning.main", Rating::Red)]),
+    ]);
+
+    let (run, sent) = streamed(&engine, context(Country::England)).await;
+
+    let when = |id: &str| {
+        sent.iter()
+            .find(|(card, _)| card.id().as_str() == id)
+            .map_or_else(|| panic!("{id} was never sent"), |(_, at)| *at)
+    };
+    // At once: the fast source and the unconfigured one's stand-in.
+    assert_eq!(when("planning.main"), Duration::ZERO);
+    assert_eq!(when("epc.main"), Duration::ZERO);
+    // When it finished, not at the deadline.
+    assert_eq!(when("police-uk.main"), Duration::from_secs(2));
+    // Cancelled at the deadline, and still sent before the run returns.
+    assert_eq!(when("coal-authority.main"), DEADLINE);
+    assert_eq!(
+        reason(&run.report, SourceId::CoalAuthority),
+        Some(UnavailableReason::Timeout)
+    );
+    late_probe.wait_dropped().await;
+    assert!(late_probe.cancelled());
+    // The foreign stand-in waits for the others, then is sent.
+    assert_eq!(when("nrw-flood.main"), DEADLINE);
+
+    // Each card exactly once, and exactly the report's.
+    assert_eq!(sent.len(), run.report.cards.len());
+    assert_eq!(last_sent(&run.report, &sent), run.report.cards);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_streaming_run_is_the_same_run_as_run_until() {
+    let sources = || {
+        let mut incomplete = Fake::new(
+            SourceId::PoliceUk,
+            Behaviour::Incomplete(vec![answer("police-uk.main", Rating::Info)]),
+        );
+        incomplete.ttl = Duration::from_secs(60);
+        [
+            Fake::answering(SourceId::PlanningData, &[("planning.main", Rating::Red)]),
+            Fake::new(
+                SourceId::CoalAuthority,
+                Behaviour::Fail(|| UpstreamError::Status {
+                    status: StatusCode::SERVICE_UNAVAILABLE,
+                }),
+            ),
+            incomplete,
+        ]
+    };
+    // One stopped clock, so both runs date their reports and cards alike.
+    let clock = undercroft_cache::Clock::manual(datetime!(2026-12-12 09:00 UTC));
+    let engine = || {
+        sources()
+            .into_iter()
+            .fold(
+                Engine::builder(Cache::builder().clock(clock.clone()).build()).deadline(DEADLINE),
+                EngineBuilder::source,
+            )
+            .build()
+            .unwrap()
+    };
+    let plain = engine()
+        .run_until(context(Country::England), Instant::now() + DEADLINE)
+        .await;
+    let (streaming, sent) = streamed(&engine(), context(Country::England)).await;
+
+    assert_eq!(streaming, plain);
+    assert_eq!(plain.cache_for, None, "a failed and an incomplete source");
+    assert_eq!(last_sent(&streaming.report, &sent), streaming.report.cards);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_duplicate_id_is_sent_again_as_the_report_keeps_it() {
+    let engine = engine([
+        Fake::answering(SourceId::EaFloodRisk, &[("flood.zone", Rating::Clear)]),
+        Fake::new(
+            SourceId::NrwFlood,
+            Behaviour::SlowUpstream(
+                Duration::from_secs(1),
+                vec![answer("flood.zone", Rating::Red)],
+            ),
+        ),
+    ]);
+
+    let (errors, _guard) = ErrorCounter::install();
+    let (run, sent) = streamed(&engine, context(Country::England)).await;
+    assert_eq!(errors.count(), 1, "the duplicate is still logged");
+
+    let zone: Vec<_> = sent
+        .iter()
+        .map(|(card, at)| (card.id().as_str(), card.severity(), *at))
+        .collect();
+    assert_eq!(
+        zone,
+        [
+            ("flood.zone", Severity::Clear, Duration::ZERO),
+            ("flood.zone", Severity::Red, Duration::from_secs(1)),
+        ]
+    );
+    assert_eq!(last_sent(&run.report, &sent), run.report.cards);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_foreign_stand_in_another_source_answers_for_is_never_sent() {
+    let nrw = Fake::answering(SourceId::NrwFlood, &[("flood.zone", Rating::Red)]);
+    let engine = engine(flood_sources(nrw));
+
+    let (run, sent) = streamed(&engine, context(Country::England)).await;
+
+    let sent: Vec<_> = sent
+        .iter()
+        .map(|(card, _)| (card.id().as_str(), card.source().id))
+        .collect();
+    assert_eq!(sent, [("flood.zone", SourceId::EaFloodRisk)]);
+    assert_eq!(run.report.cards.len(), 1);
+}
