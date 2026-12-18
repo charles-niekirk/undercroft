@@ -547,7 +547,7 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
   - Privacy notes: EPC data is personal data under UK GDPR, cache retention equals
     the TTL, and no query logging of postcodes beyond operational needs.
   - `docs/API.md` quickstart.
-- [ ] **5.7 Kotlin SDK iOS targets** — `feat/sdk-ios-targets`
+- [x] **5.7 Kotlin SDK iOS targets** — `feat/sdk-ios-targets`
   - Depends on: 5.4
   - Model: **Sonnet 5.5** (build wiring and CI)
   - Added after Phase 5 so a Compose Multiplatform mobile app can consume the SDK from
