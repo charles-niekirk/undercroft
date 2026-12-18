@@ -12,7 +12,7 @@ import io.ktor.http.contentType
 import io.ktor.utils.io.charsets.TooLongLineException
 import io.ktor.utils.io.readLineStrict
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.serialization.json.Json
 import undercroft.client.model.CatchCard
 import undercroft.client.model.Problem
@@ -34,7 +34,9 @@ internal fun streamReport(
     apiKey: String?,
     postcode: String,
     uprn: String?,
-): Flow<ReportStreamEvent> = flow {
+): Flow<ReportStreamEvent> = channelFlow {
+    // channelFlow, not flow: `execute` runs its block on the HTTP engine's own dispatcher
+    // (Darwin's, notably), and a plain flow may only emit from the collector's context.
     http.prepareGet("${baseUrl.trimEnd('/')}/v1/report/stream") {
         parameter("postcode", postcode)
         if (uprn != null) parameter("uprn", uprn)
@@ -58,9 +60,9 @@ internal fun streamReport(
             } ?: break
             val event = parser.line(line) ?: continue
             when (event.event) {
-                "card" -> emit(ReportStreamEvent.Card(json.decodeFromString(CatchCard.serializer(), event.data)))
+                "card" -> send(ReportStreamEvent.Card(json.decodeFromString(CatchCard.serializer(), event.data)))
                 "summary" -> {
-                    emit(ReportStreamEvent.Summary(json.decodeFromString(ReportSummary.serializer(), event.data)))
+                    send(ReportStreamEvent.Summary(json.decodeFromString(ReportSummary.serializer(), event.data)))
                     return@execute
                 }
                 "error" -> {

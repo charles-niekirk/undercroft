@@ -547,6 +547,21 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
   - Privacy notes: EPC data is personal data under UK GDPR, cache retention equals
     the TTL, and no query logging of postcodes beyond operational needs.
   - `docs/API.md` quickstart.
+- [x] **5.7 Kotlin SDK iOS targets** — `feat/sdk-ios-targets`
+  - Depends on: 5.4
+  - Model: **Sonnet 5.5** (build wiring and CI)
+  - Added after Phase 5 so a Compose Multiplatform mobile app can consume the SDK from
+    Android and iOS modules.
+  - `sdks/kotlin` gains `iosArm64()` and `iosSimulatorArm64()` with the Ktor Darwin
+    engine, and no `iosX64`. The `commonTest` suite runs on the iOS simulator.
+  - CI runs `iosSimulatorArm64Test` on the `xcode-27` runner (Xcode 27) in
+    `.github/workflows/sdk-kotlin-ios.yml`: on pushes to `main`, nightly and on demand,
+    not on pull requests, because GitHub's macOS arm64 runners are capacity-constrained
+    (no runner was assigned to `xcode-27` or `macos-26` in five 15-minute attempts).
+    A PR that touches `sdks/kotlin` must list a local `./gradlew iosSimulatorArm64Test`
+    run in its test plan.
+  - An Android library resolves the SDK's `jvm()` variant as a composite build, so no
+    Android target is added.
 
 ---
 

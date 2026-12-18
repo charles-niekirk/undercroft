@@ -46,6 +46,11 @@ kotlin {
         compilerOptions.jvmTarget.set(JvmTarget.JVM_17)
     }
 
+    // iOS devices and Apple-silicon simulators. No iosX64: Kotlin 2.5 dropped Intel Mac
+    // hosts. Kotlin/Native builds these only on a Mac with Xcode; elsewhere Gradle skips them.
+    iosArm64()
+    iosSimulatorArm64()
+
     sourceSets {
         commonMain {
             kotlin.srcDir(generatedDir.map { it.dir("src/commonMain/kotlin") })
@@ -65,6 +70,10 @@ kotlin {
         }
         jvmMain.dependencies {
             implementation(libs.ktor.client.okhttp)
+        }
+        // The default source set of iosArm64 and iosSimulatorArm64, through the hierarchy template.
+        iosMain.dependencies {
+            implementation(libs.ktor.client.darwin)
         }
     }
 }
