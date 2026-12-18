@@ -2,7 +2,8 @@
 
 A Kotlin client for the [Undercroft API](../../docs/API.md): UK property reports as Catch
 Cards. It is a Kotlin Multiplatform library on [Ktor](https://ktor.io/) and
-`kotlinx.serialization`; today it builds for the JVM, which includes Android.
+`kotlinx.serialization`. It builds for the JVM, which includes Android, and for iOS
+(`iosArm64` and `iosSimulatorArm64`).
 
 The API and models are generated from [`openapi.json`](../../openapi.json) with
 [OpenAPI Generator](https://openapi-generator.tech/) (the `kotlin` generator, `multiplatform`
@@ -19,12 +20,15 @@ behaviour described below.
 
 ## Build and test
 
-You need JDK 17 or later. The Gradle wrapper does the rest.
+You need JDK 17 or later. The Gradle wrapper does the rest. The iOS targets need a Mac
+with Xcode 27 (Kotlin 2.5.0 is tested with it): on Linux and Windows Gradle skips them and
+builds the JVM target alone.
 
 ```bash
 cd sdks/kotlin
-./gradlew build          # generates the client, compiles, runs the tests
+./gradlew build                 # generates the client, compiles, runs the tests
 ./gradlew jvmTest
+./gradlew iosSimulatorArm64Test # the same commonTest suite, on the iOS simulator (Mac only)
 ```
 
 ## Use
@@ -133,9 +137,22 @@ closed, so close it yourself when you are done with it.
 
 ## Targets
 
-Only `jvm()` is configured, because the generated code and the hand-written helper live in
-`commonMain` and use nothing platform-specific except the Ktor engine (OkHttp on the JVM).
-Adding Android-library or iOS targets later is a build-file change.
+| Target | Ktor engine | Notes |
+| --- | --- | --- |
+| `jvm()` | OkHttp | JDK 17+. Also what an Android app uses, see below. |
+| `iosArm64()` | Darwin | Devices. |
+| `iosSimulatorArm64()` | Darwin | Simulators on Apple-silicon Macs. |
+
+There is no `iosX64`: Kotlin 2.5 no longer supports Intel Mac hosts. The generated code and
+the hand-written helpers live in `commonMain` and use nothing platform-specific; the engines
+are the only per-platform dependency (`jvmMain`, `iosMain`).
+
+**Android.** There is no Android-library target. An Android Kotlin Multiplatform library
+(`com.android.kotlin.multiplatform.library`) resolves the `jvm()` variant, including when
+this build is included as a composite build
+(`includeBuild("path/to/sdks/kotlin")`, then `api("undercroft:undercroft-client")`). The SDK
+then brings Ktor's OkHttp engine, and OkHttp 5.5 needs the consumer's `compileSdk` to be 37
+or later.
 
 ## Versioning
 
