@@ -21,8 +21,12 @@ behaviour described below.
 ## Build and test
 
 You need JDK 17 or later. The Gradle wrapper does the rest. The iOS targets need a Mac
-with Xcode 27 (Kotlin 2.5.0 is tested with it; CI currently uses Xcode 26.6): on Linux and Windows Gradle skips them and
+with Xcode 27 (Kotlin 2.5.0 is tested with it): on Linux and Windows Gradle skips them and
 builds the JVM target alone.
+
+The iOS simulator tests run in CI nightly and on pushes to `main`, not on pull requests,
+because GitHub's macOS arm64 runners are capacity-constrained. A pull request that touches
+this directory must list a local `./gradlew iosSimulatorArm64Test` run in its test plan.
 
 ```bash
 cd sdks/kotlin
