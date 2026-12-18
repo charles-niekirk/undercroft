@@ -141,14 +141,15 @@ jobs:
         run: ./gradlew build
 
   # The iOS targets build and test only on a Mac with Xcode. Kotlin 2.5.0 is tested with
-  # Xcode 27, but `macos-latest` (macOS 26) ships Xcode 26.x, so this job pins the
-  # `xcode-27` runner label: GitHub's arm64 macOS 27 image, Xcode 27.1 by default (27.0
-  # to 27.3 installed). Checked against actions/runner-images on 2026-12-18. There is
-  # no Intel iOS target, so an arm64 runner is right. When `macos-latest` moves to
-  # macOS 27, switch back to it.
+  # Xcode 27, and local runs passed on Xcode 27.0. GitHub's Xcode 27 image (`xcode-27`)
+  # is the right runner, but on 2026-12-18 no runner was ever assigned to it for this repo
+  # (the job was cancelled after queueing 15+ minutes, three attempts). So this job runs
+  # on `macos-26` (arm64, Xcode 26.6 by default; checked against actions/runner-images).
+  # There is no Intel iOS target, so an arm64 runner is right. Follow-up: move back to
+  # `xcode-27`, or to `macos-latest` once that is macOS 27, and tighten the guard below.
   sdk-kotlin-ios:
     name: Kotlin SDK (iOS)
-    runs-on: xcode-27
+    runs-on: macos-26
     defaults:
       run:
         working-directory: sdks/kotlin
@@ -162,10 +163,10 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v6
 
-      - name: Check Xcode 27
+      - name: Log the Xcode version
         run: |
           xcodebuild -version
-          xcodebuild -version | head -1 | grep -q '^Xcode 27\.'
+          xcodebuild -version | head -1 | grep -Eq '^Xcode (26|27)\.'
 
       # Runs the commonTest suite on the iOS simulator, and compiles the device target.
       - name: Test on the iOS simulator

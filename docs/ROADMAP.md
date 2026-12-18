@@ -554,7 +554,8 @@ for the design, and [SOURCES.md](SOURCES.md) for the upstream data sources.
     Android and iOS modules.
   - `sdks/kotlin` gains `iosArm64()` and `iosSimulatorArm64()` with the Ktor Darwin
     engine, and no `iosX64`. The `commonTest` suite runs on the iOS simulator.
-  - CI runs `iosSimulatorArm64Test` on a runner with Xcode 27 (the `xcode-27` label).
+  - CI runs `iosSimulatorArm64Test` on `macos-26` (Xcode 26.6), because the `xcode-27`
+    runner was never assigned. Follow-up: move to Xcode 27, which Kotlin 2.5.0 is tested with.
   - An Android library resolves the SDK's `jvm()` variant as a composite build, so no
     Android target is added.
 

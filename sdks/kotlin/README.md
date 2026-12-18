@@ -21,7 +21,7 @@ behaviour described below.
 ## Build and test
 
 You need JDK 17 or later. The Gradle wrapper does the rest. The iOS targets need a Mac
-with Xcode 27 (Kotlin 2.5.0 is tested with it): on Linux and Windows Gradle skips them and
+with Xcode 27 (Kotlin 2.5.0 is tested with it; CI currently uses Xcode 26.6): on Linux and Windows Gradle skips them and
 builds the JVM target alone.
 
 ```bash
